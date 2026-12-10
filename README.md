@@ -1,4 +1,11 @@
+<img src="docs/icon.png" alt="One More Thing icon" width="96" align="right">
+
 # One More Thing
+
+A quiet in-town reminder of profession recipes you can pick up right where you're standing, for WoW: Forever.
+Get it on [CurseForge](https://www.curseforge.com/projects/1864723).
+
+![The card in town, with a recipe's skill-up tooltip](docs/screenshots/card.jpg)
 
 A quiet reminder for profession recipes. When you're resting in a town (city or inn),
 a small card lists the recipes sold or taught there that you don't know yet, grouped by
@@ -15,13 +22,19 @@ otherwise the game's own map pin.
 
 It asks the game which recipes you already know. If your client doesn't answer that, open
 each profession window once; until then it leaves that profession out and says so.
-A getting-started window appears on first login (`/omt welcome` to see it again). Learned recipes are matched by
+A getting-started window appears on first login (`/omt welcome` to see it again).
+
+<img src="docs/screenshots/welcome.jpg" alt="Getting-started window" width="480">
+
+ Learned recipes are matched by
 spell ID as well as name, since some names changed between Classic and Forever.
 
 In cities the whole city counts as "here". Elsewhere (an inn in a small town) only vendors and
 trainers within about a town's width are listed.
 
 ## The card
+<img src="docs/screenshots/pill.jpg" alt="The small reminder after the card shrinks" width="480">
+
 - Each row shows whether the recipe would still give you **skill-ups** (orange, yellow, green or gray),
   from Forever's own SkillLineAbility table.
 - **Ready now** lists what you can learn today. **Coming soon** lists recipes a few points
@@ -33,6 +46,8 @@ trainers within about a town's width are listed.
 - Drag the card (or pill) to move it.
 
 ## Settings
+![Settings page](docs/screenshots/settings.jpg)
+
 Options > AddOns > One More Thing (or `/omt config`, the gear on the card, right-click the
 minimap button, or shift-click the small reminder). Choose when the card appears, whether the
 small reminder stays, which professions and sources to list, how far ahead and below your skill
