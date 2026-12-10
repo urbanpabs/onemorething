@@ -6,6 +6,7 @@
 ## IconTexture: Interface\AddOns\OneMoreThing\Media\Icon
 ## SavedVariables: OneMoreThingDB
 ## OptionalDeps: TomTom
+## X-Curse-Project-ID: 1864723
 ## X-License: GPL-3.0 (built-in vendor data from ForeverDB; see LICENSE-DATA.txt)
 
 Libs\LibStub\LibStub.lua
