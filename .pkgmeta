@@ -1,0 +1,14 @@
+package-as: OneMoreThing
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - tests
+  - tools
+  - .github
+  - AGENTS.md
+  - CLAUDE.md
+  - RELEASING.md
+  - CHANGELOG.md

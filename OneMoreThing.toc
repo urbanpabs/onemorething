@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: One More Thing
+## Notes: In town? A quiet reminder of profession recipes you can pick up here, with TomTom waypoints.
+## Author: urbanpabs
+## Version: 0.6.0
+## IconTexture: Interface\AddOns\OneMoreThing\Media\Icon
+## SavedVariables: OneMoreThingDB
+## OptionalDeps: TomTom
+## X-License: GPL-3.0 (built-in vendor data from ForeverDB; see LICENSE-DATA.txt)
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\lib.xml
+
+Data.lua
+Core.lua
+Card.lua
+Options.lua
+Welcome.lua

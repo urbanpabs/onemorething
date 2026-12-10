@@ -1,0 +1,177 @@
+-- Builds Data.lua from ForeverDB: recipe vendors and profession trainers with map spots.
+-- Usage (Lua 5.1), from the repo root:
+--   FOREVERDB=path/to/ForeverDB FOREVERDB_FULL=path/to/ForeverDB_Full SLA_CSV=path/to/SkillLineAbility.csv \
+--     lua tools/make_data.lua Data.lua
+-- ForeverDB is GPL-3.0 (see LICENSE-DATA.txt). SkillLineAbility comes from wago.tools for the Forever build.
+local function dir(name, default) local v = os.getenv(name) or default; if v:sub(-1) ~= "/" then v = v .. "/" end return v end
+local function load_into(path, env) local c = assert(loadfile(path)); setfenv(c, env); c() end
+local env, fenv = {}, {}
+for _, f in ipairs({"ForeverDB.lua","ForeverDB_2.lua","ForeverDB_3.lua","ForeverDB_4.lua","ForeverDB_5.lua"}) do load_into(dir("FOREVERDB", "ForeverDB")..f, env) end
+local fdir = dir("FOREVERDB_FULL", "ForeverDB_Full")
+for _, f in ipairs({"ForeverDB_Full.lua","ForeverDB_Full_2.lua","ForeverDB_Full_3.lua","ForeverDB_Full_4.lua","ForeverDB_Full_5.lua","ForeverDB_Full_6.lua","ForeverDB_Full_7.lua","ForeverDB_Full_8.lua","ForeverDB_Full_9.lua","ForeverDB_Full_10.lua"}) do load_into(fdir..f, fenv) end
+local D, F = env.ForeverDB, fenv.ForeverDBFull
+
+-- Forever's own skill-up colors per recipe spell, from SkillLineAbility (wago.tools CSV, build 1.60.1.71346):
+-- [spellID] = { yellow from, gray from }
+local SLA = {}
+do
+  local f = io.open(os.getenv("SLA_CSV") or "SkillLineAbility.csv")
+  if f then
+    local header = f:read("*l")
+    local cols = {}
+    local i = 0
+    for name in (header .. ","):gmatch("([^,]*),") do i = i + 1; cols[name] = i end
+    for line in f:lines() do
+      local fields = {}
+      for v in (line .. ","):gmatch("([^,]*),") do fields[#fields + 1] = v end
+      local spell = tonumber(fields[cols.Spell])
+      local low, high = tonumber(fields[cols.TrivialSkillLineRankLow]), tonumber(fields[cols.TrivialSkillLineRankHigh])
+      if spell and low and high and high > 0 then SLA[spell] = { low, high } end
+    end
+    f:close()
+  end
+end
+
+local PROFS = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing", "Leatherworking", "Tailoring", "Mining" }
+local PI = {} for i, p in ipairs(PROFS) do PI[p] = i end
+local SUBCLASS = { [1]="Leatherworking", [2]="Tailoring", [3]="Engineering", [4]="Blacksmithing", [5]="Cooking", [6]="Alchemy", [7]="First Aid", [8]="Enchanting", [9]="Fishing" }
+local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering", [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining" }
+
+-- world -> map conversion from Forever's own map bounds (checked: 87% of known spots within 1.5%)
+local bounds, cities = {}, {}
+for _, r in pairs(D.umaa) do
+  if r[8] and not bounds[r[1]] then bounds[r[1]] = { inst = r[2], minX = r[8], minY = r[9], maxX = r[11], maxY = r[12] } end
+end
+local SKIP_MAPS = { [947] = true, [1414] = true, [1415] = true }
+for m, u in pairs(D.umap) do if u[4] == 0 then cities[m] = true end end
+local function Spots(npc)
+  local out = {}
+  local w = D.spw["c" .. npc]
+  if w and w[1] then
+    local inst, wx, wy = w[1][1], w[1][2], w[1][3]
+    for m, b in pairs(bounds) do
+      if not SKIP_MAPS[m] and b.inst == inst then
+        local x = (b.maxY - wy) / (b.maxY - b.minY)
+        local y = (b.maxX - wx) / (b.maxX - b.minX)
+        if x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+          out[#out + 1] = { m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) }
+        end
+      end
+    end
+  end
+  if #out == 0 and D.spm["c" .. npc] then
+    for m, xy in pairs(D.spm["c" .. npc]) do
+      if not SKIP_MAPS[m] then out[#out + 1] = { m, xy[1] * 10, xy[2] * 10 } end
+    end
+  end
+  table.sort(out, function(a, b) return a[1] < b[1] end)
+  return out
+end
+
+-- vendors
+local vendors, items, nv, nvi, nospot = {}, {}, 0, 0, 0
+local inv = {}
+local function add(npc, it)
+  local r = D.item[it]
+  if r and r[5] == 9 and SUBCLASS[r[6]] then inv[npc] = inv[npc] or {}; inv[npc][it] = true end
+end
+for it, list in pairs(D.vend) do for _, npc in ipairs(list) do add(npc, it) end end   -- vend is [item] = { npc, ... }
+for npc, rows in pairs(D.vp) do for it in pairs(rows) do add(npc, it) end end
+for npc, rows in pairs(D.vendx) do for it in pairs(rows) do add(npc, it) end end
+for npc, set in pairs(inv) do
+  local n = D.npc[npc]
+  local spots = Spots(npc)
+  if n and #spots > 0 then
+    local rows = {}
+    for it in pairs(set) do
+      local r = D.item[it]
+      -- Seen in Forever at this vendor = exact; otherwise the item's list price from the game files
+      local seen = (D.vp[npc] and D.vp[npc][it] and D.vp[npc][it][1])
+        or (D.vendx[npc] and D.vendx[npc][it] and D.vendx[npc][it].p)
+      local price = seen or (D.iprice[it] and D.iprice[it][1]) or 0
+      local exact = seen and 1 or 0
+      -- The recipe spell this item teaches (so the addon can ask the game if you know it)
+      local learn = 0
+      for _, eff in ipairs(D.ieff[it] or {}) do
+        if eff[2] == 6 and eff[1] then learn = eff[1] end
+      end
+      local limited = (D.vlim[npc] and D.vlim[npc][it]) and 1 or 0
+      local c = SLA[learn] or { 0, 0 }
+      rows[#rows + 1] = { it, PI[SUBCLASS[r[6]]], tonumber(r[11]) or 0, price, limited, exact, learn, c[1], c[2] }
+      items[it] = { r[1], r[2] or 1, r[8] or 0 }
+      nvi = nvi + 1
+    end
+    table.sort(rows, function(a, b) return a[1] < b[1] end)
+    vendors[npc] = { n[1], D.nfac[npc] or "", spots, rows }
+    nv = nv + 1
+  elseif n then nospot = nospot + 1 end
+end
+
+-- trainers
+local trainers, spells, nt, nts = {}, {}, 0, 0
+local RANK = { Apprentice = true, Journeyman = true, Expert = true, Artisan = true }
+for npc, tr in pairs(D.trainer) do
+  local list = {}
+  for sid, s in pairs(tr.s or {}) do
+    local prof = SKILLLINE[s[2]]
+    local ts = D.tspell[sid]
+    local sp = F.spell[sid]
+    local name = (ts and ts.n) or (sp and sp.n)
+    if prof and name and name ~= prof and not RANK[name:match("^(%a+) ") or ""] then
+      list[#list + 1] = sid
+      local learnID = (ts and ts.learn) or sid
+      local c = SLA[learnID] or { 0, 0 }
+      spells[sid] = { name, PI[prof], tonumber(s[3]) or 0, tonumber(s[1]) or 0, tonumber(s[4]) or 0, learnID, c[1], c[2] }
+    end
+  end
+  local n = D.npc[npc]
+  local spots = Spots(npc)
+  if #list > 0 and n and #spots > 0 then
+    table.sort(list)
+    trainers[npc] = { n[1], D.nfac[npc] or "", spots, list }
+    nt = nt + 1; nts = nts + #list
+  end
+end
+
+-- write
+local out = {}
+local function w(s) out[#out + 1] = s end
+local function q(s) return string.format("%q", s) end
+local function spots(t) local p = {} for _, s in ipairs(t) do p[#p + 1] = "{" .. s[1] .. "," .. s[2] .. "," .. s[3] .. "}" end return "{" .. table.concat(p, ",") .. "}" end
+w("-- One More Thing: built-in recipe vendors and profession trainers for WoW: Forever.")
+w("-- Generated from ForeverDB " .. tostring(D.meta.build) .. " (GPL-3.0; its sources and licences are in LICENSE-DATA.txt).")
+w("-- Positions are map coordinates x 10000. Do not edit by hand: rerun the generator.")
+w("local _, ns = ...")
+w("local S = {}")
+w("ns.SEED = S")
+w("S.build = " .. q(D.meta.build))
+w("S.colors = " .. q("Forever 1.60.1.71346 SkillLineAbility"))
+w("S.profs = {" .. (function() local p = {} for _, n in ipairs(PROFS) do p[#p+1] = q(n) end return table.concat(p, ",") end)() .. "}")
+local c = {} for m in pairs(cities) do c[#c+1] = "[" .. m .. "]=true" end table.sort(c)
+w("S.cities = {" .. table.concat(c, ",") .. "}")
+w("-- [itemID] = { name, quality, icon }")
+w("S.items = {")
+local keys = {} for k in pairs(items) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do local r = items[k] w("[" .. k .. "]={" .. q(r[1]) .. "," .. r[2] .. "," .. r[3] .. "},") end
+w("}")
+w("-- [npcID] = { name, faction (A, H, AH or empty), spots { {map, x, y} }, recipes { {itemID, prof, skill, copper, limited, price seen in Forever (1) or list price (0), recipe spellID taught, yellow from, gray from} } }")
+w("S.vendors = {")
+keys = {} for k in pairs(vendors) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do
+  local v = vendors[k]
+  local rows = {} for _, r in ipairs(v[4]) do rows[#rows+1] = "{" .. table.concat(r, ",") .. "}" end
+  w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
+end
+w("}")
+w("-- [trainer spellID] = { name, prof, skill, copper, level, recipe spellID it teaches, yellow from, gray from }")
+w("S.spells = {")
+keys = {} for k in pairs(spells) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do local s = spells[k] w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. "},") end
+w("}")
+w("-- [npcID] = { name, faction, spots, spellIDs }")
+w("S.trainers = {")
+keys = {} for k in pairs(trainers) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do local t = trainers[k] w("[" .. k .. "]={" .. q(t[1]) .. "," .. q(t[2]) .. "," .. spots(t[3]) .. ",{" .. table.concat(t[4], ",") .. "}},") end
+w("}")
+local f = assert(io.open((arg and arg[1]) or "Data.lua", "w")) f:write(table.concat(out, "\n"), "\n") f:close()
+print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt, "trainer rows", nts, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())

@@ -1,0 +1,67 @@
+# One More Thing
+
+A quiet reminder for profession recipes. When you're resting in a town (city or inn),
+a small card lists the recipes sold or taught there that you don't know yet, grouped by
+profession. Click a row (or its map button) for a waypoint. TomTom is used if installed,
+otherwise the game's own map pin.
+
+## Where the list comes from
+1. **Built in:** every recipe vendor and profession trainer from ForeverDB (Forever's own game
+   files, QuestieDB, the MaNGOS databases and players' recordings), placed on Forever's maps.
+   Works on your first visit to any town. Prices players saw at a Forever vendor show exactly;
+   list prices from the game files are marked "~" until you open that vendor yourself.
+2. **What you see yourself:** each vendor or trainer you open is recorded and wins over the
+   built-in entry, so anything Forever changed is corrected as you play.
+
+It asks the game which recipes you already know. If your client doesn't answer that, open
+each profession window once; until then it leaves that profession out and says so.
+A getting-started window appears on first login (`/omt welcome` to see it again). Learned recipes are matched by
+spell ID as well as name, since some names changed between Classic and Forever.
+
+In cities the whole city counts as "here". Elsewhere (an inn in a small town) only vendors and
+trainers within about a town's width are listed.
+
+## The card
+- Each row shows whether the recipe would still give you **skill-ups** (orange, yellow, green or gray),
+  from Forever's own SkillLineAbility table.
+- **Ready now** lists what you can learn today. **Coming soon** lists recipes a few points
+  ahead, with how far to go, like "9 to go (needs 200)".
+- **Waypoints to all** sets one waypoint per vendor or trainer.
+- **Later** shrinks the card to a small pill; it also shrinks on its own after 25 seconds,
+  and when combat starts. Click the pill to open it again, right-click to be done.
+- **X** on a row: don't remind me about that one again.
+- Drag the card (or pill) to move it.
+
+## Settings
+Options > AddOns > One More Thing (or `/omt config`, the gear on the card, right-click the
+minimap button, or shift-click the small reminder). Choose when the card appears, whether the
+small reminder stays, which professions and sources to list, how far ahead and below your skill
+to look, and whether to show the minimap button.
+
+## Commands
+- `/omt` show the card for where you are now
+- `/omt config` settings
+- `/omt minimap` show or hide the minimap button
+- `/omt soon <n>` also list recipes up to n skill points ahead (default 10)
+- `/omt low <n>` or `/omt low all` hide recipes more than n points below your skill (default 25)
+- `/omt collapse <seconds>` when the card shrinks (0 = never)
+- `/omt list` what it remembers
+- `/omt unhide` bring back hidden recipes
+- `/omt demo` preview the card
+- `/omt welcome` the getting-started window
+- `/omt reset` forget all vendors and trainers
+
+## License
+GPL-3.0, because the built-in data comes from ForeverDB (GPL-3.0). LICENSE-DATA.txt lists
+ForeverDB's sources and their licenses. `tools/make_data.lua` rebuilds Data.lua from a
+ForeverDB download.
+
+## Credits
+Minimap button through LibDataBroker-1.1, LibDBIcon-1.0, CallbackHandler-1.0 and LibStub
+(embedded libraries keep their own licenses). Built-in vendor data from ForeverDB.
+
+## Development
+- `lua tests/harness.lua` runs the test suite against a mock WoW client (Lua 5.1).
+- `tools/make_data.lua` rebuilds `Data.lua` from ForeverDB (see the usage note at the top of the file).
+- Releases are built by the BigWigs packager when a `v*` tag is pushed. See RELEASING.md.
+- Notes for AI agents working on this repo: AGENTS.md.

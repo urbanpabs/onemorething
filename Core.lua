@@ -1,0 +1,849 @@
+-- One More Thing: when you rest in a town or inn, shows the profession recipes you can
+-- pick up right there. Built-in vendor and trainer data (Data.lua, from ForeverDB) is
+-- corrected by what you see yourself when you open a vendor or trainer.
+
+local ADDON, ns = ...
+-- The version lives in one place: the TOC. Fall back for the test harness.
+local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+ns.VERSION = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
+
+local db  -- OneMoreThingDB, set on ADDON_LOADED
+
+local DEFAULTS = {
+    vendors = {},       -- [npc key] = { name, mapID, x, y, zone, seen, items = { [itemID] = {...} } }
+    trainers = {},      -- [npc key] = { name, mapID, x, y, zone, seen, services = { [name] = {...} } }
+    known = {},         -- [lowercased recipe name] = true, from your profession windows
+    knownProf = {},     -- [profession] = true once its window has been read
+    knownIDs = {},      -- [recipe spellID] = true, from your profession windows
+    lowWindow = 25,     -- hide recipes more than this many skill points below yours (-1 = show all)
+    ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
+    soonWindow = 10,    -- also list recipes needing up to this many more skill points
+    collapseAfter = 25, -- seconds before the card shrinks to a small pill (0 = never)
+    pos = nil,          -- saved card position
+    autoShow = true,        -- show the card on arriving in town
+    autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
+    keepPill = true,        -- leave the small reminder after the card closes
+    hideInCombat = true,
+    showSoon = true,
+    includeVendors = true,
+    includeTrainers = true,
+    profOff = {},           -- [profession] = true to leave it out
+    minimap = {},           -- LibDBIcon's saved position and hide flag
+    welcomed = false,
+}
+
+---------------------------------------------------------------------------
+-- Small helpers
+---------------------------------------------------------------------------
+
+-- WoW Forever hides some values ("secret values"); comparing or indexing one errors.
+local function Secret(v)
+    return issecretvalue and issecretvalue(v) or false
+end
+
+local function Clean(v)
+    if v == nil or Secret(v) then return nil end
+    return v
+end
+
+function ns.Print(msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff8fd3ffOne More Thing|r: " .. msg)
+end
+
+-- "Formula: Enchant Bracer - Lesser Strength" -> "Enchant Bracer - Lesser Strength"
+function ns.RecipeFromItemName(itemName)
+    if type(itemName) ~= "string" then return nil end
+    local rest = itemName:match("^[^:]+:%s*(.+)$")
+    return rest or itemName
+end
+
+-- Turns a game format string ("Requires %s (%d)") into a Lua pattern.
+function ns.FormatToPattern(fmt)
+    if type(fmt) ~= "string" then return nil end
+    local p = fmt:gsub("%%%d%$", "%%")                    -- "%1$s" -> "%s"
+    p = p:gsub("([%(%)%.%[%]%+%-%*%?%^%$])", "%%%1")      -- escape pattern characters
+    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    return "^" .. p .. "$"
+end
+
+local REQ_PATTERN = ns.FormatToPattern(ITEM_MIN_SKILL or "Requires %s (%d)")
+local REQ_PATTERN_EN = "^Requires (.+) %((%d+)%)$"
+local KNOWN_TEXT = ITEM_SPELL_KNOWN or "Already known"
+
+-- Reads a tooltip data table: is it "Already known", and what skill does it need?
+function ns.ReadTooltipData(data, profession)
+    local known, req
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return known, req end
+    for _, line in ipairs(data.lines) do
+        local text = Clean(line.leftText)
+        if type(text) == "string" then
+            if text == KNOWN_TEXT then known = true end
+            local skill, rank = text:match(REQ_PATTERN)
+            if not skill then skill, rank = text:match(REQ_PATTERN_EN) end
+            if skill and rank and (not profession or skill == profession) then
+                req = tonumber(rank)
+            end
+        end
+    end
+    return known, req
+end
+
+local function TooltipForItemID(itemID)
+    if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
+    if ok then return data end
+end
+
+local function TooltipForMerchantItem(index)
+    if not (C_TooltipInfo and C_TooltipInfo.GetMerchantItem) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetMerchantItem, index)
+    if ok then return data end
+end
+
+local function Money(copper)
+    if type(copper) ~= "number" or copper <= 0 then return nil end
+    local fn = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
+    if fn then
+        local ok, text = pcall(fn, copper)
+        if ok and type(text) == "string" then return text end
+    end
+    return string.format("%.2fg", copper / 10000)
+end
+ns.Money = Money
+
+-- Where you are standing: map, x, y (0-1), and the zone name.
+function ns.Here()
+    if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
+    local ok, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+    mapID = ok and Clean(mapID) or nil
+    if not mapID then return nil end
+    local x, y
+    if C_Map.GetPlayerMapPosition then
+        local okPos, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
+        if okPos and pos and pos.GetXY then
+            local px, py = pos:GetXY()
+            x, y = Clean(px), Clean(py)
+        end
+    end
+    local zone = GetRealZoneText and Clean(GetRealZoneText()) or nil
+    return mapID, x, y, zone
+end
+
+-- The NPC you are talking to: a stable key and a name.
+local function NpcIdentity()
+    local name = Clean(UnitName("npc"))
+    local guid = Clean(UnitGUID("npc"))
+    local npcID = type(guid) == "string" and select(6, strsplit("-", guid)) or nil
+    if not name then return nil end
+    return (npcID and ("npc" .. npcID)) or name, name
+end
+
+-- Your professions and skill: { ["Enchanting"] = { rank = 190, max = 225, icon = ... } }
+function ns.Professions()
+    local out = {}
+    if not (GetProfessions and GetProfessionInfo) then return out end
+    local function Pack(...) return { n = select("#", ...), ... } end
+    local list = Pack(pcall(GetProfessions))
+    if not list[1] then return out end
+    for i = 2, list.n do     -- the list can have nil gaps (no second profession, and so on)
+        local index = list[i]
+        if type(index) == "number" and not Secret(index) then
+            local ok, name, icon, rank, maxRank = pcall(GetProfessionInfo, index)
+            if ok and type(name) == "string" and not Secret(name) and type(rank) == "number" and not Secret(rank) then
+                out[name] = { rank = rank, max = maxRank, icon = icon }
+            end
+        end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Known recipes (from your profession windows)
+---------------------------------------------------------------------------
+
+-- Built-in data: recipe name -> profession, so a learned recipe tells us which window was read
+local seedProfOf
+local function SeedProfOf(lowerName)
+    if not seedProfOf then
+        seedProfOf = {}
+        local S = ns.SEED
+        if S then
+            for _, spell in pairs(S.spells) do
+                seedProfOf[spell[1]:lower()] = S.profs[spell[2]]
+                if spell[6] then seedProfOf[spell[6]] = S.profs[spell[2]] end
+            end
+            for _, vendor in pairs(S.vendors) do
+                for _, row in ipairs(vendor[4]) do
+                    local item = S.items[row[1]]
+                    local recipe = item and ns.RecipeFromItemName(item[1])
+                    if recipe then seedProfOf[recipe:lower()] = S.profs[row[2]] end
+                end
+            end
+        end
+    end
+    return seedProfOf[lowerName]
+end
+
+function ns.MarkKnown(recipeName, fromWindow)
+    if type(recipeName) == "string" and not Secret(recipeName) and recipeName ~= "" then
+        local lower = recipeName:lower()
+        db.known[lower] = true
+        if fromWindow then
+            local prof = SeedProfOf(lower)
+            if prof then db.knownProf[prof] = true end
+        end
+    end
+end
+
+local function CacheKnownTradeSkill()
+    if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo) then return end
+    local ok, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+    if not ok or type(ids) ~= "table" then return end
+    for _, id in ipairs(ids) do
+        local okInfo, info = pcall(C_TradeSkillUI.GetRecipeInfo, id)
+        if okInfo and type(info) == "table" and Clean(info.learned) then
+            ns.MarkKnown(Clean(info.name), true)
+            local recipeID = Clean(info.recipeID) or id
+            if type(recipeID) == "number" then
+                db.knownIDs[recipeID] = true
+                local prof = SeedProfOf(recipeID)
+                if prof then db.knownProf[prof] = true end
+            end
+        end
+    end
+end
+
+-- Older craft window (some clients use it for Enchanting)
+local function CacheKnownCraft()
+    if not (GetNumCrafts and GetCraftInfo) then return end
+    local ok, count = pcall(GetNumCrafts)
+    if not ok or type(count) ~= "number" then return end
+    for i = 1, count do
+        local okInfo, name, _, kind = pcall(GetCraftInfo, i)
+        if okInfo and kind ~= "header" then ns.MarkKnown(Clean(name), true) end
+    end
+end
+
+-- "You have learned how to create a new item: %s."
+local LEARN_PATTERN = ns.FormatToPattern(ERR_LEARN_RECIPE_S or "You have learned how to create a new item: %s.")
+local LEARN_SPELL_PATTERN = ns.FormatToPattern(ERR_LEARN_SPELL_S or "You have learned a new spell: %s.")
+
+function ns.IsKnown(entry)
+    if entry.recipe and db.known[entry.recipe:lower()] then return true end
+    -- Names can differ between Classic and Forever; the recipe's spell ID can't
+    if entry.learnID then
+        if db.knownIDs[entry.learnID] then return true end
+        if IsPlayerSpell then
+            local ok, has = pcall(IsPlayerSpell, entry.learnID)
+            if ok and Clean(has) then db.knownIDs[entry.learnID] = true return true end
+        end
+    end
+    if entry.itemID then
+        local known = ns.ReadTooltipData(TooltipForItemID(entry.itemID))
+        if known then
+            ns.MarkKnown(entry.recipe)
+            return true
+        end
+    end
+    return false
+end
+
+-- Asks the game directly which recipes you know (no window needed), for every profession
+-- you have. Works when the client answers IsPlayerSpell for recipes; otherwise the
+-- profession windows still teach us, as before. Returns true if the game answered.
+function ns.DetectKnown()
+    local S = ns.SEED
+    if not (S and IsPlayerSpell) then return false end
+    local profs = ns.Professions()
+    local answered = false
+    local function Try(spellID, prof)
+        if not spellID or spellID == 0 or not profs[prof] then return end
+        local ok, has = pcall(IsPlayerSpell, spellID)
+        if ok and Clean(has) then
+            db.knownIDs[spellID] = true
+            db.knownProf[prof] = true
+            answered = true
+        end
+    end
+    for _, spell in pairs(S.spells) do Try(spell[6], S.profs[spell[2]]) end
+    for _, vendor in pairs(S.vendors) do
+        for _, row in ipairs(vendor[4]) do Try(row[7], S.profs[row[2]]) end
+    end
+    ns.autoDetect = answered
+    return answered
+end
+
+---------------------------------------------------------------------------
+-- Scanning vendors and trainers
+---------------------------------------------------------------------------
+
+local RECIPE_CLASS = (Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9
+
+local function MerchantCount()
+    if C_MerchantFrame and C_MerchantFrame.GetNumItems then
+        local ok, n = pcall(C_MerchantFrame.GetNumItems)
+        if ok and type(n) == "number" then return n end
+    end
+    if GetMerchantNumItems then
+        local ok, n = pcall(GetMerchantNumItems)
+        if ok and type(n) == "number" then return n end
+    end
+    return 0
+end
+
+local function MerchantItem(index)
+    local name, price, numAvailable, extended
+    if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+        local ok, info = pcall(C_MerchantFrame.GetItemInfo, index)
+        if ok and type(info) == "table" then
+            name, price, numAvailable, extended = info.name, info.price, info.numAvailable, info.hasExtendedCost
+        end
+    end
+    if not name and GetMerchantItemInfo then
+        local ok, n, _, p, _, avail, _, _, ext = pcall(GetMerchantItemInfo, index)
+        if ok then name, price, numAvailable, extended = n, p, avail, ext end
+    end
+    local itemID
+    if GetMerchantItemID then
+        local ok, id = pcall(GetMerchantItemID, index)
+        if ok then itemID = id end
+    end
+    if not itemID and GetMerchantItemLink then
+        local ok, link = pcall(GetMerchantItemLink, index)
+        if ok and type(link) == "string" and not Secret(link) then
+            itemID = tonumber(link:match("item:(%d+)"))
+        end
+    end
+    return Clean(itemID), Clean(name), Clean(price), Clean(numAvailable), Clean(extended)
+end
+
+-- "12 Merchant's Favor" and the like, for items bought with something other than gold
+local function ExtendedCostText(index)
+    if not (GetMerchantItemCostInfo and GetMerchantItemCostItem) then return nil end
+    local ok, count = pcall(GetMerchantItemCostInfo, index)
+    if not ok or type(count) ~= "number" or count < 1 then return nil end
+    local parts = {}
+    for i = 1, count do
+        local okItem, _, value, link, currencyName = pcall(GetMerchantItemCostItem, index, i)
+        value, currencyName = okItem and Clean(value), okItem and Clean(currencyName)
+        local label = currencyName
+        if not label and type(link) == "string" and not Secret(link) then
+            label = link:match("%[(.-)%]")
+        end
+        if value then parts[#parts + 1] = value .. " " .. (label or "tokens") end
+    end
+    if #parts == 0 then return nil end
+    return table.concat(parts, " + ")
+end
+
+function ns.ScanMerchant()
+    local key, npcName = NpcIdentity()
+    if not key then return end
+    local mapID, x, y, zone = ns.Here()
+    if not mapID then return end
+
+    local items, newCount = {}, 0
+    local old = db.vendors[key]
+    for index = 1, MerchantCount() do
+        local itemID, name, price, numAvailable, extended = MerchantItem(index)
+        if itemID and name then
+            local infoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+            local _, _, subType, _, icon, classID = infoInstant(itemID)
+            subType = Clean(subType)
+            if classID == RECIPE_CLASS and type(subType) == "string" then
+                local knownAtScan, req = ns.ReadTooltipData(TooltipForMerchantItem(index), subType)
+                local costText = Money(price)
+                if extended then
+                    local extra = ExtendedCostText(index)
+                    costText = (costText and extra) and (costText .. " + " .. extra) or extra or costText
+                end
+                local quality = C_Item and C_Item.GetItemQualityByID and Clean(C_Item.GetItemQualityByID(itemID)) or nil
+                items[itemID] = {
+                    name = name, recipe = ns.RecipeFromItemName(name), prof = subType, req = req,
+                    cost = costText, icon = icon, quality = quality,
+                    limited = (type(numAvailable) == "number" and numAvailable >= 0) or nil,
+                }
+                if knownAtScan then ns.MarkKnown(items[itemID].recipe) end
+                if not (old and old.items and old.items[itemID]) then newCount = newCount + 1 end
+            end
+        end
+    end
+
+    if next(items) then
+        db.vendors[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), items = items }
+        if newCount > 0 and not old then
+            ns.Print(string.format("noted %d recipe%s sold by %s.", newCount, newCount == 1 and "" or "s", npcName))
+        end
+    elseif old then
+        db.vendors[key] = nil   -- no longer sells recipes
+    end
+end
+
+function ns.ScanTrainer()
+    if not (GetNumTrainerServices and GetTrainerServiceInfo and GetTrainerServiceSkillReq) then return end
+    local key, npcName = NpcIdentity()
+    if not key then return end
+    local mapID, x, y, zone = ns.Here()
+    if not mapID then return end
+
+    local okCount, count = pcall(GetNumTrainerServices)
+    if not okCount or type(count) ~= "number" then return end
+    local services = {}
+    for index = 1, count do
+        local ok, name, _, category = pcall(GetTrainerServiceInfo, index)
+        name, category = ok and Clean(name), ok and Clean(category)
+        if name and category and category ~= "header" then
+            local okReq, skill, rank = pcall(GetTrainerServiceSkillReq, index)
+            skill, rank = okReq and Clean(skill), okReq and Clean(rank)
+            -- Profession recipes only; skip the rank itself ("Enchanting" -> Expert)
+            if type(skill) == "string" and name ~= skill then
+                if category == "used" then
+                    ns.MarkKnown(name, true)
+                else
+                    local cost = GetTrainerServiceCost and select(2, pcall(GetTrainerServiceCost, index)) or nil
+                    local level = GetTrainerServiceLevelReq and select(2, pcall(GetTrainerServiceLevelReq, index)) or nil
+                    local icon = GetTrainerServiceIcon and select(2, pcall(GetTrainerServiceIcon, index)) or nil
+                    services[name] = {
+                        recipe = name, prof = skill, req = tonumber(Clean(rank)),
+                        cost = Money(Clean(cost)), level = tonumber(Clean(level)), icon = Clean(icon),
+                    }
+                end
+            end
+        end
+    end
+
+    if next(services) then
+        db.trainers[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), services = services }
+    end
+end
+
+---------------------------------------------------------------------------
+-- What to show here
+---------------------------------------------------------------------------
+
+-- Is a spot "here"? Cities count as one place; elsewhere, within about a town's width.
+local NEAR = 0.08
+local function IsCity(mapID)
+    return ns.SEED and ns.SEED.cities[mapID] or false
+end
+
+local function Near(mapID, x, y, px, py)
+    if IsCity(mapID) or not (x and y and px and py) then return true end
+    local dx, dy = x - px, y - py
+    return (dx * dx + dy * dy) <= NEAR * NEAR
+end
+
+local function FactionOK(faction)
+    if not faction or faction == "" or faction == "AH" then return true end
+    local mine = UnitFactionGroup and Clean(UnitFactionGroup("player"))
+    if mine == "Alliance" then return faction == "A" end
+    if mine == "Horde" then return faction == "H" end
+    return true
+end
+
+-- A built-in NPC's spot on this map, or nil
+local function SeedSpot(spots, mapID)
+    for _, spot in ipairs(spots) do
+        if spot[1] == mapID then return spot[2] / 10000, spot[3] / 10000 end
+    end
+end
+
+-- Every errand for this place: recipes you have the profession for, don't know yet,
+-- and can use now ("ready") or soon (within soonWindow skill points).
+-- Your own scans win over the built-in data for the same NPC.
+function ns.Errands(mapID, zone, px, py)
+    local profs = ns.Professions()
+    local level = UnitLevel and Clean(UnitLevel("player")) or 60
+    local list = { unread = {} }
+    local unreadSeen = {}
+
+    local function Consider(entry, place, kind, ignoreKey, builtIn)
+        local prof = profs[entry.prof]
+        if not prof or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
+        if kind == "vendor" and not db.includeVendors then return end
+        if kind == "trainer" and not db.includeTrainers then return end
+        if builtIn and not db.knownProf[entry.prof] then
+            -- We don't know which of these you have yet: ask for the window once
+            if not unreadSeen[entry.prof] then
+                unreadSeen[entry.prof] = true
+                list.unread[#list.unread + 1] = entry.prof
+            end
+            return
+        end
+        if ns.IsKnown(entry) then return end
+        local req = entry.req or 0
+        if req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
+        if (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
+        if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
+        list[#list + 1] = {
+            kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
+            prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req, ready = req <= prof.rank,
+            cost = entry.cost, icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
+            builtIn = builtIn, exactPrice = entry.exactPrice or not builtIn,
+            yellowAt = entry.yellowAt, grayAt = entry.grayAt,
+        }
+    end
+
+    -- Your own scans
+    for _, vendor in pairs(db.vendors) do
+        if (vendor.mapID == mapID and Near(mapID, vendor.x, vendor.y, px, py)) or (zone and vendor.zone == zone and vendor.mapID ~= mapID) then
+            for itemID, item in pairs(vendor.items or {}) do
+                item.itemID = itemID
+                Consider(item, vendor, "vendor", "i" .. itemID)
+            end
+        end
+    end
+    for _, trainer in pairs(db.trainers) do
+        if (trainer.mapID == mapID and Near(mapID, trainer.x, trainer.y, px, py)) or (zone and trainer.zone == zone and trainer.mapID ~= mapID) then
+            for _, service in pairs(trainer.services or {}) do
+                Consider(service, trainer, "trainer", "t" .. service.recipe)
+            end
+        end
+    end
+
+    -- Built-in data (ForeverDB), for NPCs you haven't opened yourself
+    local S = ns.SEED
+    if S then
+        for npcID, v in pairs(S.vendors) do
+            if not db.vendors["npc" .. npcID] and FactionOK(v[2]) then
+                local x, y = SeedSpot(v[3], mapID)
+                if x and Near(mapID, x, y, px, py) then
+                    local place = { name = v[1], mapID = mapID, x = x, y = y }
+                    for _, row in ipairs(v[4]) do
+                        local item = S.items[row[1]]
+                        if item then
+                            Consider({
+                                itemID = row[1], name = item[1], recipe = ns.RecipeFromItemName(item[1]),
+                                prof = S.profs[row[2]], req = row[3], cost = Money(row[4]),
+                                limited = row[5] == 1 or nil, quality = item[2],
+                                exactPrice = row[6] == 1 or nil,
+                                learnID = (row[7] and row[7] ~= 0) and row[7] or nil,
+                                yellowAt = row[8], grayAt = row[9],
+                                icon = item[3] ~= 0 and item[3] or nil,
+                            }, place, "vendor", "i" .. row[1], true)
+                        end
+                    end
+                end
+            end
+        end
+        for npcID, t in pairs(S.trainers) do
+            if not db.trainers["npc" .. npcID] and FactionOK(t[2]) then
+                local x, y = SeedSpot(t[3], mapID)
+                if x and Near(mapID, x, y, px, py) then
+                    local place = { name = t[1], mapID = mapID, x = x, y = y }
+                    for _, spellID in ipairs(t[4]) do
+                        local spell = S.spells[spellID]
+                        if spell then
+                            Consider({
+                                recipe = spell[1], prof = S.profs[spell[2]], req = spell[3],
+                                cost = Money(spell[4]), level = spell[5], learnID = spell[6],
+                                yellowAt = spell[7], grayAt = spell[8],
+                            }, place, "trainer", "t" .. spell[1], true)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- The same recipe from several NPCs: keep the first (your own scans come first)
+    local seen, unique = {}, { unread = list.unread }
+    for _, errand in ipairs(list) do
+        local key = errand.recipe or errand.name or ""
+        if not seen[key] then seen[key] = true; unique[#unique + 1] = errand end
+    end
+    list = unique
+
+    table.sort(list, function(a, b)
+        if a.prof ~= b.prof then return a.prof < b.prof end
+        if a.ready ~= b.ready then return a.ready end
+        if (a.req or 0) ~= (b.req or 0) then
+            if a.ready then return (a.req or 0) > (b.req or 0) end   -- best first
+            return (a.req or 0) < (b.req or 0)                        -- nearest first
+        end
+        return a.name < b.name
+    end)
+    return list
+end
+
+-- Skill-up color at your current skill, from Forever's own tables:
+-- orange until yellow, yellow until halfway to gray, green until gray, then gray.
+local SKILL_COLORS = {
+    orange = { "ff8040", "skill-up" },
+    yellow = { "ffff00", "skill-up" },
+    green = { "40bf40", "skill-up" },
+    gray = { "808080", "no skill-up" },
+}
+function ns.SkillColor(errand)
+    local y, g = errand.yellowAt, errand.grayAt
+    if not (y and g and g > 0) then return nil end
+    local rank = errand.rank or 0
+    local key
+    if rank < y then key = "orange"
+    elseif rank < math.floor((y + g) / 2) then key = "yellow"
+    elseif rank < g then key = "green"
+    else key = "gray" end
+    local c = SKILL_COLORS[key]
+    return key, c[1], c[2]
+end
+
+function ns.Ignore(errand)
+    if errand and errand.ignoreKey then db.ignored[errand.ignoreKey] = true end
+end
+
+---------------------------------------------------------------------------
+-- Waypoints: TomTom if you have it, the game's own map pin if not
+---------------------------------------------------------------------------
+
+function ns.Waypoint(errand, quiet)
+    if not (errand and errand.mapID and errand.x and errand.y) then
+        if not quiet then ns.Print("no location saved for " .. (errand and errand.who or "that NPC") .. ".") end
+        return false
+    end
+    local title = string.format("%s (%s)", errand.who or "?", errand.recipe or errand.name or "")
+    if TomTom and TomTom.AddWaypoint then
+        local ok = pcall(TomTom.AddWaypoint, TomTom, errand.mapID, errand.x, errand.y,
+            { title = title, from = "One More Thing", persistent = false, minimap = true, world = true })
+        if ok then return true end
+    end
+    if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
+        local ok = pcall(function()
+            if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(errand.mapID) then error("no pin here") end
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(errand.mapID, errand.x, errand.y))
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+            end
+        end)
+        if ok then return true end
+    end
+    if not quiet then
+        ns.Print(string.format("%s is at %.1f, %.1f.", errand.who or "?", errand.x * 100, errand.y * 100))
+    end
+    return false
+end
+
+-- One waypoint per NPC for the whole list
+function ns.WaypointAll(list)
+    local done, count = {}, 0
+    for _, errand in ipairs(list or {}) do
+        local key = (errand.who or "") .. (errand.mapID or "")
+        if not done[key] then
+            done[key] = true
+            if ns.Waypoint(errand, true) then count = count + 1 end
+        end
+    end
+    return count
+end
+
+---------------------------------------------------------------------------
+-- When to show the card: resting in a town (or inn), once per visit
+---------------------------------------------------------------------------
+
+local shownFor   -- map we already reminded you about this visit
+local pending = false
+
+function ns.Check(force)
+    pending = false
+    if not db then return end
+    local resting = IsResting and IsResting()
+    if not resting and not force then
+        shownFor = nil
+        if ns.HideAll then ns.HideAll() end
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() and not force then return end
+    if UnitOnTaxi and UnitOnTaxi("player") and not force then return end
+
+    local mapID, px, py, zone = ns.Here()
+    if not mapID then return end
+    if shownFor == mapID and not force then return end
+
+    if not force and not db.autoShow then return end
+
+    local list = ns.Errands(mapID, zone, px, py)
+    local anyReady = false
+    for _, errand in ipairs(list) do
+        if errand.ready then anyReady = true break end
+    end
+    if force or anyReady or (db.autoShowSoon and #list > 0) then
+        shownFor = mapID
+        ns.ShowCard(list, zone, force)
+    end
+end
+
+local function Soon()
+    if pending then return end
+    pending = true
+    C_Timer.After(2, function() ns.Check(false) end)
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+local knownPending = false
+local function CacheKnownSoon()
+    if knownPending then return end
+    knownPending = true
+    C_Timer.After(0.5, function()
+        knownPending = false
+        CacheKnownTradeSkill()
+        CacheKnownCraft()
+        if ns.RefreshWelcome then ns.RefreshWelcome() end
+        if ns.RefreshCard then ns.RefreshCard() end
+    end)
+end
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:SetScript("OnEvent", function(self, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= ADDON then return end
+        OneMoreThingDB = OneMoreThingDB or {}
+        db = OneMoreThingDB
+        for key, value in pairs(DEFAULTS) do
+            if db[key] == nil then db[key] = (type(value) == "table") and {} or value end
+        end
+        ns.db = db
+        -- 0.4.0 narrowed the default ranges; move anyone still on the old defaults
+        if (db.defaultsRev or 0) < 2 then
+            if db.soonWindow == 15 then db.soonWindow = 10 end
+            if db.lowWindow == 40 then db.lowWindow = 25 end
+            db.defaultsRev = 2
+        end
+        if ns.OnReady then ns.OnReady() end
+        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED",
+            "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW",
+            "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
+            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB" }) do
+            pcall(self.RegisterEvent, self, e)
+        end
+        self:UnregisterEvent("ADDON_LOADED")
+        return
+    end
+
+    if event == "MERCHANT_SHOW" then
+        C_Timer.After(0.3, ns.ScanMerchant)   -- give the item list a moment to fill
+    elseif event == "TRAINER_SHOW" then
+        C_Timer.After(0.3, ns.ScanTrainer)
+    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE"
+        or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
+        CacheKnownSoon()
+    elseif event == "CHAT_MSG_SYSTEM" then
+        local text = Clean(arg1)
+        if type(text) == "string" then
+            local learned = text:match(LEARN_PATTERN) or text:match(LEARN_SPELL_PATTERN)
+            if learned then
+                ns.MarkKnown(learned)
+                if ns.RefreshCard then ns.RefreshCard() end
+            end
+        end
+    elseif event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+        C_Timer.After(1, function() ns.DetectKnown(); if ns.RefreshCard then ns.RefreshCard() end end)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if db.hideInCombat and ns.Collapse then ns.Collapse() end
+    else
+        if event == "PLAYER_ENTERING_WORLD" then
+            ns.DetectKnown()
+            if not db.onboarded and ns.ShowWelcome then
+                C_Timer.After(3, ns.ShowWelcome)
+            end
+        end
+        Soon()
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------
+
+SLASH_ONEMORETHING1 = "/omt"
+SLASH_ONEMORETHING2 = "/onemorething"
+SlashCmdList.ONEMORETHING = function(msg)
+    msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local cmd, rest = msg:match("^(%S*)%s*(.*)$")
+    if cmd == "" or cmd == "show" then
+        ns.Check(true)
+    elseif cmd == "soon" then
+        local n = tonumber(rest)
+        if n and n >= 0 then
+            db.soonWindow = math.floor(n)
+            ns.Print("also showing recipes up to " .. db.soonWindow .. " skill points ahead.")
+        else
+            ns.Print("currently " .. db.soonWindow .. " skill points ahead. Example: /omt soon 20")
+        end
+    elseif cmd == "low" then
+        if rest == "all" then
+            db.lowWindow = -1
+            ns.Print("showing every recipe, however far below your skill.")
+        elseif tonumber(rest) and tonumber(rest) >= 0 then
+            db.lowWindow = math.floor(tonumber(rest))
+            ns.Print("hiding recipes more than " .. db.lowWindow .. " skill points below yours.")
+        else
+            ns.Print("currently " .. (db.lowWindow < 0 and "showing all" or (db.lowWindow .. " points below your skill"))
+                .. ". Example: /omt low 60, or /omt low all")
+        end
+    elseif cmd == "collapse" then
+        local n = tonumber(rest)
+        if n and n >= 0 then
+            db.collapseAfter = math.floor(n)
+            ns.Print(n == 0 and "the card stays open until you close it." or ("the card shrinks after " .. n .. " seconds."))
+        else
+            ns.Print("currently " .. db.collapseAfter .. " seconds (0 = never). Example: /omt collapse 40")
+        end
+    elseif cmd == "list" then
+        local vendors, trainers, recipes = 0, 0, 0
+        for _, v in pairs(db.vendors) do
+            vendors = vendors + 1
+            for _ in pairs(v.items or {}) do recipes = recipes + 1 end
+        end
+        for _, t in pairs(db.trainers) do
+            trainers = trainers + 1
+            for _ in pairs(t.services or {}) do recipes = recipes + 1 end
+        end
+        ns.Print(string.format("you've opened %d vendor%s and %d trainer%s (%d recipes).",
+            vendors, vendors == 1 and "" or "s", trainers, trainers == 1 and "" or "s", recipes))
+        if ns.SEED then
+            local sv, st = 0, 0
+            for _ in pairs(ns.SEED.vendors) do sv = sv + 1 end
+            for _ in pairs(ns.SEED.trainers) do st = st + 1 end
+            ns.Print(string.format("built-in list: %d recipe vendors and %d trainers (ForeverDB %s).", sv, st, ns.SEED.build))
+        end
+        local read = {}
+        for prof in pairs(db.knownProf) do read[#read + 1] = prof end
+        table.sort(read)
+        ns.Print("professions I've read: " .. (#read > 0 and table.concat(read, ", ") or "none yet (open each profession window once)"))
+    elseif cmd == "unhide" then
+        wipe(db.ignored)
+        ns.Print("hidden recipes are back.")
+    elseif cmd == "reset" then
+        wipe(db.vendors); wipe(db.trainers); wipe(db.ignored); db.pos = nil
+        ns.Print("forgot the vendors and trainers you opened. (Known recipes and the built-in list are kept.)")
+        if ns.HideAll then ns.HideAll() end
+    elseif cmd == "demo" then
+        ns.ShowDemo()
+    elseif cmd == "welcome" then
+        ns.ShowWelcome()
+    elseif cmd == "config" or cmd == "settings" or cmd == "options" then
+        ns.OpenSettings()
+    elseif cmd == "minimap" then
+        db.minimap.hide = not db.minimap.hide
+        ns.UpdateMinimap()
+        ns.Print(db.minimap.hide and "minimap button hidden." or "minimap button shown.")
+    else
+        ns.Print("commands:")
+        ns.Print("  /omt - show the card for where you are now")
+        ns.Print("  /omt config - settings (also under Options > AddOns)")
+        ns.Print("  /omt minimap - show or hide the minimap button")
+        ns.Print("  /omt soon <n> - also list recipes up to n skill points ahead (now " .. db.soonWindow .. ")")
+        ns.Print("  /omt low <n> or all - how far below your skill to still list recipes (now "
+            .. (db.lowWindow < 0 and "all" or db.lowWindow) .. ")")
+        ns.Print("  /omt collapse <seconds> - when the card shrinks to a pill (0 = never)")
+        ns.Print("  /omt list - what I remember")
+        ns.Print("  /omt unhide - bring back recipes you hid")
+        ns.Print("  /omt demo - preview the card")
+        ns.Print("  /omt welcome - the getting-started window")
+        ns.Print("  /omt reset - forget all vendors and trainers")
+    end
+end

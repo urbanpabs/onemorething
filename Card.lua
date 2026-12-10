@@ -1,0 +1,515 @@
+-- The card: one quiet panel when you arrive in town, a small pill once you've seen it,
+-- and nothing at all the rest of the time.
+
+local ADDON, ns = ...
+
+local WIDTH = 380
+local ROW_HEIGHT = 32
+local GROUP_HEIGHT = 26
+local MAX_ROWS = 12
+
+local card, pill
+local rows, groups = {}, {}
+local currentList, currentZone = {}, nil
+local collapseTimer
+
+local QUALITY_COLOR = {
+    [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee",
+}
+
+local function Backdrop(frame, alpha)
+    frame:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 1,
+    })
+    frame:SetBackdropColor(0.05, 0.06, 0.08, alpha or 0.92)
+    frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
+end
+
+local function SavePosition(frame)
+    local point, _, relativePoint, x, y = frame:GetPoint(1)
+    if point then ns.db.pos = { point, relativePoint, x, y } end
+end
+
+local function PlaceAtSaved(frame)
+    frame:ClearAllPoints()
+    local pos = ns.db and ns.db.pos
+    if pos then
+        frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    end
+end
+
+local function MakeDraggable(frame)
+    frame:SetMovable(true)            -- (movable first: Forever refuses placement on frames that aren't)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SavePosition(self)
+        if self == card and pill then PlaceAtSaved(pill) end
+        if self == pill and card then PlaceAtSaved(card) end
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Rows
+---------------------------------------------------------------------------
+
+local function IconButton(parent, texture, size, tip)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size, size)
+    button:SetNormalTexture(texture)
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(tip, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+    return button
+end
+
+local function GetRow(index)
+    local row = rows[index]
+    if row then return row end
+    row = CreateFrame("Button", nil, card)
+    row:SetSize(WIDTH - 20, ROW_HEIGHT)
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row:GetHighlightTexture():SetAlpha(0.35)
+
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(22, 22)
+    row.icon:SetPoint("LEFT", 2, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+    row.hide = IconButton(row, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", 16, "Don't remind me about this one")
+    row.hide:SetPoint("RIGHT", -2, 0)
+
+    row.way = IconButton(row, "Interface\\Icons\\INV_Misc_Map02", 20, "Set a waypoint")
+    row.way:SetPoint("RIGHT", row.hide, "LEFT", -6, 0)
+
+    row.skill = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.skill:SetPoint("TOPRIGHT", row.way, "TOPLEFT", -6, 0)
+    row.skill:SetJustifyH("RIGHT")
+
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 1)
+    row.name:SetPoint("RIGHT", row.skill, "LEFT", -6, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+
+    row.sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.sub:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, -1)
+    row.sub:SetPoint("RIGHT", row.way, "LEFT", -6, 0)
+    row.sub:SetJustifyH("LEFT")
+    row.sub:SetWordWrap(false)
+
+    row:SetScript("OnEnter", function(self)
+        local e = self.errand
+        if not e then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if e.itemID then
+            GameTooltip:SetItemByID(e.itemID)
+        else
+            GameTooltip:SetText(e.recipe, 1, 1, 1)
+            GameTooltip:AddLine((e.kind == "vendor" and "Sold by " or "Taught by ") .. (e.who or (e.kind == "vendor" and "a vendor" or "a trainer")), 0.8, 0.8, 0.8)
+        end
+        local key, hex = ns.SkillColor(e)
+        if key then
+            local mid = math.floor((e.yellowAt + e.grayAt) / 2)
+            GameTooltip:AddLine(string.format("|cff%s%s|r at your skill (%d).  Orange until %d, yellow until %d, green until %d.",
+                hex, key:gsub("^%l", string.upper), e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+        end
+        if e.cost and not e.exactPrice then
+            GameTooltip:AddLine("~ list price from the game files; this vendor may charge less.", 0.9, 0.7, 0.3, true)
+            GameTooltip:AddLine("Open the vendor once and you'll see the exact price here.", 0.9, 0.7, 0.3, true)
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnClick", function(self) ns.Waypoint(self.errand) end)
+    row.way:SetScript("OnClick", function(self) ns.Waypoint(self:GetParent().errand) end)
+    row.hide:SetScript("OnClick", function(self)
+        ns.Ignore(self:GetParent().errand)
+        GameTooltip_Hide()
+        ns.RefreshCard()
+    end)
+
+    rows[index] = row
+    return row
+end
+
+local function GetGroup(index)
+    local text = groups[index]
+    if text then return text end
+    text = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    text:SetJustifyH("LEFT")
+    -- The profession's own icon in a thin gold frame, like the game's spellbook buttons
+    text.frame = card:CreateTexture(nil, "ARTWORK")
+    text.frame:SetSize(22, 22)
+    text.frame:SetColorTexture(0.85, 0.68, 0.25, 0.9)
+    text.icon = card:CreateTexture(nil, "OVERLAY")
+    text.icon:SetPoint("TOPLEFT", text.frame, "TOPLEFT", 1, -1)
+    text.icon:SetPoint("BOTTOMRIGHT", text.frame, "BOTTOMRIGHT", -1, 1)
+    text.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    text.Place = function(self, x, y, iconTexture)
+        self.frame:ClearAllPoints()
+        self.frame:SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
+        self.icon:SetTexture(iconTexture or "Interface\\Icons\\INV_Misc_Note_01")
+        self.frame:Show(); self.icon:Show()
+        self:ClearAllPoints()
+        self:SetPoint("LEFT", self.frame, "RIGHT", 6, 0)
+        self:Show()
+    end
+    text.HideAll = function(self) self:Hide(); self.frame:Hide(); self.icon:Hide() end
+    groups[index] = text
+    return text
+end
+
+local function SubLine(e)
+    local parts = { e.who or "?", e.kind == "trainer" and "trainer" or "vendor" }
+    if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
+    if e.limited then parts[#parts + 1] = "limited" end
+    local line = table.concat(parts, "  ·  ")
+    if not e.ready and e.req and e.rank then
+        local gap = e.req - e.rank
+        line = string.format("|cffffb347%d to go (needs %d)|r  ·  ", gap, e.req) .. line
+    end
+    return line
+end
+
+---------------------------------------------------------------------------
+-- Building the card
+---------------------------------------------------------------------------
+
+local function Build()
+    if card then return end
+
+    card = CreateFrame("Frame", "OneMoreThingCard", UIParent, "BackdropTemplate")
+    card:SetSize(WIDTH, 120)
+    card:SetFrameStrata("MEDIUM")
+    card:Hide()
+    Backdrop(card)
+    MakeDraggable(card)
+
+    card.accent = card:CreateTexture(nil, "ARTWORK")
+    card.accent:SetColorTexture(0.85, 0.68, 0.25, 0.9)
+    card.accent:SetPoint("TOPLEFT", 1, -1)
+    card.accent:SetPoint("TOPRIGHT", -1, -1)
+    card.accent:SetHeight(2)
+
+    card.icon = card:CreateTexture(nil, "ARTWORK")
+    card.icon:SetSize(26, 26)
+    card.icon:SetPoint("TOPLEFT", 8, -9)
+    card.icon:SetTexture(ns.ICON)
+
+    card.title = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    card.title:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 6, -2)
+    card.title:SetText("One more thing")
+
+    card.subtitle = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    card.subtitle:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -3)
+
+    card.close = CreateFrame("Button", nil, card, "UIPanelCloseButton")
+    card.close:SetSize(24, 24)
+    card.close:SetPoint("TOPRIGHT", -3, -3)
+    card.close:SetScript("OnClick", function() ns.HideAll() end)
+
+    card.gear = CreateFrame("Button", nil, card)
+    card.gear:SetSize(16, 16)
+    card.gear:SetPoint("RIGHT", card.close, "LEFT", -2, 0)
+    card.gear:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+    card.gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    card.gear:SetScript("OnClick", function() ns.OpenSettings() end)
+    card.gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Settings", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    card.gear:SetScript("OnLeave", GameTooltip_Hide)
+
+    card.more = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    card.more:SetJustifyH("LEFT")
+
+    card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    card.hint:Hide()
+
+    card.soonHeader = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    card.soonHeader:SetTextColor(1, 0.7, 0.28)
+    card.soonHeader:Hide()
+    card.soonLine = card:CreateTexture(nil, "ARTWORK")
+    card.soonLine:SetColorTexture(1, 0.7, 0.28, 0.35)
+    card.soonLine:SetHeight(1)
+    card.soonLine:Hide()
+
+    card.allButton = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+    card.allButton:SetSize(132, 21)
+    card.allButton:SetText("Waypoints to all")
+    card.allButton:SetPoint("BOTTOMLEFT", 10, 9)
+    card.allButton:SetScript("OnClick", function()
+        local count = ns.WaypointAll(currentList)
+        if count > 0 then
+            ns.Print(string.format("set %d waypoint%s.", count, count == 1 and "" or "s"))
+        end
+    end)
+
+    card.doneButton = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+    card.doneButton:SetSize(80, 21)
+    card.doneButton:SetText("Later")
+    card.doneButton:SetPoint("BOTTOMRIGHT", -10, 9)
+    card.doneButton:SetScript("OnClick", function() ns.Collapse() end)
+
+    card.fade = card:CreateAnimationGroup()
+    local alpha = card.fade:CreateAnimation("Alpha")
+    alpha:SetFromAlpha(0)
+    alpha:SetToAlpha(1)
+    alpha:SetDuration(0.25)
+    card.fade:SetScript("OnFinished", function() card:SetAlpha(1) end)
+
+    -- The pill: what's left after the card shrinks. Click to open again.
+    pill = CreateFrame("Button", "OneMoreThingPill", UIParent, "BackdropTemplate")
+    pill:SetSize(200, 24)
+    pill:SetFrameStrata("MEDIUM")
+    pill:Hide()
+    Backdrop(pill, 0.85)
+    MakeDraggable(pill)
+    pill:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pill.icon = pill:CreateTexture(nil, "ARTWORK")
+    pill.icon:SetSize(18, 18)
+    pill.icon:SetPoint("LEFT", 4, 0)
+    pill.icon:SetTexture(ns.ICON)
+    pill.text = pill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pill.text:SetPoint("CENTER", 8, 0)
+    pill:SetScript("OnClick", function(_, button)
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            ns.OpenSettings()
+        elseif button == "RightButton" then
+            ns.HideAll()
+        else
+            ns.Expand()
+        end
+    end)
+    pill:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("One more thing", 1, 1, 1)
+        GameTooltip:AddLine("Left-click: open the list", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Right-click: done for this visit", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Shift-click: settings", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    pill:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+local function Layout()
+    for _, row in ipairs(rows) do row:Hide(); row.errand = nil end
+    for _, text in ipairs(groups) do text:HideAll() end
+    card.more:Hide()
+
+    local readyCount = 0
+    for _, e in ipairs(currentList) do
+        if e.ready then readyCount = readyCount + 1 end
+    end
+    local soonCount = #currentList - readyCount
+    local summary = readyCount .. " ready now"
+    if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
+    card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
+
+    card.soonHeader:Hide()
+    card.soonLine:Hide()
+
+    local y = -48
+    local rowIndex, groupIndex = 0, 0
+    local function Section(wantReady)
+        local lastProf
+        for _, e in ipairs(currentList) do
+            if rowIndex >= MAX_ROWS then return end
+            if (e.ready and true or false) == wantReady then
+                if e.prof ~= lastProf then
+                    lastProf = e.prof
+                    groupIndex = groupIndex + 1
+                    local group = GetGroup(groupIndex)
+                    group:SetText(string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
+                    group:Place(12, y - 2, e.profIcon)
+                    y = y - GROUP_HEIGHT
+                end
+                rowIndex = rowIndex + 1
+                local row = GetRow(rowIndex)
+                row.errand = e
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", 10, y)
+                row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
+                local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
+                row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r")
+                row.sub:SetText(SubLine(e))
+                local _, hex, label = ns.SkillColor(e)
+                row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
+                row:SetAlpha(e.ready and 1 or 0.7)
+                row.way:SetShown(e.mapID and e.x and e.y and true or false)
+                row:Show()
+                y = y - ROW_HEIGHT
+            end
+        end
+    end
+
+    Section(true)
+    if soonCount > 0 and rowIndex < MAX_ROWS then
+        y = y - 6
+        card.soonLine:ClearAllPoints()
+        card.soonLine:SetPoint("TOPLEFT", 12, y)
+        card.soonLine:SetPoint("TOPRIGHT", -12, y)
+        card.soonLine:Show()
+        card.soonHeader:ClearAllPoints()
+        card.soonHeader:SetPoint("TOPLEFT", 12, y - 6)
+        card.soonHeader:SetText("Coming soon")
+        card.soonHeader:Show()
+        y = y - 26
+        Section(false)
+    end
+
+    local hidden = #currentList - rowIndex
+    if hidden > 0 then
+        card.more:ClearAllPoints()
+        card.more:SetPoint("TOPLEFT", 14, y - 2)
+        card.more:SetText(string.format("+%d more", hidden))
+        card.more:Show()
+        y = y - 16
+    end
+
+    if currentList.unread and #currentList.unread > 0 then
+        card.hint:SetJustifyH("LEFT")
+        card.hint:SetWidth(WIDTH - 28)
+        card.hint:ClearAllPoints()
+        card.hint:SetPoint("TOPLEFT", 14, y - 4)
+        local names = currentList.unread
+        local listText = #names == 1 and names[1]
+            or (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names])
+        card.hint:SetText("|cffffd100Tip:|r open your " .. listText .. (#names == 1 and " window" or " windows")
+            .. " once so I can check which recipes here you already know.")
+        card.hint:Show()
+        y = y - 32
+    else
+        card.hint:Hide()
+    end
+
+    if #currentList == 0 and not (currentList.unread and #currentList.unread > 0) then
+        card.more:ClearAllPoints()
+        card.more:SetPoint("TOPLEFT", 14, y - 2)
+        card.more:SetText("Nothing to pick up here right now.")
+        card.more:SetWidth(WIDTH - 28)
+        card.more:Show()
+        y = y - 30
+    end
+
+    card.allButton:SetEnabled(#currentList > 0)
+    card:SetHeight(-y + 42)
+    pill.text:SetText(string.format("One more thing  ·  %d ready", readyCount))
+end
+
+local function StartCollapseTimer()
+    if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+    local seconds = ns.db and ns.db.collapseAfter or 0
+    if seconds <= 0 then return end
+    collapseTimer = C_Timer.NewTimer(seconds, function()
+        collapseTimer = nil
+        if not card:IsShown() then return end
+        if card:IsMouseOver() then
+            StartCollapseTimer()      -- still reading: try again later
+        else
+            ns.Collapse()
+        end
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Public
+---------------------------------------------------------------------------
+
+function ns.ShowCard(list, zone)
+    Build()
+    currentList, currentZone = list or {}, zone
+    Layout()
+    PlaceAtSaved(card)
+    PlaceAtSaved(pill)
+    pill:Hide()
+    card:SetAlpha(0)
+    card:Show()
+    card.fade:Play()
+    StartCollapseTimer()
+end
+
+function ns.Collapse()
+    if not card or not card:IsShown() then return end
+    if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+    card:Hide()
+    if #currentList > 0 and ns.db.keepPill then pill:Show() end
+end
+
+function ns.Expand()
+    if not card then return end
+    pill:Hide()
+    ns.RefreshCard(true)
+    card:SetAlpha(0)
+    card:Show()
+    card.fade:Play()
+    StartCollapseTimer()
+end
+
+function ns.HideAll()
+    if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+    if card then card:Hide() end
+    if pill then pill:Hide() end
+end
+
+-- Re-reads the list (after hiding a row or learning a recipe)
+function ns.RefreshCard(force)
+    if not card or not (card:IsShown() or pill:IsShown() or force) then return end
+    if currentList.demo then
+        local kept = { demo = true }
+        for _, e in ipairs(currentList) do
+            if not (ns.db.ignored[e.ignoreKey]) then kept[#kept + 1] = e end
+        end
+        currentList = kept
+    else
+        local mapID, px, py, zone = ns.Here()
+        if mapID then currentList, currentZone = ns.Errands(mapID, zone, px, py), zone end
+    end
+    Layout()
+    if #currentList == 0 and pill:IsShown() then pill:Hide() end
+end
+
+function ns.ShowDemo()
+    local mapID, _, _, zone = ns.Here()
+    -- use the character's own ranks and profession icons when we can read them
+    local profs = ns.Professions and ns.Professions() or {}
+    local function P(name, fallbackRank, fallbackIcon)
+        local p = profs[name]
+        return (p and p.rank) or fallbackRank, (p and p.icon) or fallbackIcon
+    end
+    local enchRank, enchIcon = P("Enchanting", 190, "Interface\\Icons\\Trade_Engraving")
+    local faRank, faIcon = P("First Aid", 90, "Interface\\Icons\\Spell_Holy_SealOfSacrifice")
+    local list = {
+        demo = true,
+        { kind = "vendor", recipe = "Enchant Bracer - Lesser Strength", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
+          req = 140, ready = true, cost = ns.Money(646), exactPrice = true, quality = 2, icon = "Interface\\Icons\\INV_Scroll_05",
+          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo1", yellowAt = 165, grayAt = 185 },
+        { kind = "trainer", recipe = "Enchant Chest - Greater Intellect", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
+          req = 185, ready = true, cost = ns.Money(9000), exactPrice = true, quality = 1, icon = "Interface\\Icons\\Spell_Holy_GreaterHeal",
+          who = "Example Trainer", mapID = mapID, x = 0.52, y = 0.48, ignoreKey = "demo2", yellowAt = 205, grayAt = 225 },
+        { kind = "vendor", recipe = "Enchant Cloak - Minor Agility", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
+          req = 205, ready = false, cost = ns.Money(650), exactPrice = true, quality = 2, icon = "Interface\\Icons\\INV_Scroll_05",
+          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo3", yellowAt = 225, grayAt = 245 },
+        { kind = "vendor", recipe = "Heavy Silk Bandage", prof = "First Aid", rank = faRank, profIcon = faIcon,
+          req = 90, ready = true, cost = ns.Money(1000), exactPrice = true, quality = 1, icon = "Interface\\Icons\\INV_Misc_Bandage_15",
+          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo4", limited = true, yellowAt = 115, grayAt = 135 },
+    }
+    -- keep the preview honest about "N to go"
+    for _, e in ipairs(list) do e.ready = e.req <= e.rank end
+    ns.ShowCard(list, (zone or "Somewhere") .. " (preview)")
+end
