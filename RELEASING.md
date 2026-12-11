@@ -3,8 +3,13 @@
 1. Bump `## Version:` in `OneMoreThing.toc`. It is the only place the version lives; the settings page reads it.
 2. Add a section to the top of `CHANGELOG.md` for the new version. It becomes the release notes on CurseForge, Wago and GitHub.
 3. Run `lua tests/harness.lua` and make sure everything passes.
-4. Commit and push to `main`. Wait for CI to pass.
-5. Push the tag last, on its own: `git tag v0.7.0 && git push origin v0.7.0`. A tag whose build failed can't be pushed again, so check CI first.
+4. **Test in the game before every release** (the mock tests check our assumptions, not Forever itself). Install the build in `_forever_\Interface\AddOns`, restart the game, and check:
+   - Teleport into a city, and separately fly into a town: the card pops up by itself, with no `/omt` and no resting.
+   - Open a trainer and a vendor, then type `/omt debug`: the first row shows a type (such as `available` or `unavailable`) and recipes are saved.
+   - Learn a recipe from the card: it disappears from the card.
+   Only release when all three pass.
+5. Commit and push to `main`. Wait for CI to pass.
+6. Push the tag last, on its own: `git tag v0.7.0 && git push origin v0.7.0`. A tag whose build failed can't be pushed again, so check CI first.
 
 The Release workflow runs the tests, then the BigWigs packager builds the zip and uploads it to:
 - **CurseForge**, when `## X-Curse-Project-ID:` is in the TOC and the `CF_API_KEY` secret is set.

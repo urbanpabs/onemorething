@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.6.1
 
 - The card now pops up whenever you arrive near recipes for you: walking, flying, a portal, a teleport or your hearthstone. No resting needed, and it works for lone vendors out in the wild too.
 - Each vendor or trainer alerts you once, and again after you've gone well away from it.

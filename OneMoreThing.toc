@@ -2,7 +2,7 @@
 ## Title: One More Thing
 ## Notes: In town? A quiet reminder of profession recipes you can pick up here, with TomTom waypoints.
 ## Author: urbanpabs
-## Version: 0.6.0
+## Version: 0.6.1
 ## IconTexture: Interface\AddOns\OneMoreThing\Media\Icon
 ## SavedVariables: OneMoreThingDB
 ## OptionalDeps: TomTom
