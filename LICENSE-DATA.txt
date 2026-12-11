@@ -54,6 +54,15 @@ Sources and their licences:
   by Questicus replace them.
 - WoW Forever in-game recordings (Command Center's recorder).
 
+One More Thing also adds WoW Forever's new trainer recipes (for example Frothing Slippers),
+which the ForeverDB addon's trainer table does not have yet:
+
+- Data from ForeverDB.net (https://foreverdb.net), GPL v3 with an attribution term: reuse only
+  with the credit "Data from ForeverDB.net" and a link to the site. ForeverDB.net is a separate
+  website, not the ForeverDB addon above.
+- Taken from RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder), GNU GPL v3,
+  whose Data/ForeverDB.lua is built from the ForeverDB.net developer API.
+
 Wowhead is not scraped by this project.
 
 World of Warcraft and all related names are trademarks of Blizzard Entertainment.

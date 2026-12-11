@@ -1,5 +1,5 @@
--- One More Thing: when you rest in a town or inn, shows the profession recipes you can
--- pick up right there. Built-in vendor and trainer data (Data.lua, from ForeverDB) is
+-- One More Thing: when you arrive somewhere with profession recipes for you (a city, a
+-- town, a lone vendor out in the wild), shows the ones you can pick up right there. Built-in vendor and trainer data (Data.lua, from ForeverDB) is
 -- corrected by what you see yourself when you open a vendor or trainer.
 
 local ADDON, ns = ...
@@ -20,7 +20,8 @@ local DEFAULTS = {
     soonWindow = 10,    -- also list recipes needing up to this many more skill points
     collapseAfter = 25, -- seconds before the card shrinks to a small pill (0 = never)
     pos = nil,          -- saved card position
-    autoShow = true,        -- show the card on arriving in town
+    autoShow = true,        -- show the card when you arrive near recipes for you
+    sound = true,           -- ...with a soft ping
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     keepPill = true,        -- leave the small reminder after the card closes
     hideInCombat = true,
@@ -129,13 +130,39 @@ function ns.Here()
     return mapID, x, y, zone
 end
 
--- The NPC you are talking to: a stable key and a name.
-local function NpcIdentity()
+-- The NPC you are talking to: a stable key, a name, and how we knew (for /omt debug).
+-- Forever can hide unit names and IDs ("secret values"); then we use the built-in
+-- vendor or trainer standing closest to you, and as a last resort the spot itself.
+local function NearestSeedNpc(kind)
+    local S = ns.SEED
+    local mapID, px, py = ns.Here()
+    if not (S and mapID and px and py) then return nil end
+    local best, bestID, bestName = 0.03 * 0.03, nil, nil   -- within a few steps
+    for npcID, entry in pairs(kind == "trainer" and S.trainers or S.vendors) do
+        for _, spot in ipairs(entry[3]) do
+            if spot[1] == mapID then
+                local dx, dy = spot[2] / 10000 - px, spot[3] / 10000 - py
+                local d = dx * dx + dy * dy
+                if d < best then best, bestID, bestName = d, npcID, entry[1] end
+            end
+        end
+    end
+    if bestID then return "npc" .. bestID, bestName end
+end
+
+local function NpcIdentity(kind)
     local name = Clean(UnitName("npc"))
     local guid = Clean(UnitGUID("npc"))
     local npcID = type(guid) == "string" and select(6, strsplit("-", guid)) or nil
-    if not name then return nil end
-    return (npcID and ("npc" .. npcID)) or name, name
+    if name then return (npcID and ("npc" .. npcID)) or name, name, "unit" end
+    local key, seedName = NearestSeedNpc(kind)
+    if key then return key, seedName, "nearest built-in " .. (kind or "npc") end
+    local mapID, px, py = ns.Here()
+    if mapID and px and py then
+        return string.format("spot%d:%d:%d", mapID, px * 1000, py * 1000),
+            (kind == "trainer" and "a trainer" or "a vendor"), "spot"
+    end
+    return nil, nil, "no name and no position"
 end
 
 -- Your professions and skill: { ["Enchanting"] = { rank = 190, max = 225, icon = ... } }
@@ -337,7 +364,8 @@ local function ExtendedCostText(index)
 end
 
 function ns.ScanMerchant()
-    local key, npcName = NpcIdentity()
+    local key, npcName, how = NpcIdentity("vendor")
+    ns.lastScan = { kind = "vendor", how = how, items = MerchantCount() }
     if not key then return end
     local mapID, x, y, zone = ns.Here()
     if not mapID then return end
@@ -369,8 +397,13 @@ function ns.ScanMerchant()
         end
     end
 
+    local saved = 0
+    for _ in pairs(items) do saved = saved + 1 end
+    ns.lastScan.saved, ns.lastScan.who = saved, npcName
+    db.lastScan = ns.lastScan
     if next(items) then
         db.vendors[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), items = items }
+        if ns.MarkHere then ns.MarkHere(key) end
         if newCount > 0 and not old then
             ns.Print(string.format("noted %d recipe%s sold by %s.", newCount, newCount == 1 and "" or "s", npcName))
         end
@@ -379,26 +412,59 @@ function ns.ScanMerchant()
     end
 end
 
+local PROF_NAMES
+local function IsProfessionName(name)
+    if not PROF_NAMES then
+        PROF_NAMES = {}
+        local S = ns.SEED
+        for _, prof in pairs(S and S.profs or {}) do PROF_NAMES[prof] = true end
+    end
+    return PROF_NAMES[name] or ns.Professions()[name] ~= nil
+end
+
+-- Reads the open trainer window. Forever can fill the list a moment after the window
+-- opens, so this runs a few times (and on every TRAINER_UPDATE); it saves as soon as
+-- it finds something. What it saw is kept for /omt debug.
 function ns.ScanTrainer()
-    if not (GetNumTrainerServices and GetTrainerServiceInfo and GetTrainerServiceSkillReq) then return end
-    local key, npcName = NpcIdentity()
-    if not key then return end
+    local diag = { kind = "trainer" }
+    ns.lastScan, db.lastScan = diag, diag
+    if not (GetNumTrainerServices and GetTrainerServiceInfo and GetTrainerServiceSkillReq) then
+        diag.stop = "this client has no trainer functions"
+        return
+    end
+    local key, npcName, how = NpcIdentity("trainer")
+    diag.how, diag.who = how, npcName
+    if not key then diag.stop = "couldn't tell who the trainer is" return end
     local mapID, x, y, zone = ns.Here()
-    if not mapID then return end
+    if not mapID then diag.stop = "no map position" return end
 
     local okCount, count = pcall(GetNumTrainerServices)
-    if not okCount or type(count) ~= "number" then return end
-    local services = {}
+    count = okCount and Clean(count) or nil
+    diag.count = count
+    if type(count) ~= "number" then diag.stop = "the game didn't say how many services" return end
+    if count == 0 then diag.stop = "the list was empty (still loading?)" return end
+
+    local services, used, headers, noSkill = {}, 0, 0, 0
     for index = 1, count do
         local ok, name, _, category = pcall(GetTrainerServiceInfo, index)
         name, category = ok and Clean(name), ok and Clean(category)
-        if name and category and category ~= "header" then
+        if category == "header" then
+            headers = headers + 1
+        elseif name then
             local okReq, skill, rank = pcall(GetTrainerServiceSkillReq, index)
             skill, rank = okReq and Clean(skill), okReq and Clean(rank)
-            -- Profession recipes only; skip the rank itself ("Enchanting" -> Expert)
-            if type(skill) == "string" and name ~= skill then
+            if index == 1 or not diag.sample then
+                diag.sample = string.format("%s / %s / %s %s", tostring(name), tostring(category),
+                    tostring(skill), tostring(rank))
+            end
+            -- Forever may hide the skill name: work it out from the recipe instead
+            if type(skill) ~= "string" then skill = SeedProfOf(name:lower()) end
+            if type(skill) ~= "string" then
+                noSkill = noSkill + 1
+            elseif name ~= skill and not IsProfessionName(name) then   -- skip the rank itself
                 if category == "used" then
                     ns.MarkKnown(name, true)
+                    used = used + 1
                 else
                     local cost = GetTrainerServiceCost and select(2, pcall(GetTrainerServiceCost, index)) or nil
                     local level = GetTrainerServiceLevelReq and select(2, pcall(GetTrainerServiceLevelReq, index)) or nil
@@ -411,9 +477,19 @@ function ns.ScanTrainer()
             end
         end
     end
+    local saved = 0
+    for _ in pairs(services) do saved = saved + 1 end
+    diag.saved, diag.used, diag.headers, diag.noSkill = saved, used, headers, noSkill
 
     if next(services) then
+        local old = db.trainers[key]
         db.trainers[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), services = services }
+        if ns.MarkHere then ns.MarkHere(key) end
+        if not old then
+            ns.Print(string.format("noted %d recipe%s taught by %s.", saved, saved == 1 and "" or "s", npcName))
+        end
+    elseif used == 0 then
+        diag.stop = "no recipes in the list"
     end
 end
 
@@ -480,22 +556,24 @@ function ns.Errands(mapID, zone, px, py)
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req, ready = req <= prof.rank,
             cost = entry.cost, icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = builtIn, exactPrice = entry.exactPrice or not builtIn,
+            builtIn = builtIn, exactPrice = entry.exactPrice or not builtIn, npcKey = place.key,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt,
         }
     end
 
     -- Your own scans
-    for _, vendor in pairs(db.vendors) do
+    for key, vendor in pairs(db.vendors) do
         if (vendor.mapID == mapID and Near(mapID, vendor.x, vendor.y, px, py)) or (zone and vendor.zone == zone and vendor.mapID ~= mapID) then
+            vendor.key = key
             for itemID, item in pairs(vendor.items or {}) do
                 item.itemID = itemID
                 Consider(item, vendor, "vendor", "i" .. itemID)
             end
         end
     end
-    for _, trainer in pairs(db.trainers) do
+    for key, trainer in pairs(db.trainers) do
         if (trainer.mapID == mapID and Near(mapID, trainer.x, trainer.y, px, py)) or (zone and trainer.zone == zone and trainer.mapID ~= mapID) then
+            trainer.key = key
             for _, service in pairs(trainer.services or {}) do
                 Consider(service, trainer, "trainer", "t" .. service.recipe)
             end
@@ -509,7 +587,7 @@ function ns.Errands(mapID, zone, px, py)
             if not db.vendors["npc" .. npcID] and FactionOK(v[2]) then
                 local x, y = SeedSpot(v[3], mapID)
                 if x and Near(mapID, x, y, px, py) then
-                    local place = { name = v[1], mapID = mapID, x = x, y = y }
+                    local place = { name = v[1], mapID = mapID, x = x, y = y, key = "npc" .. npcID }
                     for _, row in ipairs(v[4]) do
                         local item = S.items[row[1]]
                         if item then
@@ -531,7 +609,7 @@ function ns.Errands(mapID, zone, px, py)
             if not db.trainers["npc" .. npcID] and FactionOK(t[2]) then
                 local x, y = SeedSpot(t[3], mapID)
                 if x and Near(mapID, x, y, px, py) then
-                    local place = { name = t[1], mapID = mapID, x = x, y = y }
+                    local place = { name = t[1], mapID = mapID, x = x, y = y, key = "npc" .. npcID }
                     for _, spellID in ipairs(t[4]) do
                         local spell = S.spells[spellID]
                         if spell then
@@ -637,45 +715,147 @@ function ns.WaypointAll(list)
 end
 
 ---------------------------------------------------------------------------
--- When to show the card: resting in a town (or inn), once per visit
+-- When to show the card: whenever you arrive near recipes for you
 ---------------------------------------------------------------------------
+-- No resting and nothing to type. A light check once a second notices when you come
+-- within reach of a recipe vendor or trainer, however you got there: walking, flying,
+-- a portal, a teleport or your hearthstone. A whole city counts as one place.
+-- Each NPC alerts you once, and again only after you've gone well away from it.
 
-local shownFor   -- map we already reminded you about this visit
 local pending = false
+local alerted = {}   -- [npc key] = true while you're still around that NPC
+local shownBy        -- npc keys behind the card that popped up by itself
+local REARM = 2      -- "well away" = this many times the nearby distance
+
+local function FarFrom(mapID, x, y, px, py)
+    if IsCity(mapID) or not (x and y and px and py) then return false end
+    local dx, dy, far = x - px, y - py, NEAR * REARM
+    return (dx * dx + dy * dy) > far * far
+end
+
+-- Built-in NPC spots, indexed by map once
+local seedByMap
+local function SeedSpots(mapID)
+    local S = ns.SEED
+    if not S then return {} end
+    if not seedByMap then
+        seedByMap = {}
+        local function Add(npcID, entry)
+            for _, spot in ipairs(entry[3]) do
+                local m = spot[1]
+                seedByMap[m] = seedByMap[m] or {}
+                table.insert(seedByMap[m], { key = "npc" .. npcID, faction = entry[2],
+                    x = spot[2] / 10000, y = spot[3] / 10000 })
+            end
+        end
+        for npcID, v in pairs(S.vendors) do Add(npcID, v) end
+        for npcID, t in pairs(S.trainers) do Add(npcID, t) end
+    end
+    return seedByMap[mapID] or {}
+end
+
+-- Recipe NPCs on this map: key -> "near", "around" or "far"
+local function NpcStates(mapID, zone, px, py)
+    local states = {}
+    local function Mark(key, x, y, sameZoneOtherMap)
+        local state
+        if sameZoneOtherMap or Near(mapID, x, y, px, py) then state = "near"
+        elseif FarFrom(mapID, x, y, px, py) then state = "far"
+        else state = "around" end
+        if states[key] ~= "near" then states[key] = state end
+    end
+    for _, tbl in ipairs({ db.vendors, db.trainers }) do
+        for key, npc in pairs(tbl) do
+            if npc.mapID == mapID then Mark(key, npc.x, npc.y)
+            elseif zone and npc.zone == zone then Mark(key, nil, nil, true) end
+        end
+    end
+    for _, spot in ipairs(SeedSpots(mapID)) do
+        if not (db.vendors[spot.key] or db.trainers[spot.key]) and FactionOK(spot.faction) then
+            Mark(spot.key, spot.x, spot.y)
+        end
+    end
+    return states
+end
+
+-- You're standing at this NPC right now (you just opened it): don't pop up for it
+function ns.MarkHere(key)
+    if key then alerted[key] = true end
+end
+
+local function PlayAlertSound()
+    if not db.sound then return end
+    local kit = SOUNDKIT and (SOUNDKIT.MAP_PING or SOUNDKIT.UI_WORLDQUEST_START)
+    if kit and PlaySound then pcall(PlaySound, kit) end
+end
 
 function ns.Check(force)
-    pending = false
     if not db then return end
-    local resting = IsResting and IsResting()
-    if not resting and not force then
-        shownFor = nil
-        if ns.HideAll then ns.HideAll() end
+    if force then
+        local mapID, px, py, zone = ns.Here()
+        if not mapID then return end
+        shownBy = nil
+        ns.ShowCard(ns.Errands(mapID, zone, px, py), zone, true)
         return
     end
-    if InCombatLockdown and InCombatLockdown() and not force then return end
-    if UnitOnTaxi and UnitOnTaxi("player") and not force then return end
-
+    if InCombatLockdown and InCombatLockdown() then return end
+    if UnitOnTaxi and UnitOnTaxi("player") then return end
     local mapID, px, py, zone = ns.Here()
-    if not mapID then return end
-    if shownFor == mapID and not force then return end
+    if not mapID then return end   -- no position (inside an instance)
 
-    if not force and not db.autoShow then return end
+    local states = NpcStates(mapID, zone, px, py)
+    -- Gone well away (or onto another map): that NPC can alert again next time
+    for key in pairs(alerted) do
+        if states[key] == nil or states[key] == "far" then alerted[key] = nil end
+    end
+    -- The card that popped up by itself goes once you've left all of its NPCs behind
+    if shownBy then
+        local stillHere = false
+        for key in pairs(shownBy) do
+            if alerted[key] then stillHere = true break end
+        end
+        if not stillHere then
+            shownBy = nil
+            if ns.HideAll then ns.HideAll() end
+        end
+    end
+
+    local newly
+    for key, state in pairs(states) do
+        if state == "near" and not alerted[key] then
+            alerted[key] = true
+            newly = newly or {}
+            newly[key] = true
+        end
+    end
+    if not newly or not db.autoShow then return end
+    -- Right after logging in the game may not have told us your professions yet:
+    -- try again next second rather than letting these NPCs go by
+    if not next(ns.Professions()) then
+        for key in pairs(newly) do alerted[key] = nil end
+        return
+    end
 
     local list = ns.Errands(mapID, zone, px, py)
-    local anyReady = false
+    local worth = false
     for _, errand in ipairs(list) do
-        if errand.ready then anyReady = true break end
+        if errand.npcKey and newly[errand.npcKey] and (errand.ready or db.autoShowSoon) then
+            worth = true
+            break
+        end
     end
-    if force or anyReady or (db.autoShowSoon and #list > 0) then
-        shownFor = mapID
-        ns.ShowCard(list, zone, force)
+    if worth then
+        shownBy = shownBy or {}
+        for key in pairs(newly) do shownBy[key] = true end
+        ns.ShowCard(list, zone)
+        PlayAlertSound()
     end
 end
 
 local function Soon()
     if pending then return end
     pending = true
-    C_Timer.After(2, function() ns.Check(false) end)
+    C_Timer.After(1, function() pending = false; ns.Check(false) end)
 end
 
 ---------------------------------------------------------------------------
@@ -683,6 +863,7 @@ end
 ---------------------------------------------------------------------------
 
 local knownPending = false
+local trainerPending = false
 local function CacheKnownSoon()
     if knownPending then return end
     knownPending = true
@@ -713,12 +894,14 @@ frame:SetScript("OnEvent", function(self, event, arg1)
             db.defaultsRev = 2
         end
         if ns.OnReady then ns.OnReady() end
-        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED",
-            "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW",
+        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED",
+            "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW", "TRAINER_UPDATE",
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
             "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB" }) do
             pcall(self.RegisterEvent, self, e)
         end
+        -- The arrival check: once a second, cheap (it only measures distances)
+        if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Check(false) end) end
         self:UnregisterEvent("ADDON_LOADED")
         return
     end
@@ -726,7 +909,14 @@ frame:SetScript("OnEvent", function(self, event, arg1)
     if event == "MERCHANT_SHOW" then
         C_Timer.After(0.3, ns.ScanMerchant)   -- give the item list a moment to fill
     elseif event == "TRAINER_SHOW" then
+        -- The list can arrive a moment after the window opens: look a few times
         C_Timer.After(0.3, ns.ScanTrainer)
+        C_Timer.After(1.5, ns.ScanTrainer)
+    elseif event == "TRAINER_UPDATE" then
+        if not trainerPending then
+            trainerPending = true
+            C_Timer.After(0.3, function() trainerPending = false; ns.ScanTrainer() end)
+        end
     elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE"
         or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
         CacheKnownSoon()
@@ -792,6 +982,24 @@ SlashCmdList.ONEMORETHING = function(msg)
         else
             ns.Print("currently " .. db.collapseAfter .. " seconds (0 = never). Example: /omt collapse 40")
         end
+    elseif cmd == "debug" then
+        local scan = ns.lastScan or db.lastScan
+        if not scan then
+            ns.Print("nothing scanned yet. Open a trainer or vendor, then type /omt debug again.")
+        else
+            ns.Print(string.format("last %s: %s (found by: %s)", scan.kind or "?", tostring(scan.who), tostring(scan.how)))
+            ns.Print(string.format("  services or items listed: %s, saved: %s, already known: %s, headers: %s, no skill: %s",
+                tostring(scan.count or scan.items), tostring(scan.saved), tostring(scan.used),
+                tostring(scan.headers), tostring(scan.noSkill)))
+            if scan.sample then ns.Print("  first row (name / type / skill rank): " .. scan.sample) end
+            if scan.stop then ns.Print("  stopped because: " .. scan.stop) end
+        end
+        local mapID, px, py, zone = ns.Here()
+        ns.Print(string.format("  you are at map %s (%s) %.1f, %.1f", tostring(mapID), tostring(zone),
+            (px or 0) * 100, (py or 0) * 100))
+        local names = {}
+        for name, p in pairs(ns.Professions()) do names[#names + 1] = name .. " " .. p.rank end
+        ns.Print("  professions: " .. (#names > 0 and table.concat(names, ", ") or "none read yet"))
     elseif cmd == "list" then
         local vendors, trainers, recipes = 0, 0, 0
         for _, v in pairs(db.vendors) do
@@ -845,5 +1053,6 @@ SlashCmdList.ONEMORETHING = function(msg)
         ns.Print("  /omt demo - preview the card")
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
+        ns.Print("  /omt debug - what the last trainer or vendor scan saw (for bug reports)")
     end
 end

@@ -1,7 +1,8 @@
 -- Builds Data.lua from ForeverDB: recipe vendors and profession trainers with map spots.
 -- Usage (Lua 5.1), from the repo root:
 --   FOREVERDB=path/to/ForeverDB FOREVERDB_FULL=path/to/ForeverDB_Full SLA_CSV=path/to/SkillLineAbility.csv \
---     lua tools/make_data.lua Data.lua
+--     RECIPEFINDER_DATA=path/to/RecipeFinder/Data/ForeverDB.lua lua tools/make_data.lua Data.lua
+-- RECIPEFINDER_DATA is optional (Forever's new trainer recipes, see below).
 -- ForeverDB is GPL-3.0 (see LICENSE-DATA.txt). SkillLineAbility comes from wago.tools for the Forever build.
 local function dir(name, default) local v = os.getenv(name) or default; if v:sub(-1) ~= "/" then v = v .. "/" end return v end
 local function load_into(path, env) local c = assert(loadfile(path)); setfenv(c, env); c() end
@@ -133,6 +134,74 @@ for npc, tr in pairs(D.trainer) do
   end
 end
 
+-- Forever's new trainer recipes (patterns, plans and formulas trainers sell in Forever,
+-- e.g. Frothing Slippers). ForeverDB's trainer table doesn't have them yet; foreverdb.net
+-- does. Optional input: RecipeFinder's Data/ForeverDB.lua (GPL-3.0, by quaantax), which is
+-- built from the foreverdb.net developer API ("Data from ForeverDB.net", GPL-3.0 with an
+-- attribution term). Set RECIPEFINDER_DATA to its path to include them.
+local extraRows, extraTrainers, extraSpells = 0, 0, 0
+local rfPath = os.getenv("RECIPEFINDER_DATA")
+if rfPath then
+  local rns = {}
+  local chunk = assert(loadfile(rfPath)); setfenv(chunk, setmetatable({}, { __index = _G })); chunk("RecipeFinder", rns)
+  local R = rns.Data
+  local RFPROF = { alchemy = "Alchemy", blacksmithing = "Blacksmithing", cooking = "Cooking", enchanting = "Enchanting",
+    engineering = "Engineering", firstaid = "First Aid", fishing = "Fishing", leatherworking = "Leatherworking",
+    tailoring = "Tailoring", mining = "Mining" }
+  -- which NPCs really train which profession (drops odd rows)
+  local teaches = {}
+  for rprof, list in pairs(R.trainers or {}) do
+    for i = 1, #list, 2 do teaches[list[i]] = teaches[list[i]] or {}; teaches[list[i]][rprof] = true end
+  end
+  -- spells we already have, by the recipe they teach and by name
+  local keyByLearn, keyByName = {}, {}
+  for key, sp in pairs(spells) do keyByLearn[sp[6]] = key; keyByName[sp[1]:lower()] = key end
+  local soldByVendor = {}
+  for _, v in pairs(vendors) do for _, r in ipairs(v[4]) do if r[7] ~= 0 then soldByVendor[r[7]] = true end end end
+  local fromForeverDB = {} for npc in pairs(trainers) do fromForeverDB[npc] = true end
+  local counted = {}
+  local rkeys = {} for k in pairs(R.recipes) do rkeys[#rkeys + 1] = k end table.sort(rkeys)
+  for _, rkey in ipairs(rkeys) do
+    local r = R.recipes[rkey]
+    local prof = RFPROF[r.prof]
+    local name = r.name and r.name:gsub("^[^:]+:%s*", "")
+    if prof and name and r.spell and not soldByVendor[r.spell] then
+      local key = keyByLearn[r.spell] or keyByName[name:lower()]
+      local isNew = key == nil
+      for _, src in ipairs(r.sources or {}) do
+        if src.type == "trainer" and teaches[src.npc] and teaches[src.npc][r.prof] then
+          -- ForeverDB's own trainers keep their lists; we only add Forever's new recipes to
+          -- them. Trainers ForeverDB doesn't have get their whole list from foreverdb.net.
+          if isNew or not fromForeverDB[src.npc] then
+            if not trainers[src.npc] then
+              local n = R.npcs and R.npcs[src.npc]
+              local z = n and n.zspawns
+              if n and z and z[1] and z[2] and z[3] then
+                trainers[src.npc] = { n.name, n.faction or "", { { z[1], math.floor(z[2] * 100 + 0.5), math.floor(z[3] * 100 + 0.5) } }, {} }
+                extraTrainers = extraTrainers + 1
+              end
+            end
+            local t = trainers[src.npc]
+            if t then
+              if isNew and not spells[r.spell] then
+                local c = SLA[r.spell] or { r.colors and r.colors[2] or 0, r.colors and r.colors[4] or 0 }
+                spells[r.spell] = { name, PI[prof], r.skill or 0, src.cost or 0, 0, r.spell, c[1], c[2] }
+              end
+              local id = key or r.spell
+              local dup = false
+              for _, x in ipairs(t[4]) do if x == id then dup = true break end end
+              if not dup then t[4][#t[4] + 1] = id; extraRows = extraRows + 1 end
+              if isNew and not counted[r.spell] then counted[r.spell] = true; extraSpells = extraSpells + 1 end
+            end
+          end
+        end
+      end
+    end
+  end
+  for _, t in pairs(trainers) do table.sort(t[4]) end
+  print("Forever trainer recipes added", extraSpells, "trainer rows", extraRows, "new trainers", extraTrainers)
+end
+
 -- write
 local out = {}
 local function w(s) out[#out + 1] = s end
@@ -140,6 +209,7 @@ local function q(s) return string.format("%q", s) end
 local function spots(t) local p = {} for _, s in ipairs(t) do p[#p + 1] = "{" .. s[1] .. "," .. s[2] .. "," .. s[3] .. "}" end return "{" .. table.concat(p, ",") .. "}" end
 w("-- One More Thing: built-in recipe vendors and profession trainers for WoW: Forever.")
 w("-- Generated from ForeverDB " .. tostring(D.meta.build) .. " (GPL-3.0; its sources and licences are in LICENSE-DATA.txt).")
+if rfPath then w("-- Plus Forever's new trainer recipes: Data from ForeverDB.net (https://foreverdb.net), via RecipeFinder by quaantax (GPL-3.0).") end
 w("-- Positions are map coordinates x 10000. Do not edit by hand: rerun the generator.")
 w("local _, ns = ...")
 w("local S = {}")
@@ -174,4 +244,4 @@ keys = {} for k in pairs(trainers) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local t = trainers[k] w("[" .. k .. "]={" .. q(t[1]) .. "," .. q(t[2]) .. "," .. spots(t[3]) .. ",{" .. table.concat(t[4], ",") .. "}},") end
 w("}")
 local f = assert(io.open((arg and arg[1]) or "Data.lua", "w")) f:write(table.concat(out, "\n"), "\n") f:close()
-print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt, "trainer rows", nts, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())
+print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt + extraTrainers, "trainer rows", nts + extraRows, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())

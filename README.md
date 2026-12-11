@@ -7,9 +7,10 @@ Get it on [CurseForge](https://www.curseforge.com/projects/1864723).
 
 ![The card in town, with a recipe's skill-up tooltip](docs/screenshots/card.jpg)
 
-A quiet reminder for profession recipes. When you're resting in a town (city or inn),
-a small card lists the recipes sold or taught there that you don't know yet, grouped by
-profession. Click a row (or its map button) for a waypoint. TomTom is used if installed,
+A quiet reminder for profession recipes. When you arrive somewhere (walking, flying, a
+portal, a teleport or your hearthstone) near a vendor or trainer with recipes for you, a
+small card lists the recipes sold or taught there that you don't know yet, grouped by
+profession. No resting and nothing to type: you just play. Click a row (or its map button) for a waypoint. TomTom is used if installed,
 otherwise the game's own map pin.
 
 ## Where the list comes from
@@ -29,8 +30,9 @@ A getting-started window appears on first login (`/omt welcome` to see it again)
  Learned recipes are matched by
 spell ID as well as name, since some names changed between Classic and Forever.
 
-In cities the whole city counts as "here". Elsewhere (an inn in a small town) only vendors and
-trainers within about a town's width are listed.
+In cities the whole city counts as "here". Elsewhere (a small town, or a lone vendor out in the
+wild) only vendors and trainers within about a town's width are listed. Each vendor or trainer
+pops the card up once; it can again after you've gone well away from it.
 
 ## The card
 <img src="docs/screenshots/pill.jpg" alt="The small reminder after the card shrinks" width="480">
@@ -69,11 +71,13 @@ to look, and whether to show the minimap button.
 ## License
 GPL-3.0, because the built-in data comes from ForeverDB (GPL-3.0). LICENSE-DATA.txt lists
 ForeverDB's sources and their licenses. `tools/make_data.lua` rebuilds Data.lua from a
-ForeverDB download.
+ForeverDB download, plus (optionally) Forever's new trainer recipes from RecipeFinder's data.
 
 ## Credits
 Minimap button through LibDataBroker-1.1, LibDBIcon-1.0, CallbackHandler-1.0 and LibStub
-(embedded libraries keep their own licenses). Built-in vendor data from ForeverDB.
+(embedded libraries keep their own licenses). Built-in vendor and trainer data from the
+ForeverDB addon by Fatedfr. Forever's new trainer recipes: Data from ForeverDB.net
+(https://foreverdb.net), via RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder, GPL-3.0).
 
 ## Development
 - `lua tests/harness.lua` runs the test suite against a mock WoW client (Lua 5.1).

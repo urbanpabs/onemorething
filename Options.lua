@@ -134,14 +134,16 @@ local function BuildPanel()
     -- Left column: when and what
     local when = Header(panel, "When to show it")
     when.gap = 4
-    controls.autoShow = Checkbox(panel, "Show the card when I arrive in town",
-        "When you're resting in a city or inn and something is there for you.",
+    controls.autoShow = Checkbox(panel, "Show the card when I arrive near recipes",
+        "Walking, flying, a portal or your hearthstone: when you get near a vendor or trainer with something for you.",
         function() return db.autoShow end, function(v) db.autoShow = v end)
     controls.autoShowSoon = Checkbox(panel, "Also when only \"coming soon\" recipes are there",
         "Normally the card waits until something is ready to learn now.",
         function() return db.autoShowSoon end, function(v) db.autoShowSoon = v end)
+    controls.sound = Checkbox(panel, "Play a soft ping when it pops up",
+        nil, function() return db.sound end, function(v) db.sound = v end)
     controls.keepPill = Checkbox(panel, "Keep a small reminder after the card closes",
-        "The little \"One more thing\" bar stays until you leave town. Right-click it to dismiss.",
+        "The little \"One more thing\" bar stays until you move on. Right-click it to dismiss.",
         function() return db.keepPill end, function(v) db.keepPill = v end)
     controls.hideInCombat = Checkbox(panel, "Tuck it away when a fight starts",
         nil, function() return db.hideInCombat end, function(v) db.hideInCombat = v end)
@@ -168,7 +170,7 @@ local function BuildPanel()
         function() return db.lowWindow < 0 and (db.lastLowWindow or 25) or db.lowWindow end,
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end)
 
-    local left = { when, controls.autoShow, controls.autoShowSoon, controls.keepPill, controls.hideInCombat,
+    local left = { when, controls.autoShow, controls.autoShowSoon, controls.sound, controls.keepPill, controls.hideInCombat,
         controls.collapse, what, controls.vendors, controls.trainers, controls.showSoon, controls.soon,
         controls.showLow, controls.low }
     Stack(left, panel, 16, -72, 4)
@@ -197,11 +199,19 @@ local function BuildPanel()
     end)
     panel.rightBottom = { extra, controls.minimap, controls.welcome, controls.preview, controls.unhide, controls.forget }
 
+    -- Credits (foreverdb.net asks for this line wherever its data is used)
+    local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    credits:SetPoint("BOTTOMLEFT", 16, 12)
+    credits:SetJustifyH("LEFT")
+    credits:SetText("Built-in data: the ForeverDB addon by Fatedfr. Forever's new trainer recipes:"
+        .. " Data from ForeverDB.net (foreverdb.net), via RecipeFinder by quaantax.")
+
     function panel:Refresh()
         for _, c in pairs(controls) do if c.Load then c:Load() end end
         controls.soon:SetEnabledState(db.showSoon)
         controls.low:SetEnabledState(db.lowWindow >= 0)
         controls.autoShowSoon:SetEnabled(db.autoShow and db.showSoon)
+        controls.sound:SetEnabled(db.autoShow)
         -- Profession boxes, for the professions you have
         local profs = ns.Professions()
         local names = {}

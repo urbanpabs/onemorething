@@ -71,7 +71,7 @@ local function Build()
     frame.intro:SetPoint("TOPLEFT", 16, -72)
     frame.intro:SetWidth(WIDTH - 32)
     frame.intro:SetJustifyH("LEFT")
-    frame.intro:SetText("When you're resting in a town or an inn, a small card shows the profession recipes"
+    frame.intro:SetText("When you arrive somewhere with recipes for you, a small card shows the profession recipes"
         .. " you can pick up right there. Click a row for a waypoint. When you're done, it tucks itself away.")
 
     frame.checkTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -141,7 +141,7 @@ function ns.RefreshWelcome()
     end
 
     -- Try it
-    lines[#lines + 1] = { nil, "Try it: hearth to an inn or teleport to a city, and the card will appear in a moment." }
+    lines[#lines + 1] = { nil, "Try it: walk, fly or teleport into a city, and the card will appear in a moment." }
 
     local y = -72 - frame.intro:GetStringHeight() - 14
     frame.checkTitle:ClearAllPoints()

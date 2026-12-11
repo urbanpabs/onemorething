@@ -36,7 +36,8 @@ GameTooltip = Obj("tooltip")
 function GameTooltip_Hide() end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) print("CHAT: " .. m:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")) end }
 timers = {}
-C_Timer = { After = function(s, f) timers[#timers+1] = f end, NewTimer = function(s, f) return { Cancel = function() end } end }
+C_Timer = { After = function(s, f) timers[#timers+1] = f end, NewTimer = function(s, f) return { Cancel = function() end } end,
+  NewTicker = function(s, f) TICK = f; return { Cancel = function() end } end }
 function RunTimers() local t = timers; timers = {}; for _, f in ipairs(t) do f() end end
 function strsplit(sep, s) local out = {} for p in (s..sep):gmatch("(.-)"..sep:gsub("%-","%%-")) do out[#out+1] = p end return unpack(out) end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
@@ -50,13 +51,13 @@ function UnitName(u) if u == "npc" then return NPC_NAME end end
 function UnitGUID(u) if u == "npc" then return NPC_GUID end end
 function UnitLevel() return 40 end
 function UnitFactionGroup() return "Alliance" end
-function IsResting() return RESTING end
-function InCombatLockdown() return false end
-function UnitOnTaxi() return false end
+function IsResting() return false end  -- resting no longer matters
+function InCombatLockdown() return IN_COMBAT or false end
+function UnitOnTaxi() return ON_TAXI or false end
 function GetRealZoneText() return ZONE end
 C_Map = {
   GetBestMapForUnit = function() return MAPID end,
-  GetPlayerMapPosition = function() return { GetXY = function() return 0.6, 0.7 end } end,
+  GetPlayerMapPosition = function() return { GetXY = function() return PX or 0.6, PY or 0.7 end } end,
 }
 function GetProfessions() return 7, 8, 5, nil, 6 end
 local profInfo = { [7] = {"Tailoring", 1, 147, 225}, [8] = {"Enchanting", 2, 190, 225}, [5] = {"First Aid", 3, 90, 150}, [6] = {"Cooking", 4, 225, 225} }
@@ -138,7 +139,7 @@ local profs = ns.Professions()
 assert(profs.Enchanting.rank == 190 and profs.Cooking.rank == 225 and profs["First Aid"].rank == 90, "profs")
 
 -- Scan a vendor in Stormwind
-MAPID, ZONE, RESTING = 1453, "Stormwind City", true
+MAPID, ZONE = 1453, "Stormwind City"
 NPC_NAME, NPC_GUID = "Dalria", "Creature-0-1-2-3-3954-0000"
 OnEvent(eventFrame, "MERCHANT_SHOW"); RunTimers()
 local v = ns.db.vendors["npc3954"]
@@ -190,13 +191,14 @@ assert(who(near, "Dalria") and not who(far, "Dalria"), "distance filter")
 -- Horde vendors never shown to Alliance
 for _, e in ipairs(ifl) do assert(e.who ~= nil) end
 
--- Town trigger shows the card
-OnEvent(eventFrame, "PLAYER_UPDATE_RESTING"); RunTimers()
+-- Arriving in a city shows the card: no resting, nothing typed (the once-a-second check)
+assert(TICK, "arrival ticker started")
+TICK()
 local card = _G.OneMoreThingCard
-assert(card and card._shown, "card shown")
+assert(card and card._shown, "card shown on arrival")
 print("SUBTITLE: " .. card.subtitle._text)
--- Second trigger same visit: no re-show after hide
-ns.HideAll(); OnEvent(eventFrame, "ZONE_CHANGED"); RunTimers()
+-- Same visit: no re-show after it's put away
+ns.HideAll(); TICK(); OnEvent(eventFrame, "ZONE_CHANGED"); RunTimers(); TICK()
 assert(not card._shown, "not re-shown same visit")
 -- Learn via chat removes the row
 OnEvent(eventFrame, "CHAT_MSG_SYSTEM", "You have learned how to create a new item: Enchant Bracer - Lesser Strength.")
@@ -207,9 +209,9 @@ OnEvent(eventFrame, "CHAT_MSG_SYSTEM", "SECRET")
 local e = has("Enchant Chest - Greater Intellect"); ns.Ignore(e)
 local list2 = ns.Errands(1453, "Stormwind City")
 for _, x in ipairs(list2) do assert(x.recipe ~= "Enchant Chest - Greater Intellect" and x.recipe ~= "Enchant Bracer - Lesser Strength") end
--- Leaving town resets; returning shows again
-RESTING = false; OnEvent(eventFrame, "PLAYER_UPDATE_RESTING"); RunTimers()
-RESTING = true; OnEvent(eventFrame, "PLAYER_UPDATE_RESTING"); RunTimers()
+-- Leaving the city resets; returning shows again
+MAPID, ZONE = 1429, "Elwynn Forest"; PX, PY = 0.10, 0.10; TICK()
+MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil; TICK()
 -- Only "soon" entries left with Lesser Strength learned and GI ignored? Favor Thing (150) is ready, so shown
 assert(card._shown, "shown again on return")
 -- Waypoint fallback (no TomTom, no SetUserWaypoint) prints coords
@@ -249,8 +251,8 @@ for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.ready, "soon 
 ns.db.showSoon = true
 ns.db.autoShow = false
 local c = _G.OneMoreThingCard; ns.HideAll()
-RESTING = false; OnEvent(eventFrame, "PLAYER_UPDATE_RESTING"); RunTimers()
-RESTING = true; OnEvent(eventFrame, "PLAYER_UPDATE_RESTING"); RunTimers()
+MAPID, ZONE = 1429, "Elwynn Forest"; PX, PY = 0.10, 0.10; TICK()
+MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil; TICK()
 assert(not c._shown, "autoShow off")
 ns.db.autoShow = true
 SlashCmdList.ONEMORETHING("config")
@@ -274,3 +276,75 @@ assert(ns.SkillColor({ rank = 170, yellowAt = 165, grayAt = 205 }) == "yellow")
 local sw = ns.Errands(1453, "Stormwind City")
 local colored = 0 for _, e in ipairs(sw) do if ns.SkillColor(e) then colored = colored + 1 end end
 print("COLORS PASSED, rows with a color: " .. colored .. " of " .. #sw)
+
+-- Arrival and nearby detector (no resting)
+local c = _G.OneMoreThingCard
+local function Away() MAPID, ZONE = 1429, "Elwynn Forest"; PX, PY = 0.10, 0.10; TICK() end
+local function Arrive() MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil; TICK() end
+Away(); assert(not c._shown, "card goes when you leave its NPCs behind")
+-- Flying in: nothing while on the taxi, the card once you land
+ON_TAXI = true; Arrive(); assert(not c._shown, "not while flying")
+ON_TAXI = false; TICK(); assert(c._shown, "shown after landing")
+-- Fighting on arrival: waits until the fight ends
+Away(); IN_COMBAT = true; Arrive(); assert(not c._shown, "not in combat")
+IN_COMBAT = false; OnEvent(eventFrame, "PLAYER_REGEN_ENABLED"); RunTimers(); assert(c._shown, "shown after combat")
+-- Sound setting
+local pinged = 0
+SOUNDKIT = { MAP_PING = 1 }; PlaySound = function() pinged = pinged + 1 end
+Away(); Arrive(); assert(c._shown and pinged == 1, "ping on pop-up")
+ns.db.sound = false; Away(); Arrive(); assert(c._shown and pinged == 1, "no ping when off")
+ns.db.sound = true
+-- Out in the wild: Dalria in Astranaar (Ashenvale) pops it up only when you're close
+ns.db.lowWindow = -1; ns.db.known = {}; ns.db.knownIDs = {}; ns.db.knownProf["Enchanting"] = true
+ns.db.vendors["npc3954"] = nil
+Away(); ns.HideAll()
+MAPID, ZONE = 1440, "Ashenvale"; PX, PY = 0.80, 0.80; TICK()
+assert(not c._shown, "far from Astranaar: quiet")
+PX, PY = 0.35, 0.50; TICK()
+local dalria = false
+for _, e in ipairs(ns.Errands(1440, "Ashenvale", 0.35, 0.50)) do if e.who == "Dalria" and e.ready then dalria = true end end
+print("ASTRANAAR card shown: " .. tostring(c._shown) .. " (Dalria ready: " .. tostring(dalria) .. ")")
+assert(dalria, "Dalria has a ready recipe"); assert(c._shown, "near Dalria: card pops up")
+-- Walking a little within town: no repeat
+ns.HideAll(); PX, PY = 0.36, 0.51; TICK(); assert(not c._shown, "no repeat while still in town")
+-- Well away, then back: alerts again
+PX, PY = 0.80, 0.80; TICK(); PX, PY = 0.35, 0.50; TICK()
+assert(c._shown, "alerts again after leaving and coming back")
+-- Inside an instance (no position): no error
+MAPID = nil; TICK()
+print("ARRIVAL DETECTOR PASSED")
+
+-- Trainer scanning, the Forever way
+-- 1) The list arrives after the window opens: empty at first, filled on TRAINER_UPDATE
+MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil
+NPC_NAME, NPC_GUID = "Georgio Bolero", "Creature-0-1-2-3-1346-0000"
+ns.db.trainers = {}
+local saved = TRAINER; TRAINER = {}
+OnEvent(eventFrame, "TRAINER_SHOW"); RunTimers()
+assert(not ns.db.trainers["npc1346"], "nothing saved while the list is empty")
+assert(ns.db.lastScan.stop, "empty list explained: " .. tostring(ns.db.lastScan.stop))
+TRAINER = saved
+OnEvent(eventFrame, "TRAINER_UPDATE"); RunTimers()
+assert(ns.db.trainers["npc1346"], "saved once the list filled in")
+-- 2) Secret skill names: profession worked out from the recipe name
+ns.db.trainers = {}
+local realReq = GetTrainerServiceSkillReq
+GetTrainerServiceSkillReq = function(i) return "SECRET", TRAINER[i][4], true end
+TRAINER[#TRAINER + 1] = { "Enchant Bracer - Minor Stamina", "available", "Enchanting", 1, 100 }
+OnEvent(eventFrame, "TRAINER_SHOW"); RunTimers()
+local tr = ns.db.trainers["npc1346"]
+assert(tr and tr.services["Enchant Bracer - Minor Stamina"] and tr.services["Enchant Bracer - Minor Stamina"].prof == "Enchanting",
+  "profession from the recipe name")
+GetTrainerServiceSkillReq = realReq
+-- 3) Secret NPC name: the built-in trainer standing closest is used
+ns.db.trainers = {}
+NPC_NAME, NPC_GUID = "SECRET", "SECRET"
+local S = ns.SEED
+local tid, tentry
+for id, t in pairs(S.trainers) do for _, spot in ipairs(t[3]) do if spot[1] == 1453 then tid, tentry = id, t; PX, PY = spot[2] / 10000, spot[3] / 10000 break end end if tid then break end end
+OnEvent(eventFrame, "TRAINER_SHOW"); RunTimers()
+assert(ns.db.trainers["npc" .. tid] and ns.db.trainers["npc" .. tid].name == tentry[1], "nearest built-in trainer")
+print("NEAREST TRAINER: " .. tentry[1] .. " via " .. ns.db.lastScan.how)
+SlashCmdList.ONEMORETHING("debug")
+PX, PY = nil, nil
+print("TRAINER SCAN PASSED")

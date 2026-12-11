@@ -1,7 +1,7 @@
 # Notes for agents working on One More Thing
 
 One More Thing is a World of Warcraft: Forever addon (client 1.60.1, Interface 16001) by urbanpabs.
-When a player rests in a town or inn, it shows a small card of profession recipes they can pick up there.
+When a player arrives near a vendor or trainer with recipes for them (any way of arriving, no resting), it shows a small card of profession recipes they can pick up there. A once-a-second distance check in `ns.Check` drives it.
 
 ## Layout
 - `OneMoreThing.toc` load order and metadata. The version lives only here.
