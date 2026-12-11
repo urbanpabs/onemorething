@@ -9,7 +9,8 @@
    - Learn a recipe from the card: it disappears from the card.
    Only release when all three pass.
 5. Commit and push to `main`. Wait for CI to pass.
-6. Push the tag last, on its own: `git tag v0.7.0 && git push origin v0.7.0`. A tag whose build failed can't be pushed again, so check CI first.
+6. That's it: pushing a new `## Version` to `main` releases it. The Release workflow sees the TOC version has no tag yet, checks CHANGELOG.md has its section, tags it and uploads. Pushes that don't change the version release nothing.
+   (Backups: **Actions > Release > Run workflow**, or push a `v*` tag yourself.)
 
 The Release workflow runs the tests, then the BigWigs packager builds the zip and uploads it to:
 - **CurseForge**, when `## X-Curse-Project-ID:` is in the TOC and the `CF_API_KEY` secret is set.
