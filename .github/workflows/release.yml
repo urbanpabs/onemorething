@@ -56,7 +56,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     env:
-      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      # The packager reads CF_API_KEY; Paula's repo secret is named CURSEFORGE
+      CF_API_KEY: ${{ secrets.CURSEFORGE }}
       WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     permissions:
@@ -65,7 +66,7 @@ jobs:
       - name: Check the CurseForge key is set
         run: |
           if [ -z "${CF_API_KEY}" ]; then
-            echo "::error::The CF_API_KEY repository secret is missing or empty (Settings > Secrets and variables > Actions > Repository secrets). Nothing was released."
+            echo "::error::The CURSEFORGE repository secret is missing or empty (Settings > Secrets and variables > Actions > Repository secrets). Nothing was released."
             exit 1
           fi
       - uses: actions/checkout@v4

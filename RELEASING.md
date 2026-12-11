@@ -9,11 +9,11 @@
    - Learn a recipe from the card: it disappears from the card.
    Only release when all three pass.
 5. Commit and push to `main`. Wait for CI to pass.
-6. That's it: pushing a new `## Version` to `main` releases it. The Release workflow's tag job sees the TOC version isn't released yet, checks CHANGELOG.md has its section, tags it and starts the release job on that tag, which tests, builds and uploads. Pushes that don't change the version release nothing. The release job stops first if the `CF_API_KEY` secret is missing.
+6. That's it: pushing a new `## Version` to `main` releases it. The Release workflow's tag job sees the TOC version isn't released yet, checks CHANGELOG.md has its section, tags it and starts the release job on that tag, which tests, builds and uploads. Pushes that don't change the version release nothing. The release job stops first if the `CURSEFORGE` secret (the CurseForge API token) is missing.
    (Backups: **Actions > Release > Run workflow**, or push a `v*` tag yourself.)
 
 The Release workflow runs the tests, then the BigWigs packager builds the zip and uploads it to:
-- **CurseForge**, when `## X-Curse-Project-ID:` is in the TOC and the `CF_API_KEY` secret is set.
+- **CurseForge**, when `## X-Curse-Project-ID:` is in the TOC and the `CURSEFORGE` secret is set (passed to the packager as CF_API_KEY).
 - **Wago**, when `## X-Wago-ID:` is in the TOC and the `WAGO_API_TOKEN` secret is set.
 - **GitHub Releases**, always.
 
