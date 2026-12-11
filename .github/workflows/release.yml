@@ -1,10 +1,17 @@
 name: Release
 
+# Releases happen by themselves. On every push to main, the "tag" job reads ## Version
+# from OneMoreThing.toc. If that version hasn't been released yet (and CHANGELOG.md has
+# its section), it tags it and starts the "release" job on that tag, which tests,
+# builds and uploads to CurseForge and GitHub. Pushes that keep the same version
+# release nothing. Pushing a v* tag by hand, or "Run workflow" on the Actions tab,
+# also work.
+#
+# Why two steps: the packager won't build a tagged commit from a branch push, and a
+# tag pushed by the workflow's own token doesn't start new runs, except a run started
+# on purpose ("workflow_dispatch"), which is what the tag job does.
+
 on:
-  # Releases happen by themselves: on every push to main this checks ## Version in
-  # OneMoreThing.toc, and if that version has no tag yet it tags it and releases it.
-  # Pushes that keep the same version release nothing.
-  # (Pushing a v* tag by hand, or "Run workflow" on the Actions tab, also work.)
   push:
     branches: [main]
     tags:
@@ -12,9 +19,41 @@ on:
   workflow_dispatch:
 
 jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag a new version and start its release
+        run: |
+          version=$(sed -n 's/^## Version: *//p' OneMoreThing.toc | tr -d '\r')
+          tag="v${version}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "${tag} is already released; nothing to do."
+            exit 0
+          fi
+          grep -q "^## ${tag}\$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${tag}' section."; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
+            echo "${tag} is tagged but not released yet; releasing it now."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${tag}" -m "${tag}"
+            git push origin "${tag}"
+            echo "Tagged ${tag}"
+          fi
+          gh workflow run release.yml --ref "${tag}"
+          echo "Started the release run for ${tag}"
+
   release:
-    # Only main or a tag can release
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     env:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
@@ -23,6 +62,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check the CurseForge key is set
+        run: |
+          if [ -z "${CF_API_KEY}" ]; then
+            echo "::error::The CF_API_KEY repository secret is missing or empty (Settings > Secrets and variables > Actions > Repository secrets). Nothing was released."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -30,29 +75,5 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y lua5.1
       - name: Test suite
         run: lua5.1 tests/harness.lua
-      - name: Is there a new version to release?
-        id: version
-        if: github.ref == 'refs/heads/main'
-        run: |
-          version=$(sed -n 's/^## Version: *//p' OneMoreThing.toc | tr -d '\r')
-          tag="v${version}"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
-            echo "${tag} is already released; nothing to do."
-            echo "new=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "new=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Tag the new version
-        if: github.ref == 'refs/heads/main' && steps.version.outputs.new == 'true'
-        run: |
-          tag="${{ steps.version.outputs.tag }}"
-          grep -q "^## ${tag}\$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${tag}' section."; exit 1; }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "${tag}" -m "${tag}"
-          git push origin "${tag}"
-          echo "Tagged ${tag}"
       - name: Package and upload
-        if: startsWith(github.ref, 'refs/tags/v') || steps.version.outputs.new == 'true'
         uses: BigWigsMods/packager@v2
