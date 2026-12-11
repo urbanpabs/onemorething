@@ -348,3 +348,17 @@ print("NEAREST TRAINER: " .. tentry[1] .. " via " .. ns.db.lastScan.how)
 SlashCmdList.ONEMORETHING("debug")
 PX, PY = nil, nil
 print("TRAINER SCAN PASSED")
+
+-- Forever's order: (name, type, icon, 0, group). "used" must still count as known.
+ns.db.trainers = {}; ns.db.known = {}
+NPC_NAME, NPC_GUID = "Melanie Sable", "Creature-0-1-2-3-999001-0000"
+local realInfo = GetTrainerServiceInfo
+GetTrainerServiceInfo = function(i) return TRAINER[i][1], TRAINER[i][2], 135913, 0, "Weapon Enchants" end
+OnEvent(eventFrame, "TRAINER_SHOW"); RunTimers()
+local mel = ns.db.trainers["npc999001"]
+assert(mel and mel.services["Enchant Chest - Greater Intellect"], "Forever order: available saved")
+assert(not mel.services["Enchant Chest - Minor Stats"] and ns.db.known["enchant chest - minor stats"], "Forever order: used marked known")
+assert(ns.db.lastScan.used == 1, "already known counted")
+assert(ns.db.lastScan.sample:find("/ available /", 1, true), "type read: " .. ns.db.lastScan.sample)
+GetTrainerServiceInfo = realInfo
+print("FOREVER TRAINER ORDER PASSED")

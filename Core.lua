@@ -412,6 +412,8 @@ function ns.ScanMerchant()
     end
 end
 
+local SERVICE_TYPES = { available = true, unavailable = true, used = true, header = true }
+
 local PROF_NAMES
 local function IsProfessionName(name)
     if not PROF_NAMES then
@@ -446,8 +448,14 @@ function ns.ScanTrainer()
 
     local services, used, headers, noSkill = {}, 0, 0, 0
     for index = 1, count do
-        local ok, name, _, category = pcall(GetTrainerServiceInfo, index)
-        name, category = ok and Clean(name), ok and Clean(category)
+        -- Classic gives (name, rank, type); Forever gives (name, type, icon, ...).
+        -- Take whichever of the two is a service type.
+        local ok, name, second, third = pcall(GetTrainerServiceInfo, index)
+        name = ok and Clean(name) or nil
+        local category
+        for _, v in ipairs({ ok and Clean(second) or false, ok and Clean(third) or false }) do
+            if SERVICE_TYPES[v] then category = v break end
+        end
         if category == "header" then
             headers = headers + 1
         elseif name then
