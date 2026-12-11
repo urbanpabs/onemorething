@@ -1,0 +1,32 @@
+name: Check CurseForge key
+
+# Read-only: asks CurseForge for its game version list with the CURSEFORGE secret
+# and reports whether the key is accepted. Uploads nothing.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Is the CURSEFORGE secret set and accepted?
+        env:
+          KEY: ${{ secrets.CURSEFORGE }}
+        run: |
+          if [ -z "${KEY}" ]; then
+            echo "::error::The CURSEFORGE secret is empty or missing."
+            exit 1
+          fi
+          echo "Secret is set (${#KEY} characters)."
+          code=$(curl -s -o /tmp/body -w '%{http_code}' -H "X-Api-Token: ${KEY}" https://wow.curseforge.com/api/game/versions)
+          echo "CurseForge answered HTTP ${code}."
+          if [ "${code}" = "200" ]; then
+            echo "Key accepted."
+          else
+            head -c 300 /tmp/body; echo
+            echo "::error::CurseForge did not accept the key (HTTP ${code})."
+            exit 1
+          fi
