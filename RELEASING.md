@@ -17,4 +17,6 @@ The Release workflow runs the tests, then the BigWigs packager builds the zip an
 - **Wago**, when `## X-Wago-ID:` is in the TOC and the `WAGO_API_TOKEN` secret is set.
 - **GitHub Releases**, always.
 
+The **Check CurseForge key** workflow runs on every push to main and only reads from CurseForge: it shows whether the `CURSEFORGE` secret is set and accepted, without uploading anything.
+
 Secrets live in the repo settings (Settings > Secrets and variables > Actions). Never commit a key or token.
