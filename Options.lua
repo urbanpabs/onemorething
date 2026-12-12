@@ -384,13 +384,11 @@ local function BuildPanel()
         -- The reopen key, under "Controller" when you play with one
         local onPad = ns.Gamepad and ns.Gamepad.InUse()
         self.keyHeader:SetText(onPad and "Controller" or "Shortcut")
-        local hideKey = advOpen or watchOpen   -- the open section gets the room
-        self.keyHeader:SetShown(not hideKey)
-        controls.key:SetShown(not hideKey)
-        if not hideKey then
-            list[#list + 1] = self.keyHeader
-            list[#list + 1] = controls.key
-        end
+        -- Always there, whatever else is open: the one place to change your reopen button
+        self.keyHeader:Show()
+        controls.key:Show()
+        list[#list + 1] = self.keyHeader
+        list[#list + 1] = controls.key
         Stack(list, self, RIGHT_X, TOP_Y, 1)
     end
 
