@@ -15,7 +15,7 @@ local DEFAULTS = {
     vendors = {},       -- [npc key] = { name, mapID, x, y, zone, seen, items = { [itemID] = {...} } }
     trainers = {},      -- [npc key] = { name, mapID, x, y, zone, seen, services = { [name] = {...} } }
     chars = {},         -- ["Name-Realm"] = { known, knownIDs, knownProf, profs, class, level, ... }
-    lowWindow = 25,     -- hide recipes more than this many skill points below yours (-1 = show all)
+    lowWindow = -1,     -- hide recipes more than this many skill points below yours (-1 = show all: collect them all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
     soonWindow = 10,    -- also list recipes needing up to this many more skill points
@@ -26,6 +26,7 @@ local DEFAULTS = {
     soundPinnedOnly = false, -- ...only when a starred recipe is there
     altRecipes = true,      -- also list vendor recipes your other characters could use
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
+    autoShowGray = false,   -- ...even when only recipes with no skill-up are there
     keepPill = true,        -- leave the small reminder after the card closes
     hideInCombat = true,
     showSoon = true,
@@ -1050,7 +1051,8 @@ function ns.Check(force)
     local list = ns.Errands(mapID, zone, px, py, cx, cy)
     local worth, pinnedHere = false, false
     for _, errand in ipairs(list) do
-        if errand.npcKey and newly[errand.npcKey]
+        local skillUp = db.autoShowGray or errand.pinned or ns.SkillColor(errand) ~= "gray"
+        if errand.npcKey and newly[errand.npcKey] and skillUp
             and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) then
             worth = true
             if errand.pinned then pinnedHere = true end
@@ -1226,6 +1228,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
             if db.soonWindow == 15 then db.soonWindow = 10 end
             if db.lowWindow == 40 then db.lowWindow = 25 end
             db.defaultsRev = 2
+        end
+        -- 0.7: show every recipe you don't know by default (collect them all)
+        if db.defaultsRev < 3 then
+            if db.lowWindow == 25 then db.lowWindow = -1; db.lastLowWindow = 25 end
+            db.defaultsRev = 3
         end
         if ns.OnReady then ns.OnReady() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED",

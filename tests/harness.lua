@@ -123,7 +123,7 @@ end
 local eventFrame = frames[1]
 local OnEvent = eventFrame._scripts.OnEvent
 OnEvent(eventFrame, "ADDON_LOADED", "OneMoreThing")
-assert(ns.db and ns.db.soonWindow == 10 and ns.db.lowWindow == 25)
+assert(ns.db and ns.db.soonWindow == 10 and ns.db.lowWindow == -1, "new default: show everything")
 ns.db.lowWindow = -1; ns.db.soonWindow = 15
 
 -- Pattern helpers

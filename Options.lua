@@ -142,6 +142,9 @@ local function BuildPanel()
         function() return db.autoShowSoon end, function(v) db.autoShowSoon = v end)
     controls.sound = Checkbox(panel, "Play a soft ping when it pops up",
         nil, function() return db.sound end, function(v) db.sound = v end)
+    controls.autoShowGray = Checkbox(panel, "...even for recipes with no skill-up",
+        "Gray recipes still show on the card; this lets them pop it up by themselves too.",
+        function() return db.autoShowGray end, function(v) db.autoShowGray = v end)
     controls.soundPinned = Checkbox(panel, "...only for starred recipes",
         "Star a recipe on the card to put it first. With this on, only starred recipes ping.",
         function() return db.soundPinnedOnly end, function(v) db.soundPinnedOnly = v end)
@@ -176,7 +179,7 @@ local function BuildPanel()
         function() return db.lowWindow < 0 and (db.lastLowWindow or 25) or db.lowWindow end,
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end)
 
-    local left = { when, controls.autoShow, controls.autoShowSoon, controls.sound, controls.soundPinned, controls.keepPill, controls.hideInCombat,
+    local left = { when, controls.autoShow, controls.autoShowSoon, controls.autoShowGray, controls.sound, controls.soundPinned, controls.keepPill, controls.hideInCombat,
         controls.collapse, what, controls.vendors, controls.trainers, controls.alts, controls.showSoon, controls.soon,
         controls.showLow, controls.low }
     Stack(left, panel, 16, -72, 4)
@@ -218,6 +221,7 @@ local function BuildPanel()
         controls.low:SetEnabledState(db.lowWindow >= 0)
         controls.autoShowSoon:SetEnabled(db.autoShow and db.showSoon)
         controls.sound:SetEnabled(db.autoShow)
+        controls.autoShowGray:SetEnabled(db.autoShow)
         controls.soundPinned:SetEnabled(db.autoShow and db.sound)
         -- Profession boxes, for the professions you have
         local profs = ns.Professions()
