@@ -118,7 +118,9 @@ local function Stack(list, anchor, x, y, gap)
         control:ClearAllPoints()
         if previous then
             local space = type(control.gap) == "number" and control.gap or gap or 4
-            control:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -space)
+            local indent = (type(control.indent) == "number" and control.indent or 0)
+                - (type(previous.indent) == "number" and previous.indent or 0)
+            control:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", indent, -space)
         else
             control:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
         end
@@ -169,9 +171,6 @@ local function BuildPanel()
     controls.drops = Checkbox(panel, "Mobs nearby that drop recipes",
         "Out in the world: mobs around you that drop a recipe you can use, with the drop chance.",
         function() return db.includeDrops end, function(v) db.includeDrops = v end)
-    controls.alts = Checkbox(panel, "Recipes for my other characters",
-        "Log in once on each character so I know their professions. Then you'll see what to buy or farm for them.",
-        function() return db.altRecipes end, function(v) db.altRecipes = v end)
     controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
         "Near your skill cap with a trainer here who teaches the next rank. Also tells you once about Cooking, First Aid and Fishing if you don't have them.",
         function() return db.trainRanks end, function(v) db.trainRanks = v end)
@@ -190,11 +189,26 @@ local function BuildPanel()
     controls.soonSuffix:SetText("points ahead")
 
     Stack({ when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.alts, controls.ranks, controls.margin, controls.showSoon }, panel, LEFT_X, TOP_Y, 1)
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.showSoon }, panel, LEFT_X, TOP_Y, 1)
 
-    -- Right column: your professions, watching others, the reopen key
+    -- Right column: your professions; recipes for someone else (and why); the reopen key
     local profHeader = Header(panel, "Your professions")
     panel.profHeader = profHeader
+    local forHeader = Header(panel, "Also show recipes for")
+    forHeader.gap = 12
+    panel.forHeader = forHeader
+    controls.alts = Checkbox(panel, "My other characters",
+        "What your other characters can learn, from what they know. Log in once on each so I know their professions.",
+        function() return db.altRecipes end, function(v) db.altRecipes = v end)
+    controls.forNew = Checkbox(panel, "A character I haven't made yet",
+        "Every recipe of the professions you pick, including ones your characters know, since a new character won't.",
+        function() return db.forNew end, function(v) db.forNew = v; if v then watchOpen = true end end)
+    controls.forSale = Checkbox(panel, "Selling on the auction house",
+        "Vendor recipes from any profession that you could buy here and resell, after the 5% cut. Needs Auctionator's prices.",
+        function() return db.forSale end, function(v) db.forSale = v end)
+    controls.saleMin = Stepper(panel, "worth at least", 10, 1000, 10,
+        function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
+        function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 110)
     controls.watchToggle = CreateFrame("Button", nil, panel)
     controls.watchToggle:SetSize(230, 22)
     controls.watchToggle.text = controls.watchToggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -206,8 +220,8 @@ local function BuildPanel()
     end)
     controls.watchToggle:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Watch professions for alts", 1, 1, 1)
-        GameTooltip:AddLine("Recipes from the professions you tick show up anyway, marked \"watched\": for an alt to come, or to resell. Ones your characters already know stay hidden unless you include them.", 0.8, 0.8, 0.8, true)
+        GameTooltip:SetText("Professions for a new character", 1, 1, 1)
+        GameTooltip:AddLine("Pick the professions your next character will have.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.watchToggle:SetScript("OnLeave", GameTooltip_Hide)
@@ -345,7 +359,7 @@ local function BuildPanel()
         for _, box in ipairs(profBoxes) do box:Hide() end
         local list = { self.profHeader }
         -- with the watch list open, it takes this space (the settings page has room for one list)
-        if watchOpen then names = {} end
+        if watchOpen and db.forNew then names = {} end
         for i, name in ipairs(names) do
             local box = profBoxes[i]
             if not box then
@@ -362,35 +376,25 @@ local function BuildPanel()
             list[#list + 1] = box
         end
 
-        -- Watch any profession: one none of your characters has (an alt to come, or the AH),
-        -- or one you have, to also see the recipes you already know
-        local watchable = {}
-        for _, name in ipairs(WATCHABLE) do watchable[#watchable + 1] = name end
+        -- Recipes for someone else, by reason
         for _, box in ipairs(watchBoxes) do box:Hide() end
-        if #watchable > 0 then
-            local watching = 0
-            for _, name in ipairs(watchable) do if db.watchProfs[name] then watching = watching + 1 end end
-            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. "Watch professions for alts"
-                .. (watching > 0 and string.format("  |cff9d9d9d(%d)|r", watching) or ""))
+        list[#list + 1] = self.forHeader
+        controls.alts:Load(); controls.alts:Show(); list[#list + 1] = controls.alts
+        controls.forNew:Load(); controls.forNew:Show(); list[#list + 1] = controls.forNew
+        if db.forNew then
+            local picked = 0
+            for _, name in ipairs(WATCHABLE) do if db.watchProfs[name] then picked = picked + 1 end end
+            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. "Professions"
+                .. (picked > 0 and string.format("  |cff9d9d9d(%d)|r", picked) or "  |cffffb347(pick some)|r"))
             controls.watchToggle.text:SetWidth(200)
             controls.watchToggle.text:SetJustifyH("LEFT")
             controls.watchToggle:SetWidth(200)
-            controls.watchToggle.gap = 8
+            controls.watchToggle.gap = 0
+            controls.watchToggle.indent = 24
             controls.watchToggle:Show()
             list[#list + 1] = controls.watchToggle
             if watchOpen then
-                controls.watchStarred = controls.watchStarred or Checkbox(self, "Only recipes I star",
-                    "Star a recipe on the card and only starred ones show for watched professions.",
-                    function() return db.watchStarredOnly end, function(v) db.watchStarredOnly = v end)
-                controls.watchStarred:Load()
-                controls.watchStarred:Show()
-                controls.watchKnown = controls.watchKnown or Checkbox(self, "Include recipes my characters already know",
-                    "Off: a recipe one of your characters knows isn't shown again. On: it shows anyway, marked with who knows it, for alts you haven't made yet.",
-                    function() return db.watchKnown end, function(v) db.watchKnown = v end)
-                controls.watchKnown.label:SetWidth(260)
-                controls.watchKnown:Load()
-                controls.watchKnown:Show()
-                for i, name in ipairs(watchable) do
+                for i, name in ipairs(WATCHABLE) do
                     local box = watchBoxes[i]
                     if not box then
                         box = Checkbox(self, name, nil, function() return true end, function() end)
@@ -399,23 +403,29 @@ local function BuildPanel()
                     box.label:SetText(name)
                     box.label:SetWidth(170)
                     box.label:SetJustifyH("LEFT")
+                    box.indent = 24
                     box:SetScript("OnClick", function(b)
                         db.watchProfs[name] = b:GetChecked() or nil
-                        self:Refresh()          -- the count next to "Watch professions for alts"
+                        self:Refresh()          -- the count next to "Professions"
                         CardFollows()
                     end)
                     box:SetChecked(db.watchProfs[name] and true or false)
                     box:Show()
                     list[#list + 1] = box
                 end
-                list[#list + 1] = controls.watchStarred
-                list[#list + 1] = controls.watchKnown
-            elseif controls.watchStarred then
-                controls.watchStarred:Hide()
-                if controls.watchKnown then controls.watchKnown:Hide() end
             end
         else
             controls.watchToggle:Hide()
+        end
+        controls.forSale:Load(); controls.forSale:Show(); list[#list + 1] = controls.forSale
+        local hasPrices = Auctionator and Auctionator.API and true or false
+        controls.forSale:SetEnabled(hasPrices)
+        controls.forSale.label:SetText("Selling on the auction house" .. (hasPrices and "" or "  |cff9d9d9d(needs Auctionator)|r"))
+        if db.forSale and hasPrices then
+            controls.saleMin.Load(); controls.saleMin:Show(); controls.saleMin.indent = 24
+            list[#list + 1] = controls.saleMin
+        else
+            controls.saleMin:Hide()
         end
 
         -- The reopen key, under "Controller" when you play with one

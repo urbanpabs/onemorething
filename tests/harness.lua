@@ -502,26 +502,28 @@ ns.ShowCard(sw, "Stormwind City")
 local cardAlt = false
 for _, sec in ipairs(_G.OneMoreThingCard.sections) do if sec.header._shown and sec.header._text == "For your other characters" then cardAlt = true end end
 assert(cardAlt or #sw > 12, "alt section shown")
--- in the alt section, your characters' recipes come before watched ones
+-- recipes for someone else come in order: a character of yours, then a new character
 do
+  ns.db.forNew = true
   ns.db.watchProfs.Leatherworking, ns.db.watchProfs.Engineering = true, true
-  local seenWatched, nw = false, 0
+  local seenNew, nw = false, 0
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
-    if e.watched then seenWatched = true; nw = nw + 1
-    elseif e.forAlt then assert(not seenWatched, "alt rows before watched rows") end
+    if e.newChar then seenNew = true; nw = nw + 1
+    elseif e.forAlt then assert(not seenNew, "alt rows before new-character rows") end
   end
-  assert(nw > 0, "some watched rows in Stormwind")
-  -- even when a watched one is starred (it once jumped ahead of Rime's rows)
+  assert(nw > 0, "some new-character rows in Stormwind")
+  -- even when a new-character one is starred (it once jumped ahead of Rime's rows)
   local w
-  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.watched then w = e break end end
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.newChar then w = e break end end
   ns.TogglePin(w)
-  seenWatched = false
+  seenNew = false
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
-    if e.watched then seenWatched = true
-    elseif e.forAlt then assert(not seenWatched, "alt rows before watched rows, starred or not") end
+    if e.newChar then seenNew = true
+    elseif e.forAlt then assert(not seenNew, "alt rows first, starred or not") end
   end
   ns.TogglePin(w)
   ns.db.watchProfs.Leatherworking, ns.db.watchProfs.Engineering = nil, nil
+  ns.db.forNew = false
 end
 -- waypoints for one heading only: a profession, or a whole section
 do
@@ -748,7 +750,7 @@ do
   assert(type(OneMoreThing_Binding) == "function" and BINDING_NAME_ONEMORETHING_TOGGLE, "key bindings")
 end
 print("CONTROLLER PASSED")
--- Mob drops: Felpaw Wolves in Felwood drop Enchanting formulas; and a profession nobody has, watched
+-- Mob drops: Felpaw Wolves in Felwood drop Enchanting formulas; and a new character's profession
 do
   local savedMap, savedZone, savedX, savedY = MAPID, ZONE, PX, PY
   MAPID, ZONE, PX, PY = 1448, "Felwood", 0.5631, 0.9178
@@ -757,19 +759,21 @@ do
   local drop, watched
   for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do
     if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt then drop = e end
-    if e.watched then watched = e end
+    if e.newChar then watched = e end
   end
   assert(drop and drop.who == "Felpaw Wolf" and drop.cost:find("%% drop") and drop.ready, "a drop here: " .. tostring(drop and drop.cost))
-  assert(not watched, "Leatherworking isn't watched yet")
+  assert(not watched, "no new character planned yet")
   ns.db.watchProfs.Leatherworking = true
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.watched then watched = e end end
-  assert(watched and watched.forAlt == "watched" and watched.prof == "Leatherworking", "watched profession")
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(not e.newChar, "picked, but the setting is off") end
+  ns.db.forNew = true
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.newChar then watched = e end end
+  assert(watched and watched.forAlt == "new" and watched.prof == "Leatherworking", "a new character's profession")
   ns.TogglePin(watched)
   local again
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.watched and e.ignoreKey == watched.ignoreKey then again = e end end
-  assert(again and again.pinned, "watched row stays starred")
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.newChar and e.ignoreKey == watched.ignoreKey then again = e end end
+  assert(again and again.pinned, "a new-character row stays starred")
   ns.TogglePin(watched)
-  ns.db.watchProfs.Leatherworking = nil
+  ns.db.watchProfs.Leatherworking, ns.db.forNew = nil, false
   ns.db.includeDrops = false
   for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(e.kind ~= "drop", "drops off") end
   ns.db.includeDrops = true
@@ -839,7 +843,7 @@ do
   geterrorhandler = realGet
 end
 print("BUG REPORT PASSED")
--- Auction margin with Auctionator, and starred-only watching
+-- Auction margin with Auctionator, and recipes to sell
 do
   local prices = {}
   Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return prices[id] end } } }
@@ -868,21 +872,35 @@ do
   ns.db.showMargin = true
   Auctionator = nil
 
-  -- starred-only for watched professions (Felwood wolves: Leatherworking patterns)
+  -- To sell: any profession's vendor recipe worth reselling, above your minimum (Saft-Selter-Mix)
   local savedLow = ns.db.lowWindow
   ns.db.lowWindow = -1
-  ns.db.watchProfs.Leatherworking = true
-  ns.db.watchStarredOnly = true
-  local n = 0
-  for _, e in ipairs(ns.Errands(1448, "Felwood", 0.5631, 0.9178)) do if e.watched then n = n + 1 end end
-  assert(n == 0, "nothing starred, nothing watched shows")
-  ns.db.pins["i8408"] = true
-  local got
-  for _, e in ipairs(ns.Errands(1448, "Felwood", 0.5631, 0.9178)) do if e.watched then got = e end end
-  assert(got and got.itemID == 8408, "the starred one shows")
-  ns.db.pins["i8408"], ns.db.watchStarredOnly, ns.db.watchProfs.Leatherworking, ns.db.lowWindow = nil, false, nil, savedLow
+  Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 500000 end } } }
+  local function Sales()
+    local sales, own = {}, {}
+    for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+      if e.sale then sales[#sales + 1] = e elseif not e.forAlt then own[e.recipe] = true end
+    end
+    return sales, own
+  end
+  assert(#Sales() == 0, "off by default")
+  ns.db.forSale, ns.db.saleMin = true, 5000
+  local sales, own = Sales()
+  assert(#sales > 0, "worth reselling: shown")
+  for _, e in ipairs(sales) do
+    assert(e.margin >= 5000 and e.forAlt == "sale", "with a margin above the minimum")
+    assert(not own[e.recipe], "never instead of your own row: " .. e.recipe)
+    assert(e.bind ~= "pickup", "soulbound can't be resold")
+  end
+  ns.db.saleMin = 1000000
+  assert(#Sales() == 0, "below your minimum: hidden")
+  Auctionator = nil
+  ns.db.saleMin = 5000
+  assert(#Sales() == 0, "no Auctionator, no prices, nothing to sell")
+  ns.db.forSale, ns.db.lowWindow = false, savedLow
 end
--- watching a profession you have: recipes you already know show too, once, marked watched (CookieCurse)
+-- a new character with a profession you have: recipes you already know show too (CookieCurse),
+-- once, and never instead of your own row
 do
   local savedLow = ns.db.lowWindow
   ns.db.lowWindow = -1
@@ -890,33 +908,24 @@ do
   ns.me.knownProf.Cooking = true
   ns.me.known["longjaw mud snapper"] = true
   local function Goldshire()
-    local own, watched = 0, {}
+    local own, new = 0, {}
     for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4320, 0.6620)) do
-      if e.watched then watched[e.recipe] = (watched[e.recipe] or 0) + 1
+      if e.newChar then new[e.recipe] = (new[e.recipe] or 0) + 1
       elseif e.recipe == "Brilliant Smallfish" then own = own + 1 end
     end
-    return own, watched
+    return own, new
   end
-  local own, watched = Goldshire()
-  assert(not watched["Longjaw Mud Snapper"], "not watching: a known recipe stays quiet")
-  ns.db.watchProfs.Cooking = true
-  own, watched = Goldshire()
-  -- by default, a recipe one of your characters knows stays hidden (Paula: nothing to do there)
-  assert(not watched["Longjaw Mud Snapper"], "watching Cooking: a known recipe stays hidden by default")
-  -- "Include recipes my characters already know" brings it back (CookieCurse: for alts to come)
-  ns.db.watchKnown = true
-  own, watched = Goldshire()
-  assert(watched["Longjaw Mud Snapper"] == 1, "included: the known recipe shows, once")
-  for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4320, 0.6620)) do
-    if e.watched and e.recipe == "Longjaw Mud Snapper" then assert(e.knownBy == "you", "says you know it: " .. tostring(e.knownBy)) end
-  end
-  assert(own == 1 and not watched["Brilliant Smallfish"], "one you can learn shows as your own row, not twice")
-  -- far ahead of your skill: no row of your own, so it shows as watched
+  local own, new = Goldshire()
+  assert(not new["Longjaw Mud Snapper"], "no new character: a known recipe stays quiet")
+  ns.db.forNew, ns.db.watchProfs.Cooking = true, true
+  own, new = Goldshire()
+  assert(new["Longjaw Mud Snapper"] == 1, "for a new character: the known recipe shows, once")
+  assert(own == 1 and not new["Brilliant Smallfish"], "one you can learn shows as your own row, not twice")
   profInfo[6] = {"Cooking", 4, 20, 75}
   ns.me.known["longjaw mud snapper"] = nil
-  own, watched = Goldshire()
-  assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: a recipe far ahead shows too")
-  ns.db.watchProfs.Cooking, ns.db.watchKnown = nil, false
+  own, new = Goldshire()
+  assert(new["Longjaw Mud Snapper"] == 1, "a recipe far ahead of you shows for the new character")
+  ns.db.forNew, ns.db.watchProfs.Cooking = false, nil
   ns.me.known["longjaw mud snapper"] = nil
   profInfo[6] = {"Cooking", 4, 225, 225}
   ns.db.lowWindow = savedLow
@@ -927,18 +936,20 @@ print("AUCTION MARGIN + STARRED WATCH PASSED")
 do
   MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
   ns.db.lowWindow = -1
-  local function WatchedOnCard()       -- "N for your alts" on the card counts watched rows too
+  local function WatchedOnCard()       -- "N for a new character" on the card
     local t = _G.OneMoreThingCard.subtitle._text or ""
-    return tonumber(t:match("(%d+) for your alts")) or 0
+    return tonumber(t:match("(%d+) for a new character")) or 0
   end
   ns.panel._scripts.OnShow(ns.panel)
-  -- open the watch list and find the Leatherworking box
-  local toggle
+  -- "Also show recipes for: A character I haven't made yet" opens its professions
+  local newBox
   for _, f in ipairs(frames) do
-    if f.text and type(f.text) == "table" and type(f.text._text) == "string" and f.text._text:find("Watch professions for alts", 1, true) then toggle = f end
+    local l = rawget(f, "label")
+    if l and type(l._text) == "string" and l._text == "A character I haven't made yet" then newBox = f end
   end
-  assert(toggle, "watch toggle")
-  toggle._scripts.OnClick(toggle)
+  assert(newBox and newBox._shown, "the new-character choice is on the settings page")
+  newBox._checked = true; newBox._scripts.OnClick(newBox)
+  assert(ns.db.forNew, "chosen")
   local box
   for _, f in ipairs(frames) do
     local l = rawget(f, "label")
@@ -952,6 +963,8 @@ do
   assert(WatchedOnCard() > before, "ticking shows watched rows on the open card")
   box._checked = false; box._scripts.OnClick(box)
   assert(WatchedOnCard() == before, "unticking takes them off the open card")
+  newBox._checked = false; newBox._scripts.OnClick(newBox)
+  assert(not ns.db.forNew, "and off again")
 end
 print("SETTINGS FOLLOW THE CARD PASSED")
 
@@ -962,7 +975,7 @@ do
     profs = { Tailoring = { rank = 150, max = 225 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
   local function AltRow(itemID)
     for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
-      if e.forAlt and not e.watched and (not itemID or e.itemID == itemID) then return e end
+      if e.forAlt and not e.newChar and not e.sale and (not itemID or e.itemID == itemID) then return e end
     end
   end
   local realBind = ns.BindType
@@ -1104,6 +1117,7 @@ for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
     assert(old.db.lowWindow == -1 and old.db.soonWindow == 10, "0.6 ranges moved to today's defaults")
   else
     assert(pouch.pinned, "0.9.3 star kept")
+    assert(old.db.forNew == true and old.db.watchProfs.Leatherworking, "0.9.3 watch list became \"a character I haven't made yet\"")
   end
   for _, e in ipairs(old.db.errors or {}) do UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = fixture .. ": " .. e.where .. ": " .. e.err end
   Auctionator = nil

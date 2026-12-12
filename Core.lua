@@ -17,7 +17,9 @@ local DEFAULTS = {
     chars = {},         -- ["Name-Realm"] = { known, knownIDs, knownProf, profs, class, level, ... }
     lowWindow = -1,     -- hide recipes more than this many skill points below yours (-1 = show all: collect them all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
-    watchKnown = false, -- watched professions: also recipes one of your characters already knows
+    forNew = false,     -- also show recipes for a character you haven't made yet (professions in watchProfs)
+    forSale = false,    -- also show vendor recipes worth reselling on the auction house (with Auctionator)
+    saleMin = 5000,     -- ...when you'd make at least this much (copper) after the 5% cut
     sent = {},          -- ["itemID:alt name"] = { recipe, from, at }: recipes you mailed to an alt
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
     errors = {},        -- the last few errors, for Report a bug
@@ -38,7 +40,6 @@ local DEFAULTS = {
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
-    watchStarredOnly = false, -- watched professions: only the recipes you starred
     watchProfs = {},        -- professions none of your characters have, watched anyway
     profOff = {},           -- [profession] = true to leave it out
     minimap = {},           -- LibDBIcon's saved position and hide flag
@@ -661,7 +662,7 @@ local function SeedPrice(itemID)
 end
 
 function ns.AddMargin(e)
-    if not (db and db.showMargin) or e.kind ~= "vendor" or not e.itemID then return end
+    if not db or not (db.showMargin or e.sale) or e.kind ~= "vendor" or not e.itemID then return end
     if not e.copper and not e.currencyID and not (type(e.cost) == "string" and e.cost:find("+", 1, true)) then
         e.copper = SeedPrice(e.itemID)
     end
@@ -848,27 +849,42 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         }
     end
 
-    -- A profession none of your characters has, that you asked to watch anyway
-    -- (planning an alt, or buying recipes to resell)
-    local function ConsiderWatched(entry, place, kind, ignoreKey)
-        if kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
-        if db.watchStarredOnly and not db.pins[ignoreKey] then return end
-        -- Known by one of your characters already? Nothing to do, unless you asked to see those too
-        local knownBy = ns.KnownBy(entry)
-        if knownBy and not db.watchKnown then return end
-        -- A profession you have shows everything too: ones you already know (for alts to come,
-        -- CookieCurse) and ones still far ahead. Where you have a row of your own, that row wins.
-        local blockedBy = ns.MissingRequirement(entry)
-        local bind = ns.BindType(entry.itemID)
+    -- For a character you haven't made yet: every recipe of the professions you picked, the
+    -- ones your characters know included (a new character won't know them). Where you have a
+    -- row of your own for it, that row wins.
+    local function ConsiderNewChar(entry, place, kind, ignoreKey)
+        if not db.forNew or kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
-            prof = entry.prof, req = entry.req, forAlt = "watched", alts = {}, watched = true,
-            knownBy = knownBy,
+            prof = entry.prof, req = entry.req, forAlt = "new", alts = {}, newChar = true,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
-            learnID = entry.learnID, blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
+            learnID = entry.learnID, blockedBy = ns.MissingRequirement(entry), bind = ns.BindType(entry.itemID),
+            pinned = db.pins[ignoreKey] or nil,
+            dist = (px and py and place.mapID == mapID and place.x and place.y)
+                and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
+        }
+    end
+
+    -- To sell on the auction house: any vendor recipe that doesn't bind, from any profession,
+    -- kept only if Auctionator says you'd make at least your minimum (checked once prices are in)
+    local function ConsiderForSale(entry, place, kind, ignoreKey)
+        if not db.forSale or kind ~= "vendor" or not entry.itemID or db.ignored[ignoreKey] then return end
+        if not ns.AuctionPrice then return end
+        local bind = ns.BindType(entry.itemID)
+        if bind == "pickup" then return end
+        list[#list + 1] = {
+            kind = "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
+            prof = entry.prof, req = entry.req, forAlt = "sale", alts = {}, sale = true,
+            cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
+            currencyID = entry.currencyID,
+            who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
+            builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or nil,
+            learnID = entry.learnID, blockedBy = ns.MissingRequirement(entry), bind = bind,
+            pinned = db.pins[ignoreKey] or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -924,7 +940,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if kind == "vendor" or kind == "drop" then
             entry.kind = kind
             ConsiderForAlts(entry, place, ignoreKey)
-            ConsiderWatched(entry, place, kind, ignoreKey)
+            ConsiderNewChar(entry, place, kind, ignoreKey)
+            ConsiderForSale(entry, place, kind, ignoreKey)
         end
         local prof = profs[entry.prof]
         if not prof or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
@@ -1076,11 +1093,18 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     for _, e in ipairs(list) do
         if e.kind == "vendor" then ns.AddMargin(e) end
     end
+    do
+        local kept = { unread = list.unread }
+        for _, e in ipairs(list) do
+            if not e.sale or (e.margin and e.margin >= (db.saleMin or 0)) then kept[#kept + 1] = e end
+        end
+        list = kept
+    end
 
     -- The same recipe from several NPCs: keep the nearest (your own scans win a tie)
     local best, order = {}, {}
     for _, errand in ipairs(list) do
-        local key = (errand.watched and "watch:" or errand.forAlt and "alt:" or "") .. (errand.recipe or errand.name or "")
+        local key = (errand.sale and "sale:" or errand.newChar and "new:" or errand.forAlt and "alt:" or "") .. (errand.recipe or errand.name or "")
         local have = best[key]
         if not have then
             best[key] = errand
@@ -1092,9 +1116,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local unique = { unread = list.unread }
     for _, key in ipairs(order) do
         local e = best[key]
-        -- a watched row only when no one of yours already has a row for it
+        -- one row per recipe: your own, else a character of yours, else a new character, else to sell
         local name = e.recipe or e.name or ""
-        if not (e.watched and (best[name] or best["alt:" .. name])) then unique[#unique + 1] = e end
+        local covered = (e.newChar or e.sale) and (best[name] or best["alt:" .. name])
+            or e.sale and best["new:" .. name]
+        if not covered then unique[#unique + 1] = e end
     end
     list = unique
 
@@ -1112,8 +1138,10 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     -- (the same profession can head both your rows and your alts' rows)
     table.sort(list, function(a, b)
         if (a.forAlt and true or false) ~= (b.forAlt and true or false) then return not a.forAlt end
-        -- in that section, recipes a character of yours can use come before watched ones
-        if (a.watched and true or false) ~= (b.watched and true or false) then return not a.watched end
+        -- in that part: a character of yours, then a new character, then to sell
+        local ga = a.sale and 3 or a.newChar and 2 or 1
+        local gb = b.sale and 3 or b.newChar and 2 or 1
+        if ga ~= gb then return ga < gb end
         if (a.ready and true or false) ~= (b.ready and true or false) then return a.ready and true or false end
         if a.prof ~= b.prof then
             local pa, pb = profBest[a.prof], profBest[b.prof]
@@ -1738,6 +1766,11 @@ local function OnEvent(self, event, arg1)
         if db.defaultsRev < 3 then
             if db.lowWindow == 25 then db.lowWindow = -1; db.lastLowWindow = 25 end
             db.defaultsRev = 3
+        end
+        -- 0.10: watching professions became "a character I haven't made yet"
+        if db.defaultsRev < 4 then
+            if next(db.watchProfs or {}) then db.forNew = true end
+            db.defaultsRev = 4
         end
         if ns.OnReady then ns.OnReady() end
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED",

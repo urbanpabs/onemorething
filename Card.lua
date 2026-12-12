@@ -136,9 +136,10 @@ local function GetRow(index)
         -- The row's own lines, below the game's tooltip for the recipe
         local function RowLines(tt)
             if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
-            if e.watched then
-                tt:AddLine(e.knownBy and ("Watched profession. Already known by " .. e.knownBy .. ".")
-                    or "Watched profession. None of your characters knows it yet.", 0.5, 0.75, 1, true)
+            if e.newChar then
+                tt:AddLine("For a character you haven't made yet (" .. (e.prof or "") .. ").", 0.5, 0.75, 1, true)
+            elseif e.sale then
+                tt:AddLine("Worth reselling: you'd make at least " .. (ns.Money(ns.db.saleMin or 0) or "") .. ", your minimum.", 0.5, 0.75, 1, true)
             end
             if e.margin and ns.Money then
                 tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
@@ -296,7 +297,7 @@ local function SubLine(e)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
-        line = "|cff80c0ff" .. (e.watched and (e.knownBy and (e.knownBy == "you" and "you know it" or (e.knownBy .. " know" .. (e.knownBy:find(" and ") and "" or "s") .. " it")) or "watched")
+        line = "|cff80c0ff" .. (e.sale and "to sell" or e.newChar and "for a new character"
             or e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
@@ -384,7 +385,7 @@ local function Build()
 
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
-    for i = 1, 2 do
+    for i = 1, 4 do
         local header = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         header:SetTextColor(1, 0.7, 0.28)
         header:Hide()
@@ -504,15 +505,20 @@ function Layout()  -- (the local declared at the top)
     card.more:Hide()
     card.showAll:Hide()
 
-    local readyCount, altCount = 0, 0
+    -- What the rows are for: you (ready or soon), a character of yours, a new character, to sell
+    local readyCount, altCount, newCount, saleCount = 0, 0, 0, 0
     for _, e in ipairs(currentList) do
-        if e.forAlt then altCount = altCount + 1
+        if e.sale then saleCount = saleCount + 1
+        elseif e.newChar then newCount = newCount + 1
+        elseif e.forAlt then altCount = altCount + 1
         elseif e.ready then readyCount = readyCount + 1 end
     end
-    local soonCount = #currentList - readyCount - altCount
+    local soonCount = #currentList - readyCount - altCount - newCount - saleCount
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
+    if newCount > 0 then summary = summary .. ", " .. newCount .. " for a new character" end
+    if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to sell" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
 
     for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
@@ -522,11 +528,12 @@ function Layout()  -- (the local declared at the top)
 
     -- Everything the list could show, top to bottom (the list is already best first)
     local items = {}
-    local function Collect(wantReady, wantAlt, headed)
+    -- wantFor: nil for your own rows, or "alt", "new", "sale"
+    local function Collect(wantReady, wantFor, headed)
         local section = {}
         for _, e in ipairs(currentList) do
-            if (e.forAlt and true or false) == (wantAlt or false)
-                and (wantAlt or (e.ready and true or false) == wantReady) then
+            local isFor = e.sale and "sale" or e.newChar and "new" or e.forAlt and "alt" or nil
+            if isFor == wantFor and (wantFor or (e.ready and true or false) == wantReady) then
                 section[#section + 1] = e
             end
         end
@@ -564,12 +571,15 @@ function Layout()  -- (the local declared at the top)
         items[#items + 1] = head
         head.members = Collect(false, nil, true)
     end
-    if altCount > 0 then
-        local head = { kind = "soon", h = 32, text = "For your other characters",
-            tip = "Waypoints for everything for your other characters" }
+    local function Section(count, text, tip, wantFor)
+        if count == 0 then return end
+        local head = { kind = "soon", h = 32, text = text, tip = tip }
         items[#items + 1] = head
-        head.members = Collect(nil, true, true)
+        head.members = Collect(nil, wantFor, true)
     end
+    Section(altCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
+    Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
+    Section(saleCount, "To sell on the auction house", "Waypoints for everything worth reselling", "sale")
     local totalRows = #currentList
 
     -- Which of them fit: the first MAX_ROWS rows, or a scrolling window when showing all
@@ -717,8 +727,9 @@ function Layout()  -- (the local declared at the top)
     card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or card.allButton
     if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
     card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
-    pill.text:SetText(readyCount == 0 and altCount > 0
-        and string.format("One more thing  ·  %d for alts", altCount)
+    local others = altCount + newCount + saleCount
+    pill.text:SetText(readyCount == 0 and others > 0
+        and string.format("One more thing  ·  %d for later", others)
         or string.format("One more thing  ·  %d ready", readyCount))
 end
 
