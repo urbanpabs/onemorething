@@ -1000,6 +1000,35 @@ do
 end
 print("MAILED TO AN ALT PASSED")
 
+-- Data check: what the built-in data got wrong, from vendors and trainers you opened.
+-- Real cases from Paula's game on Dec 12: Elynna didn't sell the Invoker's patterns,
+-- and Sylvanna's Magenta Dye needs 120 (the data said 0).
+do
+  local savedV, savedT = ns.db.vendors, ns.db.trainers
+  ns.db.vendors = { npc4168 = { name = "Elynna", mapID = 1457, x = 0.64, y = 0.21, items = {
+    [253668] = { name = "Pattern: Woolen Reagent Bag", req = 70 }, [10311] = { name = "Pattern: Orange Martial Shirt", req = 185 },
+    [253665] = { name = "Pattern: Linen Reagent Bag", req = 5 }, [6272] = { name = "Pattern: Blue Linen Robe", req = 45 },
+    [6275] = { name = "Pattern: Greater Adept's Robe", req = 90 } } } }
+  ns.db.trainers = { npc11042 = { name = "Sylvanna Forestmoon", mapID = 1457, x = 0.5, y = 0.5, services = {
+    ["Magenta Dye"] = { recipe = "Magenta Dye", req = 120 }, ["Fire Oil"] = { recipe = "Fire Oil", req = 130 } } } }
+  local lines = ns.DataCheck()
+  local all = table.concat(lines, "\n")
+  assert(all:find("Elynna", 1, true) and all:find("Invoker's Mantle", 1, true) and all:find("Invoker's Cord", 1, true), "Elynna's missing patterns:\n" .. all)
+  assert(not all:find("Blue Linen Robe", 1, true), "what matches isn't listed")
+  assert(all:find("Magenta Dye needs 120 (data: 0)", 1, true), "Sylvanna's skill:\n" .. all)
+  assert(ns.BugReport():find("Invoker's Mantle", 1, true), "the bug report carries it")
+  local said = {}
+  local realPrint = ns.Print; ns.Print = function(m) said[#said + 1] = m end
+  SlashCmdList.ONEMORETHING("check")
+  ns.Print = realPrint
+  assert(#said >= 3 and said[1]:find("differ", 1, true), "/omt check prints it")
+  ns.db.vendors, ns.db.trainers = {}, {}
+  assert(#ns.DataCheck() == 0, "nothing opened, nothing to say")
+  ns.db.vendors, ns.db.trainers = savedV, savedT
+  print("DATA CHECK:\n" .. all)
+end
+print("DATA CHECK PASSED")
+
 -- Saved data from older versions (tests/fixtures): the addon must load it and draw the card
 -- without errors. 0.9.4's missing AH margin came from scans saved before "copper" existed.
 for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do

@@ -1501,6 +1501,80 @@ for _, fmt in ipairs({ LOOT_ITEM_SELF or "You receive loot: %s.", LOOT_ITEM_PUSH
     LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.", LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d." }) do
     LOOT_PATTERNS[#LOOT_PATTERNS + 1] = ns.FormatToPattern(fmt)
 end
+-- Data check: what the built-in data says about each vendor and trainer you've opened,
+-- against what the game really showed you there. One line per NPC with a difference.
+function ns.DataCheck()
+    local S, out = ns.SEED, {}
+    if not (S and db) then return out end
+    local function Names(list, max)
+        table.sort(list)
+        local shown = {}
+        for i = 1, math.min(#list, max or 6) do shown[i] = list[i] end
+        return table.concat(shown, ", ") .. (#list > (max or 6) and string.format(" and %d more", #list - (max or 6)) or "")
+    end
+    local keys = {}
+    for key in pairs(db.vendors or {}) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local scan, id = db.vendors[key], tonumber(key:match("^npc(%d+)$"))
+        local seed = id and S.vendors[id]
+        if seed and scan.items then
+            local missing, extra, skill = {}, {}, {}
+            local inSeed = {}
+            for _, row in ipairs(seed[4]) do
+                inSeed[row[1]] = row
+                local got = scan.items[row[1]]
+                local item = S.items[row[1]]
+                local name = item and item[1] or ("item " .. row[1])
+                if not got then
+                    missing[#missing + 1] = name .. (row[5] == 1 and " (limited, maybe sold out)" or "")
+                elseif got.req and row[3] and got.req ~= row[3] then
+                    skill[#skill + 1] = string.format("%s needs %d (data: %d)", name, got.req, row[3])
+                end
+            end
+            for itemID, item in pairs(scan.items) do
+                if not inSeed[itemID] then extra[#extra + 1] = (item.name or ("item " .. itemID)) .. " #" .. itemID end
+            end
+            local parts = {}
+            if #missing > 0 then parts[#parts + 1] = "not sold: " .. Names(missing) end
+            if #extra > 0 then parts[#parts + 1] = "sold but not in the data: " .. Names(extra) end
+            if #skill > 0 then parts[#parts + 1] = "skill: " .. Names(skill) end
+            if #parts > 0 then out[#out + 1] = string.format("%s (vendor %d): %s", seed[1], id, table.concat(parts, "; ")) end
+        end
+    end
+    keys = {}
+    for key in pairs(db.trainers or {}) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local scan, id = db.trainers[key], tonumber(key:match("^npc(%d+)$"))
+        local seed = id and S.trainers[id]
+        if seed and scan.services then
+            local extra, skill = {}, {}
+            local inSeed = {}
+            for _, spellID in ipairs(seed[4]) do
+                local sp = S.spells[spellID]
+                if sp then
+                    inSeed[sp[1]] = true
+                    local got = scan.services[sp[1]]
+                    -- A recipe missing from the window says little: trainers leave out what you
+                    -- know, and the window's own filters can hide the rest. Only skill differences count.
+                    if got and got.req and sp[3] and got.req ~= sp[3] then
+                        skill[#skill + 1] = string.format("%s needs %d (data: %d)", sp[1], got.req, sp[3])
+                    end
+                end
+            end
+            for name in pairs(scan.services) do
+                if not inSeed[name] then extra[#extra + 1] = name end
+            end
+            local parts = {}
+            if #extra > 0 then parts[#parts + 1] = "taught but not in the data: " .. Names(extra) end
+            if #skill > 0 then parts[#parts + 1] = "skill: " .. Names(skill) end
+            if #parts > 0 then out[#out + 1] = string.format("%s (trainer %d): %s", seed[1], id, table.concat(parts, "; ")) end
+        end
+    end
+    return out
+end
+
 -- Do you have this item in your bags (or bank) right now?
 function ns.InBags(itemID)
     if type(itemID) ~= "number" then return false end
@@ -1770,6 +1844,16 @@ local function Command(msg)
         else
             ns.Print("currently " .. db.collapseAfter .. " seconds (0 = never). Example: /omt collapse 40")
         end
+    elseif cmd == "check" then
+        local lines = ns.DataCheck()
+        if #lines == 0 then
+            ns.Print("data check: every vendor and trainer you've opened matches the built-in data.")
+        else
+            ns.Print(string.format("data check: %d vendor%s or trainer%s differ from the built-in data (the card already uses what you saw):",
+                #lines, #lines == 1 and "" or "s", #lines == 1 and "" or "s"))
+            for _, line in ipairs(lines) do ns.Print("  " .. line) end
+            ns.Print("Report a bug (/omt bug) sends this along, so everyone gets the fix.")
+        end
     elseif cmd == "debug" then
         local scan = ns.lastScan or db.lastScan
         if not scan then
@@ -1845,6 +1929,7 @@ local function Command(msg)
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
+        ns.Print("  /omt check - where the built-in data differs from what vendors and trainers showed you")
         ns.Print("  /omt debug - what the last trainer or vendor scan saw")
     end
 end

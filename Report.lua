@@ -86,6 +86,16 @@ function ns.BugReport()
 
     if ns.lastSettingsOpen then Add("Last settings open: " .. ns.lastSettingsOpen) end
 
+    -- Where the built-in data differs from what the game showed (players' scans correct our data)
+    local check = ns.DataCheck and ns.DataCheck() or {}
+    if #check > 0 then
+        Add(string.format("Data check: %d differ", #check))
+        for i = 1, math.min(#check, 15) do Add("  " .. check[i]) end
+        if #check > 15 then Add(string.format("  and %d more", #check - 15)) end
+    else
+        Add("Data check: no differences")
+    end
+
     -- Errors the addon caught by itself
     local errors = (db.errors and #db.errors > 0 and db.errors) or ns.errors or {}
     if #errors > 0 then
