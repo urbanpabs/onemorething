@@ -206,7 +206,10 @@ local function BuildPanel()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print("forgot the vendors and trainers you opened. The built-in list is still there.")
     end)
-    panel.rightBottom = { extra, controls.minimap, controls.welcome, controls.preview, controls.unhide, controls.forget }
+    controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
+        "When you're close to your skill cap and a trainer here teaches the next rank (Journeyman, Expert, Artisan). Also tells you once about a free profession you don't have (Cooking, First Aid, Fishing don't use a profession slot).",
+        function() return db.trainRanks end, function(v) db.trainRanks = v end)
+    panel.rightBottom = { extra, controls.ranks, controls.minimap, controls.welcome, controls.preview, controls.unhide, controls.forget }
 
     -- Credits (foreverdb.net asks for this line wherever its data is used)
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -237,7 +240,7 @@ local function BuildPanel()
                 profBoxes[i] = box
             end
             box.label:SetText(string.format("%s  |cff9d9d9d%d|r%s", name, profs[name].rank,
-                ns.me.knownProf[name] and "" or "  |cffffb347(open its window once)|r"))
+                (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or "  |cffffb347(open its window once)|r"))
             box.label:SetWidth(170)
             box.label:SetJustifyH("LEFT")
             box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil end)

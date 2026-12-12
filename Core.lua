@@ -25,6 +25,7 @@ local DEFAULTS = {
     sound = true,           -- ...with a soft ping
     soundPinnedOnly = false, -- ...only when a starred recipe is there
     altRecipes = true,      -- also list vendor recipes your other characters could use
+    trainRanks = true,      -- trainers who can raise your skill cap, or teach a free profession you don't have
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     autoShowGray = false,   -- ...even when only recipes with no skill-up are there
     keepPill = true,        -- leave the small reminder after the card closes
@@ -170,6 +171,24 @@ local function NpcIdentity(kind)
 end
 
 -- Your professions and skill: { ["Enchanting"] = { rank = 190, max = 225, icon = ... } }
+-- Professions with no recipe window to open (nothing to read, so never ask)
+ns.NO_WINDOW = { Herbalism = true, Skinning = true, Fishing = true }
+-- Secondary professions: don't use one of your two profession slots
+ns.SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
+
+-- "Journeyman Herbalist" -> the skill cap it gives (150), or nil for an ordinary recipe
+local RANK_CAP = { Apprentice = 75, Journeyman = 150, Expert = 225, Artisan = 300 }
+local RANK_NOUN = { Alchemist = "Alchemy", Blacksmith = "Blacksmithing", Cook = "Cooking", Enchanting = "Enchanting",
+    Engineer = "Engineering", ["First Aid"] = "First Aid", Fishing = "Fishing", Herbalist = "Herbalism",
+    Leatherworking = "Leatherworking", Miner = "Mining", Skinning = "Skinning", Tailor = "Tailoring",
+    Alchemy = "Alchemy", Blacksmithing = "Blacksmithing", Cooking = "Cooking", Engineering = "Engineering",
+    Herbalism = "Herbalism", Mining = "Mining", Tailoring = "Tailoring" }
+function ns.RankCap(name)
+    if type(name) ~= "string" then return nil end
+    local word, rest = name:match("^(%a+) (.+)$")
+    if word and RANK_CAP[word] and RANK_NOUN[rest] then return RANK_CAP[word], RANK_NOUN[rest] end
+end
+
 function ns.Professions()
     local out = {}
     if not (GetProfessions and GetProfessionInfo) then return out end
@@ -685,7 +704,43 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         }
     end
 
+    -- A trainer who can raise your skill cap (next rank only), or teach a secondary
+    -- profession you don't have yet
+    local function ConsiderRank(entry, place, ignoreKey, builtIn, cap, rankProf)
+        if not (db.trainRanks and db.includeTrainers) or db.ignored[ignoreKey] then return end
+        local profName = rankProf or entry.prof
+        if db.profOff[profName] then return end
+        local prof = profs[profName]
+        local learning = false
+        if prof then
+            local max = prof.max or 0
+            if cap <= max or cap > max + 75 then return end   -- have it already, or not the next one
+        else
+            if cap ~= 75 or not ns.SECONDARY[profName] then return end
+            learning = true
+        end
+        if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
+        local rank, req = prof and prof.rank or 0, entry.req or 0
+        local starred = db.pins[ignoreKey]
+        if not starred and req > rank + (db.showSoon and db.soonWindow or 0) then return end
+        list[#list + 1] = {
+            kind = "trainer", recipe = entry.recipe, name = entry.recipe, prof = profName,
+            rank = rank, profIcon = prof and prof.icon, req = req, ready = req <= rank,
+            rankUp = cap, learnProf = learning or nil,
+            cost = entry.cost, icon = entry.icon, who = place.name, mapID = place.mapID, x = place.x, y = place.y,
+            ignoreKey = ignoreKey, builtIn = builtIn, npcKey = place.key, exactPrice = not builtIn or nil,
+            learnID = entry.learnID, pinned = starred or nil,
+            dist = (px and py and place.mapID == mapID and place.x and place.y)
+                and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
+        }
+    end
+
     local function Consider(entry, place, kind, ignoreKey, builtIn)
+        if kind == "trainer" then
+            local cap, rankProf = entry.cap, entry.cap and entry.prof
+            if not cap then cap, rankProf = ns.RankCap(entry.recipe) end
+            if cap then return ConsiderRank(entry, place, ignoreKey, builtIn, cap, rankProf) end
+        end
         if kind == "vendor" then ConsiderForAlts(entry, place, ignoreKey) end
         local prof = profs[entry.prof]
         if not prof or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
@@ -781,7 +836,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = spell[3],
                                 cost = Money(spell[4]), level = spell[5], learnID = spell[6],
-                                yellowAt = spell[7], grayAt = spell[8],
+                                yellowAt = spell[7], grayAt = spell[8], cap = spell[9],
                             }, place, "trainer", "t" .. spell[1], true)
                         end
                     end

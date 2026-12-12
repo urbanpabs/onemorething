@@ -60,7 +60,7 @@ C_Map = {
   GetPlayerMapPosition = function() return { GetXY = function() return PX or 0.6, PY or 0.7 end } end,
 }
 function GetProfessions() return 7, 8, 5, nil, 6 end
-local profInfo = { [7] = {"Tailoring", 1, 147, 225}, [8] = {"Enchanting", 2, 190, 225}, [5] = {"First Aid", 3, 90, 150}, [6] = {"Cooking", 4, 225, 225} }
+profInfo = { [7] = {"Tailoring", 1, 147, 225}, [8] = {"Enchanting", 2, 190, 225}, [5] = {"First Aid", 3, 90, 150}, [6] = {"Cooking", 4, 225, 225} }
 function GetProfessionInfo(i) local p = profInfo[i]; if p then return unpack(p) end end
 -- Merchant: three recipes and a potion
 MERCHANT = {
@@ -230,7 +230,7 @@ SlashCmdList.ONEMORETHING("list"); SlashCmdList.ONEMORETHING("soon 20"); SlashCm
 print("ALL TESTS PASSED")
 ns.db.lowWindow = 40
 local filtered = ns.Errands(1453, "Stormwind City")
-for _, e in ipairs(filtered) do assert((e.req or 0) >= 150, "low filter: " .. e.recipe) end
+for _, e in ipairs(filtered) do assert(e.rankUp or (e.req or 0) >= 150, "low filter: " .. e.recipe) end
 print("SW with low filter 40: " .. #filtered .. " rows; first: " .. (filtered[1] and (filtered[1].recipe .. " " .. filtered[1].req) or "none"))
 -- learned via spell ID even when names differ
 ns.me.knownIDs[7428] = true
@@ -521,6 +521,40 @@ for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not e.forAlt, "
 ns.db.altRecipes = true
 ns.db.chars["Brightwing-Test"], ns.db.chars["Hordey-Test"] = nil, nil
 print("ALTS + SOULBOUND PASSED")
+-- Skill caps: the next rank at a trainer here, and free professions you don't have
+do
+  local learn, artisan, journeymanFA, expertTailor
+  ns.db.showSoon, ns.db.soonWindow = true, 10
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.recipe == "Apprentice Fishing" then learn = e end
+    if e.recipe == "Artisan Enchanting" then artisan = e end
+    if e.recipe == "Journeyman First Aid" then journeymanFA = e end
+    if e.recipe == "Artisan Tailor" then expertTailor = e end
+  end
+  assert(learn and learn.learnProf and learn.ready, "Fishing is free to learn here")
+  assert(not artisan, "no Artisan Enchanting trainer in Stormwind")
+  assert(not journeymanFA, "First Aid 90/150 already has Journeyman")
+  profInfo[5] = {"First Aid", 3, 46, 75}
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.recipe == "Journeyman First Aid" then journeymanFA = e end
+  end
+  assert(journeymanFA and journeymanFA.rankUp == 150 and not journeymanFA.ready and journeymanFA.req == 50, "Journeyman First Aid, 4 to go")
+  profInfo[5] = {"First Aid", 3, 50, 75}
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.recipe == "Journeyman First Aid" then assert(e.ready, "ready at 50") end
+  end
+  profInfo[5] = {"First Aid", 3, 90, 150}
+  assert(not expertTailor, "Tailoring 147: Artisan is too far off")
+  assert(ns.RankCap("Journeyman Herbalist") == 150 and select(2, ns.RankCap("Journeyman Herbalist")) == "Herbalism", "rank names")
+  assert(ns.RankCap("Expert Fishing - The Bass and You") == nil, "a book isn't a trainer rank")
+  ns.db.trainRanks = false
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not e.rankUp, "ranks off") end
+  ns.db.trainRanks = true
+  ns.db.ignored["tApprentice Fishing"] = true
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Fishing", "hidden stays hidden") end
+  ns.db.ignored["tApprentice Fishing"] = nil
+end
+print("SKILL CAPS PASSED")
 
 -- A camp shows up whole even when you're at its edge (Three Corners from the east)
 ns.me.known, ns.me.knownIDs, ns.db.ignored, ns.db.pins = {}, {}, {}, {}

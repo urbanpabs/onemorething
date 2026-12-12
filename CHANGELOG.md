@@ -1,5 +1,12 @@
 # One More Thing
 
+## Unreleased
+
+- Skill caps: when you're near your cap and a trainer here teaches the next rank (Journeyman, Expert, Artisan), the card says so, with "raises your cap to 150". Herbalism and Skinning trainers are in the built-in list now too, so a profession you picked up from a book still gets told where to train.
+- Free professions: passing a Cooking, First Aid or Fishing trainer when you don't have that profession, the card tells you once. They don't use one of your two profession slots. Hide it and it stays hidden.
+- No more "open its window once" for Herbalism, Skinning and Fishing, which have no recipe window.
+- New setting (right column): "Trainers who can raise my skill cap".
+
 ## v0.7.1
 
 - BoP and BoE labels now show the first time the card opens. Before, a recipe the game hadn't loaded yet showed no label until later.

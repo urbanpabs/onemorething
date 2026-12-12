@@ -33,10 +33,10 @@ do
   end
 end
 
-local PROFS = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing", "Leatherworking", "Tailoring", "Mining" }
+local PROFS = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing", "Leatherworking", "Tailoring", "Mining", "Herbalism", "Skinning" }
 local PI = {} for i, p in ipairs(PROFS) do PI[p] = i end
 local SUBCLASS = { [1]="Leatherworking", [2]="Tailoring", [3]="Engineering", [4]="Blacksmithing", [5]="Cooking", [6]="Alchemy", [7]="First Aid", [8]="Enchanting", [9]="Fishing" }
-local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering", [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining" }
+local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering", [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining", [182]="Herbalism", [393]="Skinning" }
 
 -- world -> map conversion from Forever's own map bounds (checked: 87% of known spots within 1.5%)
 local bounds, cities = {}, {}
@@ -110,7 +110,12 @@ end
 
 -- trainers
 local trainers, spells, nt, nts = {}, {}, 0, 0
-local RANK = { Apprentice = true, Journeyman = true, Expert = true, Artisan = true }
+-- Profession ranks (Apprentice X, Journeyman X...) are kept too, with the skill cap each one
+-- gives as field 9, so the card can say when a trainer here can raise your cap.
+local RANK = { Apprentice = 75, Journeyman = 150, Expert = 225, Artisan = 300 }
+local RANK_NOUN = { Alchemist = "Alchemy", Blacksmith = "Blacksmithing", Cook = "Cooking", Enchanting = "Enchanting",
+  Engineer = "Engineering", ["First Aid"] = "First Aid", Fishing = "Fishing", Herbalist = "Herbalism",
+  Leatherworking = "Leatherworking", Miner = "Mining", Skinning = "Skinning", Tailor = "Tailoring" }
 for npc, tr in pairs(D.trainer) do
   local list = {}
   for sid, s in pairs(tr.s or {}) do
@@ -118,11 +123,15 @@ for npc, tr in pairs(D.trainer) do
     local ts = D.tspell[sid]
     local sp = F.spell[sid]
     local name = (ts and ts.n) or (sp and sp.n)
-    if prof and name and name ~= prof and not RANK[name:match("^(%a+) ") or ""] then
+    local rankWord, rankOf
+    if name then rankWord, rankOf = name:match("^(%a+) (.+)$") end
+    local cap = RANK[rankWord or ""] and RANK_NOUN[rankOf or ""] and RANK[rankWord] or nil
+    if cap then prof = RANK_NOUN[rankOf] end   -- "Journeyman Herbalist": Apprentice ranks have no skill line
+    if prof and name and name ~= prof and (cap or not RANK[rankWord or ""]) then
       list[#list + 1] = sid
       local learnID = (ts and ts.learn) or sid
       local c = SLA[learnID] or { 0, 0 }
-      spells[sid] = { name, PI[prof], tonumber(s[3]) or 0, tonumber(s[1]) or 0, tonumber(s[4]) or 0, learnID, c[1], c[2] }
+      spells[sid] = { name, PI[prof], tonumber(s[3]) or 0, tonumber(s[1]) or 0, tonumber(s[4]) or 0, learnID, c[1], c[2], cap }
     end
   end
   local n = D.npc[npc]
@@ -255,10 +264,10 @@ for _, k in ipairs(keys) do
   w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
 end
 w("}")
-w("-- [trainer spellID] = { name, prof, skill, copper, level, recipe spellID it teaches, yellow from, gray from }")
+w("-- [trainer spellID] = { name, prof, skill, copper, level, recipe spellID it teaches, yellow from, gray from, skill cap (profession ranks only) }")
 w("S.spells = {")
 keys = {} for k in pairs(spells) do keys[#keys+1] = k end table.sort(keys)
-for _, k in ipairs(keys) do local s = spells[k] w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. "},") end
+for _, k in ipairs(keys) do local s = spells[k] w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. (s[9] and ("," .. s[9]) or "") .. "},") end
 w("}")
 w("-- [npcID] = { name, faction, spots, spellIDs }")
 w("S.trainers = {")

@@ -233,6 +233,8 @@ local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or "vendor" }
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
+    if e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
+    elseif e.rankUp then parts[#parts + 1] = "raises your cap to " .. e.rankUp end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
@@ -531,7 +533,7 @@ function Layout()  -- (the local declared at the top)
         if item.kind == "group" then
             groupIndex = groupIndex + 1
             local group = GetGroup(groupIndex)
-            group:SetText(e.forAlt and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
+            group:SetText((e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
             group:Place(12, y - 2, e.profIcon)
             y = y - GROUP_HEIGHT
         elseif item.kind == "soon" then
