@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.5
 
 - Starring a recipe for your other characters, or from a watched profession, now works. Before, clicking the star seemed to do nothing on those rows. Thanks to CookieCurse.
 
