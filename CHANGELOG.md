@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.7.0
 
 - Collect them all: recipes far below your skill now show by default (they're still recipes you don't have). Settings can hide them again. Recipes with no skill-up don't pop the card up by themselves unless you turn that on.
 - Variants: when one vendor sells three or more versions of the same pattern (Flame, Pearly, Silky... Leggings), they share one row, "Leggings: 6 versions". Click it to see them all; its star stars every version.
