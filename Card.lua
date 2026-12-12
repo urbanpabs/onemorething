@@ -381,6 +381,8 @@ local function Build()
     pill.icon:SetTexture(ns.ICON)
     pill.text = pill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     pill.text:SetPoint("CENTER", 8, 0)
+    -- Controller: the pill is reachable with the D-pad too (never grabs focus by itself)
+    if ns.Gamepad then ns.Gamepad.Attach(pill, true) end
     pill:SetScript("OnClick", function(_, button)
         if IsShiftKeyDown and IsShiftKeyDown() then
             ns.OpenSettings()

@@ -54,10 +54,11 @@ local focusNext = false
 -- The player opened the card themselves: let the controller go into it
 function G.WantFocus() focusNext = true end
 
-function G.Attach(card)
+-- noFooter: the small pill gets navigation, not the prompt footer
+function G.Attach(card, noFooter)
     if card.gamepadAttached or not G.InUse() or not Manager() then return end
     card.gamepadAttached = true
-    BuildFooter(card)
+    if not noFooter then BuildFooter(card) end
     card:HookScript("OnShow", function(self)
         local focus = focusNext
         focusNext = false
@@ -76,7 +77,7 @@ function G.Attach(card)
     end)
 end
 
--- Key bindings (Key Bindings > AddOns > One More Thing). They also work on a controller:
+-- Key bindings (Key Bindings > One More Thing). They also work on a controller:
 -- bind them in the game's gamepad bindings.
 BINDING_HEADER_ONEMORETHING = "One More Thing"
 BINDING_NAME_ONEMORETHING_TOGGLE = "Show or hide the card"

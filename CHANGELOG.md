@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Key bindings now show up: Options > Keybindings > One More Thing (they were filed under a section Forever doesn't show). Bind "Show or hide the card" to a controller button to reopen the card anytime.
+- Controller: the small reminder pill can be reached with the D-pad too.
 - Settings fit again: the left column no longer runs into the credits line, and "Also watch" shows full profession names, one per line.
 
 ## v0.9.0
