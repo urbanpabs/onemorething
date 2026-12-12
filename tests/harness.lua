@@ -1010,12 +1010,17 @@ do
     [253665] = { name = "Pattern: Linen Reagent Bag", req = 5 }, [6272] = { name = "Pattern: Blue Linen Robe", req = 45 },
     [6275] = { name = "Pattern: Greater Adept's Robe", req = 90 } } } }
   ns.db.trainers = { npc11042 = { name = "Sylvanna Forestmoon", mapID = 1457, x = 0.5, y = 0.5, services = {
-    ["Magenta Dye"] = { recipe = "Magenta Dye", req = 120 }, ["Fire Oil"] = { recipe = "Fire Oil", req = 130 } } } }
+    ["Magenta Dye"] = { recipe = "Magenta Dye", req = 120 }, ["Fire Oil"] = { recipe = "Fire Oil", req = 130 } } },
+    -- Paula's /omt check at Malorne Bladeleaf: Forever calls the ranks "Journeyman Herbalism"
+    npc3604 = { name = "Malorne Bladeleaf", mapID = 1438, x = 0.57, y = 0.6, services = {
+    ["Journeyman Herbalism"] = { recipe = "Journeyman Herbalism", req = 50 }, ["Incense Candle"] = { recipe = "Incense Candle", req = 1 } } } }
   local lines = ns.DataCheck()
   local all = table.concat(lines, "\n")
   assert(all:find("Elynna", 1, true) and all:find("Invoker's Mantle", 1, true) and all:find("Invoker's Cord", 1, true), "Elynna's missing patterns:\n" .. all)
   assert(not all:find("Blue Linen Robe", 1, true), "what matches isn't listed")
   assert(all:find("Magenta Dye needs 120 (data: 0)", 1, true), "Sylvanna's skill:\n" .. all)
+  assert(not all:find("Journeyman Herbalism", 1, true), "a rank under Forever's name isn't a difference:\n" .. all)
+  assert(all:find("Incense Candle", 1, true), "a really new recipe is")
   assert(ns.BugReport():find("Invoker's Mantle", 1, true), "the bug report carries it")
   local said = {}
   local realPrint = ns.Print; ns.Print = function(m) said[#said + 1] = m end

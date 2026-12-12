@@ -1555,6 +1555,10 @@ function ns.DataCheck()
                 local sp = S.spells[spellID]
                 if sp then
                     inSeed[sp[1]] = true
+                    -- rank names differ ("Journeyman Herbalist" in the data, "Journeyman Herbalism"
+                    -- in Forever's window): match ranks by the cap and profession they give
+                    local cap, capProf = ns.RankCap(sp[1])
+                    if cap then inSeed["rank:" .. cap .. ":" .. capProf] = true end
                     local got = scan.services[sp[1]]
                     -- A recipe missing from the window says little: trainers leave out what you
                     -- know, and the window's own filters can hide the rest. Only skill differences count.
@@ -1564,7 +1568,9 @@ function ns.DataCheck()
                 end
             end
             for name in pairs(scan.services) do
-                if not inSeed[name] then extra[#extra + 1] = name end
+                local cap, capProf = ns.RankCap(name)
+                local rankKey = cap and ("rank:" .. cap .. ":" .. capProf)
+                if not inSeed[name] and not (rankKey and inSeed[rankKey]) then extra[#extra + 1] = name end
             end
             local parts = {}
             if #extra > 0 then parts[#parts + 1] = "taught but not in the data: " .. Names(extra) end
