@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.8
 
 - Watched rows say who already knows the recipe, like "Rime knows it" or "you know it" (hover for more).
 - Forever's new trainer recipes (Magenta Dye, Viridian Dye and others) were shown as learnable from skill 1. They now need the skill the trainer asks for (Magenta Dye: 120).
