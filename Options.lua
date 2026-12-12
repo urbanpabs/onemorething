@@ -176,7 +176,7 @@ local function BuildPanel()
         function() return db.soonWindow end, function(v) db.soonWindow = v end, nil, 0)
     controls.soon:SetPoint("LEFT", controls.showSoon.label, "RIGHT", -4, 0)
     controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    controls.soonSuffix:SetPoint("LEFT", controls.soon, "LEFT", 112, 0)
+    controls.soonSuffix:SetPoint("LEFT", controls.soon, "LEFT", 120, 0)
     controls.soonSuffix:SetText("points ahead")
 
     Stack({ when, controls.autoShow, controls.sound, controls.hideInCombat,

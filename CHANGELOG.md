@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.2
 
 - A calmer settings page: when it pops up, what it shows, and your professions, with the rest behind "More options". Actions sit in one row at the bottom.
 - Watched professions are marked "watched" on the card, and the setting is "Watch other professions".

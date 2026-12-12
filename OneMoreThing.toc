@@ -2,7 +2,7 @@
 ## Title: One More Thing
 ## Notes: Pops up when you arrive somewhere with a recipe or trainer for you or your alts, with one-click waypoints.
 ## Author: urbanpabs
-## Version: 0.9.1
+## Version: 0.9.2
 ## IconTexture: Interface\AddOns\OneMoreThing\Media\Icon
 ## SavedVariables: OneMoreThingDB
 ## OptionalDeps: TomTom
