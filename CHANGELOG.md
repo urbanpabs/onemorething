@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.1
 
 - Set the key that reopens the card right in our settings: "Reopen key", then press any key or controller button. It also shows in Options > Keybindings > One More Thing now (it was filed under a section Forever doesn't show).
 - Playing with a controller? The getting-started window now offers to set the reopen button right there, and shows once for controller players who haven't set one.
