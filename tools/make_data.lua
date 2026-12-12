@@ -287,6 +287,83 @@ if rfPath then
   print("Forever trainer recipes added", extraSpells, "trainer rows", extraRows, "new trainers", extraTrainers, "vendor rows with Favor or reputation", extraCosts)
 end
 
+-- What players really saw (data/seen/*.txt, from /omt export): the game itself is the final word.
+-- Trainers: a recipe's skill is the same at every trainer, so a seen skill fixes it everywhere,
+-- and a recipe seen at a trainer that the data doesn't list there is added to that trainer.
+-- Vendors: the seen skill wins, and a recipe the vendor didn't sell is dropped (unless it's
+-- limited stock, which can just be sold out). Recipes missing from the data can't be added
+-- from an export (it has no names or icons): they're counted for the next data source.
+local seenDir = os.getenv("SEEN_DIR") or "data/seen"
+local seenFiles = {}
+do
+  local p = io.popen('ls "' .. seenDir .. '"/*.txt 2>/dev/null')
+  if p then for line in p:lines() do seenFiles[#seenFiles + 1] = line end p:close() end
+  table.sort(seenFiles)
+end
+if #seenFiles > 0 then
+  local recipeReq, vendorSeen, trainerSeen = {}, {}, {}
+  for _, path in ipairs(seenFiles) do
+    for line in io.lines(path) do
+      local kind, id, rest = line:match("^([VT]) (%d+) [^:]*: (.*)$")
+      id = tonumber(id)
+      if kind == "V" and id then
+        vendorSeen[id] = vendorSeen[id] or {}
+        for itemID, req in rest:gmatch("(%d+)@(%d+)") do vendorSeen[id][tonumber(itemID)] = tonumber(req) end
+      elseif kind == "T" and id then
+        trainerSeen[id] = trainerSeen[id] or {}
+        for entry in (rest .. ";"):gmatch("%s*(.-);") do
+          local name, req = entry:match("^(.-)@(%d+)$")
+          if name and name ~= "" then
+            recipeReq[name] = tonumber(req)
+            trainerSeen[id][name] = tonumber(req)
+          end
+        end
+      end
+    end
+  end
+  local skillFixed, added, dropped, vendorFixed, notInData = 0, 0, 0, 0, 0
+  local keyByName = {}
+  for key, sp in pairs(spells) do
+    keyByName[sp[1]] = keyByName[sp[1]] or key
+    local req = recipeReq[sp[1]]
+    if req and sp[3] ~= req then sp[3] = req; skillFixed = skillFixed + 1 end
+  end
+  for npc, seenHere in pairs(trainerSeen) do
+    local t = trainers[npc]
+    if t then
+      local has = {}
+      for _, key in ipairs(t[4]) do has[spells[key] and spells[key][1] or ""] = true end
+      for name in pairs(seenHere) do
+        local key = keyByName[name]
+        if key and not has[name] then t[4][#t[4] + 1] = key; has[name] = true; added = added + 1 end
+      end
+      table.sort(t[4])
+    end
+  end
+  for npc, seenHere in pairs(vendorSeen) do
+    local v = vendors[npc]
+    if v then
+      local keep, inData = {}, {}
+      for _, row in ipairs(v[4]) do
+        inData[row[1]] = true
+        local req = seenHere[row[1]]
+        if req then
+          if row[3] ~= req then row[3] = req; vendorFixed = vendorFixed + 1 end
+          keep[#keep + 1] = row
+        elseif row[5] == 1 then
+          keep[#keep + 1] = row
+        else
+          dropped = dropped + 1
+        end
+      end
+      v[4] = keep
+      for itemID in pairs(seenHere) do if not inData[itemID] then notInData = notInData + 1 end end
+    end
+  end
+  print("seen in game (" .. #seenFiles .. " exports): trainer skills fixed", skillFixed, "recipes added to trainers", added,
+    "vendor skills fixed", vendorFixed, "vendor recipes not sold, dropped", dropped, "seen but not in the data", notInData)
+end
+
 -- write
 local out = {}
 local function w(s) out[#out + 1] = s end
@@ -295,6 +372,7 @@ local function spots(t) local p = {} for _, s in ipairs(t) do p[#p + 1] = "{" ..
 w("-- One More Thing: built-in recipe vendors and profession trainers for WoW: Forever.")
 w("-- Generated from ForeverDB " .. tostring(D.meta.build) .. " (GPL-3.0; its sources and licences are in LICENSE-DATA.txt).")
 if rfPath then w("-- Plus Forever's new trainer recipes: Data from ForeverDB.net (https://foreverdb.net), via RecipeFinder by quaantax (GPL-3.0).") end
+w("-- Corrected by what players saw in game (data/seen, from /omt export).")
 w("-- Positions are map coordinates x 10000. Do not edit by hand: rerun the generator.")
 w("local _, ns = ...")
 w("local S = {}")

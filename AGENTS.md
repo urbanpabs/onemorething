@@ -30,6 +30,7 @@ Every bug a player or Paula finds in game should have been caught here. When one
 - **Teach the fake game every surprise.** When the real client behaves differently from the mock (training Journeyman replaces the Apprentice spell, other addons redraw item tooltips, master trainers refuse low-skill students), model that behavior in the harness and keep it.
 - **Old saved data.** `tests/fixtures/saved-*.lua` hold OneMoreThingDB the way older versions left it. When a release changes what's saved, add a fixture in the old shape and assert the card still works on it.
 - **Settings follow the card.** Any setting change must update an open card at once; the harness checks this through the settings page.
+- **What players saw beats the data.** `data/seen/*.txt` are `/omt export`s from players (no names). `tools/make_data.lua` applies them, and the harness checks the built-in data agrees with every one. Add new exports there and rebuild.
 - **Built-in data is a guess.** Rows from the data (a skill of 0, a trainer who turns you away) can be wrong. Prefer what the player's own scans saw, and turn in-game screenshots of trainers and vendors into tests.
 - **What tests can't see.** Layout and truncation need Paula's screenshots. Ask for one after any visual change before shipping.
 - **"Still broken" after a release:** first check the version that's actually loaded: `/run print(C_AddOns.GetAddOnMetadata("OneMoreThing","Version"))`. CurseForge can lag behind.

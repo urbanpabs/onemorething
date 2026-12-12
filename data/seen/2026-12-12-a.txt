@@ -1,0 +1,38 @@
+One More Thing data export, v0.10.0-test4, 2026-12-12
+V 10118 Nessa Shadowsong: 6326@1 6368@50
+V 1347 Alexandra Bolero: 10325@140 253665@5 253668@70 6274@75
+V 255894 Innkeeper Zizplink: 18046@225
+V 255895 Grizzek: 16767@225
+V 256730 Stondry Darkhammer: 251355@85 251356@85 251357@85 251358@85 251359@85 251360@80 251361@80 251362@80 251363@80 251364@80 251365@45 251366@45 251367@45 251368@45 251369@45 251370@110 251371@110 251372@110 251373@110 251374@110 251375@125 251376@125 251377@125 251378@125 251379@125 251380@95 251381@95 251382@95 251383@95 251384@95 251413@240 251414@240 251415@240 251416@240 251417@240 251418@175 251419@175 251420@175 251421@175 251422@175 251423@250 251424@250 251425@250 251426@250 251427@250 251428@210 251429@210 251430@210 251431@210 251432@210 251433@225 251434@225 251435@225 251436@225 251437@225 251447@300 251448@300 251449@300 251465@250 251466@250 251471@300 285289@110 285290@195 285291@270
+V 256731 Kalsey Sanden: 21099@80 21219@175 249885@25 249886@100 249887@125 249888@180 249889@200 249890@250
+V 256732 Alynsia: 249476@130 249477@130 249478@130 249479@140 249480@140 249481@140 249482@140 249483@140 249484@140 249485@140 249493@210 249494@210 249495@210 249496@210 249502@210 249503@210 249504@210 249505@210 249506@220 249507@220 249508@220 249509@220 249510@220 249525@300 249526@300 249529@300 249530@300 249532@300 249534@300 249535@300 249536@300 249537@275 249538@300 249539@300 274393@300 274394@300 274398@300 274399@300 274401@300 289560@280
+V 256735 Mivin Shadowweave: 253890@60 253892@60 253894@60 253896@60 253898@60 253900@60 253914@75 253916@75 253918@75 253920@75 253922@75 253924@75 253926@85 253928@85 253930@85 253932@85 253934@85 253936@85 253950@100 253952@100 253954@100 253956@100 253958@100 253960@100 253962@110 253964@110 253966@110 253968@110 253970@110 253972@110 253988@125 253990@125 253992@125 253994@125 253996@125 253998@125 254024@165 254026@165 254028@165 254030@165 254032@165 254036@190 254050@195 254052@195 254054@195 254056@195 254058@195 254060@195 254062@205 254064@205 254066@205 254068@205 254070@205 254072@205 254080@215 254082@215 254084@215 254086@215 254088@215 254090@215 254092@215 254108@235 254110@235 254112@235 254114@235 254116@235 254118@235
+V 258548 Ellie Stonebrow: 253665@5 253668@70
+V 260487 Gritta Chumwater: 6330@100 6368@50
+V 260566 Fizzix Boomshot: 18650@200
+V 2663 Narkk: 10728@165
+V 2670 Xizk Goodstitch: 14630@130 253665@5 253668@70 7087@145
+V 4168 Elynna: 10311@185 253665@5 253668@70 6272@45 6275@90
+V 4223 Fyldan: 21099@80 21219@175
+V 4226 Ulthir: 13477@260 5642@150
+V 4229 Mythrin'dir: 11223@235 16217@265
+V 4265 Nyoma: 21099@80 21219@175 6325@1 6328@50
+V 4897 Helenia Olden: 12228@175 12233@175 5789@165
+V 5154 Poranna Snowbraid: 253665@5 253668@70
+V 5158 Tilli Thistlefuzz: 20752@150 20753@200 20758@5 22307@190 6342@20 6349@100
+V 5411 Krinkle Goodsteel: 6047@165
+V 777 Amy Davenport: 5772@90
+V 8125 Dirge Quikcleave: 18046@225
+V 8681 Outfitter Eric: 10314@190 10317@195 10321@200 10323@140 10326@140 253665@5 253668@70
+T 11041 Milla Fairancora: Cerulean Dye@40; Elixir of Minor Fortitude@50; Mana Well@20; Minor Mana Potion@25; Minor Rejuvenation Potion@40; Sulfuric Acid@40
+T 11042 Sylvanna Forestmoon: Blackmouth Oil@80; Draught of Water Breathing@90; Elixir of Fire Power@140; Elixir of Lesser Defense@130; Elixir of Wisdom@90; Fire Oil@130; Lesser Mana Potion@120; Lesser Troll's Blood Elixir@125; Magenta Dye@120; Swim Speed Potion@100
+T 11070 Lalina Summermoon: Apprentice Enchanting@0; Enchant Bracer - Minor Stamina@50; Enchant Chest - Inferior Stamina@15; Enchant Chest - Lesser Stamina@60; Enchant Chest - Minor Absorption@40; Enchant Cloak - Minor Protection@70; Enchant Cloak - Minor Resistance@45; Enchanted Lute@20; Greater Magic Wand@70; Lesser Magic Wand@10
+T 1346 Georgio Bolero: Black Mageweave Gloves@180; Black Mageweave Leggings@170; Black Mageweave Robe@175; Black Mageweave Vest@170; Black Slippers@150; Bolt of Mageweave@140; Cindercloth Robe@190; Crimson Silk Gloves@175; Crimson Silk Pantaloons@160; Crimson Silk Vest@150; Dreamweave Gloves@190; Dreamweave Vest@190; Fiery Slippers@150; Frothing Slippers@150; Gilded Slippers@150; Golden Slippers@150; Long Silken Cloak@150; Mageweave Bag@190; Orange Mageweave Shirt@180; Radiant Slippers@150; Robe of Power@155
+T 259250 Alphonse Dumas: Coarse Grinding Stone@50; Coarse Sharpening Stone@40; Coarse Weightstone@40; Copper Axe@20; Copper Battle Axe@30; Copper Chain Belt@30; Copper Chain Boots@20; Copper Chain Pants@15; Copper Claymore@25; Copper Dagger@25; Copper Mace@15; Copper Shortsword@25; Gemmed Copper Boots@35; Glowing Copper Boots@35; Heavy Copper Maul@40; Rough Grinding Stone@25; Runed Copper Belt@45; Runed Copper Gauntlets@35; Runed Copper Pants@35; Sharpening Wheel@20; Strange Copper Boots@35; Thick War Axe@45
+T 259287 Melanie Sable: Enchant 2H Weapon - Impact@200; Enchant Boots - Minor Speed@225; Enchant Boots - Stamina@215; Enchant Bracer - Intellect@210; Enchant Chest - Lesser Stats@200; Enchant Chest - Superior Stamina@220; Enchant Cloak - Greater Defense@205; Enchant Cloak - Resistance@205; Enchant Gloves - Agility@210; Enchant Gloves - Strength@225; Enchant Weapon - Striking@195; Runed Truesilver Rod@200
+T 3603 Cyndra Kindwhisper: Cerulean Dye@40; Elixir of Minor Fortitude@50; Elixir of Minor Strength@15; Mana Well@20; Minor Mana Potion@25; Minor Rejuvenation Potion@40; Minor Troll's Blood Elixir@15; Sulfuric Acid@40
+T 3604 Malorne Bladeleaf: Artisan Herbalism@200; Expert Herbalism@125; Incense Candle@20; Journeyman Herbalism@50
+T 3607 Androl Oakhand: Journeyman Fishing@50
+T 4210 Alegorn: Crab Cake@75; Dry Pork Ribs@80; Goblin Deviled Clams@125; Spider Sausage@200
+T 6094 Byancie: Anti-Venom@80; Healing Potion@110; Heavy Wool Bandage@115; Lesser Healing Potion@55; Silk Bandage@150; Simple Poultice@90; Wool Bandage@80; Woolen Tourniquet@120
+T 6286 Zarrin: Boiled Clams@50; Coyote Steak@50; Crab Cake@75; Dry Pork Ribs@80; Goblin Deviled Clams@125; Journeyman Cook@50; Spider Sausage@200

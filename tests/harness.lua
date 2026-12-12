@@ -1000,44 +1000,72 @@ do
 end
 print("MAILED TO AN ALT PASSED")
 
--- Data check: what the built-in data got wrong, from vendors and trainers you opened.
--- Real cases from Paula's game on Dec 12: Elynna didn't sell the Invoker's patterns,
--- and Sylvanna's Magenta Dye needs 120 (the data said 0).
+-- Data check: what the built-in data got wrong, from vendors and trainers you opened
 do
   local savedV, savedT = ns.db.vendors, ns.db.trainers
+  -- a scan that differs from the data: one recipe missing, one skill different
   ns.db.vendors = { npc4168 = { name = "Elynna", mapID = 1457, x = 0.64, y = 0.21, items = {
     [253668] = { name = "Pattern: Woolen Reagent Bag", req = 70 }, [10311] = { name = "Pattern: Orange Martial Shirt", req = 185 },
-    [253665] = { name = "Pattern: Linen Reagent Bag", req = 5 }, [6272] = { name = "Pattern: Blue Linen Robe", req = 45 },
-    [6275] = { name = "Pattern: Greater Adept's Robe", req = 90 } } } }
+    [253665] = { name = "Pattern: Linen Reagent Bag", req = 5 }, [6272] = { name = "Pattern: Blue Linen Robe", req = 50 } } } }
   ns.db.trainers = { npc11042 = { name = "Sylvanna Forestmoon", mapID = 1457, x = 0.5, y = 0.5, services = {
-    ["Magenta Dye"] = { recipe = "Magenta Dye", req = 120 }, ["Fire Oil"] = { recipe = "Fire Oil", req = 130 } } },
-    -- Paula's /omt check at Malorne Bladeleaf: Forever calls the ranks "Journeyman Herbalism"
+    ["Magenta Dye"] = { recipe = "Magenta Dye", req = 125 }, ["Fire Oil"] = { recipe = "Fire Oil", req = 130 } } },
+    -- Forever calls the ranks "Journeyman Herbalism" where the data says "Herbalist"
     npc3604 = { name = "Malorne Bladeleaf", mapID = 1438, x = 0.57, y = 0.6, services = {
-    ["Journeyman Herbalism"] = { recipe = "Journeyman Herbalism", req = 50 }, ["Incense Candle"] = { recipe = "Incense Candle", req = 1 } } } }
+    ["Journeyman Herbalism"] = { recipe = "Journeyman Herbalism", req = 50 }, ["Made-up Candle"] = { recipe = "Made-up Candle", req = 1 } } } }
   local lines = ns.DataCheck()
   local all = table.concat(lines, "\n")
-  assert(all:find("Elynna", 1, true) and all:find("Invoker's Mantle", 1, true) and all:find("Invoker's Cord", 1, true), "Elynna's missing patterns:\n" .. all)
-  assert(not all:find("Blue Linen Robe", 1, true), "what matches isn't listed")
-  assert(all:find("Magenta Dye needs 120 (data: 0)", 1, true), "Sylvanna's skill:\n" .. all)
+  assert(all:find("Elynna", 1, true) and all:find("Greater Adept's Robe", 1, true), "a recipe not sold:\n" .. all)
+  assert(all:find("Blue Linen Robe needs 50 (data: 45)", 1, true), "a vendor skill:\n" .. all)
+  assert(not all:find("Linen Reagent Bag", 1, true), "what matches isn't listed")
+  assert(all:find("Magenta Dye needs 125 (data: 120)", 1, true), "a trainer skill:\n" .. all)
   assert(not all:find("Journeyman Herbalism", 1, true), "a rank under Forever's name isn't a difference:\n" .. all)
-  assert(all:find("Incense Candle", 1, true), "a really new recipe is")
-  assert(ns.BugReport():find("Invoker's Mantle", 1, true), "the bug report carries it")
+  assert(all:find("Made-up Candle", 1, true), "a really new recipe is")
+  assert(ns.BugReport():find("Greater Adept's Robe", 1, true), "the bug report carries it")
   local said = {}
   local realPrint = ns.Print; ns.Print = function(m) said[#said + 1] = m end
   SlashCmdList.ONEMORETHING("check")
   ns.Print = realPrint
   assert(#said >= 3 and said[1]:find("differ", 1, true), "/omt check prints it")
   local export, n = ns.DataExport()
-  assert(n == 3 and export:find("V 4168 Elynna: ", 1, true) and export:find("6272@45", 1, true), "export: " .. export)
-  assert(export:find("T 11042 Sylvanna Forestmoon: ", 1, true) and export:find("Magenta Dye@120", 1, true), "trainers in the export")
+  assert(n == 3 and export:find("V 4168 Elynna: ", 1, true) and export:find("6272@50", 1, true), "export: " .. export)
+  assert(export:find("T 11042 Sylvanna Forestmoon: ", 1, true) and export:find("Magenta Dye@125", 1, true), "trainers in the export")
   SlashCmdList.ONEMORETHING("export")
   assert(_G.OneMoreThingReport._shown and _G.OneMoreThingReport.title._text == "Share what you've seen", "export window")
   ns.ShowBugReport()
   assert(_G.OneMoreThingReport.title._text == "Report a bug", "the same window, back to reporting")
+
+  -- The built-in data agrees with everything players have seen in game (data/seen/*.txt):
+  -- loading every export as if you'd opened those NPCs leaves nothing to report but
+  -- recipes the data can't add yet and limited stock that was sold out.
   ns.db.vendors, ns.db.trainers = {}, {}
-  assert(#ns.DataCheck() == 0, "nothing opened, nothing to say")
+  local p = io.popen('ls "' .. ROOT .. 'data/seen/"*.txt 2>/dev/null')
+  local files = 0
+  for path in p:lines() do
+    files = files + 1
+    for line in io.lines(path) do
+      local kind, id, name, rest = line:match("^([VT]) (%d+) ([^:]*): (.*)$")
+      if kind == "V" then
+        local items = ns.db.vendors["npc" .. id] and ns.db.vendors["npc" .. id].items or {}
+        for itemID, req in rest:gmatch("(%d+)@(%d+)") do items[tonumber(itemID)] = { req = tonumber(req) } end
+        ns.db.vendors["npc" .. id] = { name = name, items = items }
+      elseif kind == "T" then
+        local services = ns.db.trainers["npc" .. id] and ns.db.trainers["npc" .. id].services or {}
+        for entry in (rest .. ";"):gmatch("%s*(.-);") do
+          local r, req = entry:match("^(.-)@(%d+)$")
+          if r then services[r] = { recipe = r, req = tonumber(req) } end
+        end
+        ns.db.trainers["npc" .. id] = { name = name, services = services }
+      end
+    end
+  end
+  p:close()
+  assert(files > 0, "exports in data/seen")
+  for _, line in ipairs(ns.DataCheck()) do
+    local cleaned = line:gsub("not sold: [^;]*%(limited, maybe sold out%)", ""):gsub("taught but not in the data: [^;]*", "")
+      :gsub("sold but not in the data: [^;]*", "")
+    assert(not cleaned:find("needs %d+ %(data") and not cleaned:find("not sold:"), "data disagrees with what was seen: " .. line)
+  end
   ns.db.vendors, ns.db.trainers = savedV, savedT
-  print("DATA CHECK:\n" .. all)
 end
 print("DATA CHECK PASSED")
 
