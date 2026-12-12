@@ -1,0 +1,56 @@
+name: Data refresh
+
+# Once a week: rebuild Data.lua from the newest ForeverDB (cloned fresh) and the sources kept in
+# data/sources, run every test, and if anything changed open a pull request with a plain report.
+# Nothing ships by itself: Paula reads the report and says ship.
+on:
+  schedule:
+    - cron: "17 15 * * 1"     # Mondays 15:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Get the newest ForeverDB
+        run: git clone --depth 1 https://github.com/foreverfraddons/forever-db /tmp/forever-db
+      - name: Rebuild the data
+        run: |
+          cp Data.lua /tmp/Data.before.lua
+          FOREVERDB=/tmp/forever-db/ForeverDB FOREVERDB_FULL=/tmp/forever-db/ForeverDB_Full \
+          SLA_CSV=$(ls data/sources/SkillLineAbility.*.csv | tail -1) \
+          RECIPEFINDER_DATA=data/sources/recipefinder/ForeverDB.lua \
+          FDBNET_DATA=data/sources/foreverdb-net \
+          lua5.1 tools/make_data.lua Data.lua | tee /tmp/build.txt
+      - name: Test suite
+        run: lua5.1 tests/harness.lua
+      - name: Report and pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet Data.lua; then echo "Nothing changed this week."; exit 0; fi
+          FDB=$(git -C /tmp/forever-db log -1 --format='%s')
+          {
+            echo "Weekly data refresh: $FDB"
+            echo ""
+            lua5.1 tools/data_report.lua /tmp/Data.before.lua Data.lua
+            echo "All tests passed, including the check that the data agrees with what players saw (data/seen)."
+            echo ""
+            echo "Merging this changes nothing for players by itself: say ship to release it."
+          } > /tmp/report.md
+          BRANCH="data-refresh-$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -am "Data refresh: $FDB"
+          git push -f origin "$BRANCH"
+          gh pr create --title "Data refresh $(date -u +%Y-%m-%d)" --body-file /tmp/report.md --base main --head "$BRANCH" \
+            || gh issue create --title "Data refresh $(date -u +%Y-%m-%d) is ready on branch $BRANCH" --body-file /tmp/report.md

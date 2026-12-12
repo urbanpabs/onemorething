@@ -13,3 +13,4 @@ ignore:
   - RELEASING.md
   - CHANGELOG.md
   - docs
+  - data
