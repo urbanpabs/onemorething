@@ -649,7 +649,12 @@ local function AltNames(alts)
 end
 ns.AltNames = AltNames
 
-function ns.Errands(mapID, zone, px, py)
+-- cx, cy (optional): a second center, the NPC that just came into range, so a whole
+-- camp shows up together even if you're still at its edge
+function ns.Errands(mapID, zone, px, py, cx, cy)
+    local function Here(m, x, y)
+        return Near(m, x, y, px, py) or (cx and cy and Near(m, x, y, cx, cy)) or false
+    end
     local profs = ns.Professions()
     local level = UnitLevel and Clean(UnitLevel("player")) or 60
     local list = { unread = {} }
@@ -710,7 +715,7 @@ function ns.Errands(mapID, zone, px, py)
 
     -- Your own scans
     for key, vendor in pairs(db.vendors) do
-        if (vendor.mapID == mapID and Near(mapID, vendor.x, vendor.y, px, py)) or (zone and vendor.zone == zone and vendor.mapID ~= mapID) then
+        if (vendor.mapID == mapID and Here(mapID, vendor.x, vendor.y)) or (zone and vendor.zone == zone and vendor.mapID ~= mapID) then
             vendor.key = key
             for itemID, item in pairs(vendor.items or {}) do
                 item.itemID = itemID
@@ -719,7 +724,7 @@ function ns.Errands(mapID, zone, px, py)
         end
     end
     for key, trainer in pairs(db.trainers) do
-        if (trainer.mapID == mapID and Near(mapID, trainer.x, trainer.y, px, py)) or (zone and trainer.zone == zone and trainer.mapID ~= mapID) then
+        if (trainer.mapID == mapID and Here(mapID, trainer.x, trainer.y)) or (zone and trainer.zone == zone and trainer.mapID ~= mapID) then
             trainer.key = key
             for _, service in pairs(trainer.services or {}) do
                 Consider(service, trainer, "trainer", "t" .. service.recipe)
@@ -733,7 +738,7 @@ function ns.Errands(mapID, zone, px, py)
         for npcID, v in pairs(S.vendors) do
             if not db.vendors["npc" .. npcID] and FactionOK(v[2]) then
                 local x, y = SeedSpot(v[3], mapID)
-                if x and Near(mapID, x, y, px, py) then
+                if x and Here(mapID, x, y) then
                     local place = { name = v[1], mapID = mapID, x = x, y = y, key = "npc" .. npcID }
                     for _, row in ipairs(v[4]) do
                         local item = S.items[row[1]]
@@ -757,7 +762,7 @@ function ns.Errands(mapID, zone, px, py)
         for npcID, t in pairs(S.trainers) do
             if not db.trainers["npc" .. npcID] and FactionOK(t[2]) then
                 local x, y = SeedSpot(t[3], mapID)
-                if x and Near(mapID, x, y, px, py) then
+                if x and Here(mapID, x, y) then
                     local place = { name = t[1], mapID = mapID, x = x, y = y, key = "npc" .. npcID }
                     for _, spellID in ipairs(t[4]) do
                         local spell = S.spells[spellID]
@@ -949,8 +954,9 @@ end
 
 -- Recipe NPCs on this map: key -> "near", "around" or "far"
 local function NpcStates(mapID, zone, px, py)
-    local states = {}
+    local states, spots = {}, {}
     local function Mark(key, x, y, sameZoneOtherMap)
+        if x and y then spots[key] = { x, y } end
         local state
         if sameZoneOtherMap or Near(mapID, x, y, px, py) then state = "near"
         elseif FarFrom(mapID, x, y, px, py) then state = "far"
@@ -968,7 +974,7 @@ local function NpcStates(mapID, zone, px, py)
             Mark(spot.key, spot.x, spot.y)
         end
     end
-    return states
+    return states, spots
 end
 
 -- You're standing at this NPC right now (you just opened it): don't pop up for it
@@ -997,7 +1003,7 @@ function ns.Check(force)
     local mapID, px, py, zone = ns.Here()
     if not mapID then return end   -- no position (inside an instance)
 
-    local states = NpcStates(mapID, zone, px, py)
+    local states, spots = NpcStates(mapID, zone, px, py)
     -- Gone well away (or onto another map): that NPC can alert again next time
     for key in pairs(alerted) do
         if states[key] == nil or states[key] == "far" then alerted[key] = nil end
@@ -1030,7 +1036,16 @@ function ns.Check(force)
         return
     end
 
-    local list = ns.Errands(mapID, zone, px, py)
+    -- Center on the nearest NPC that just came into range, so its whole camp is listed
+    local cx, cy, best
+    for key in pairs(newly) do
+        local spot = spots[key]
+        if spot and px and py then
+            local d = (spot[1] - px) ^ 2 + (spot[2] - py) ^ 2
+            if not best or d < best then best, cx, cy = d, spot[1], spot[2] end
+        end
+    end
+    local list = ns.Errands(mapID, zone, px, py, cx, cy)
     local worth, pinnedHere = false, false
     for _, errand in ipairs(list) do
         if errand.npcKey and newly[errand.npcKey]
@@ -1044,6 +1059,10 @@ function ns.Check(force)
         for key in pairs(newly) do shownBy[key] = true end
         ns.ShowCard(list, zone)
         PlayAlertSound(pinnedHere)
+    elseif shownBy and ns.UpdateCard then
+        -- The card is already up: fold the new NPCs' recipes in quietly, no second pop-up
+        for key in pairs(newly) do shownBy[key] = true end
+        ns.UpdateCard(list, zone)
     end
 end
 

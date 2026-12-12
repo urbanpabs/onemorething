@@ -491,3 +491,21 @@ for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not e.forAlt, "
 ns.db.altRecipes = true
 ns.db.chars["Brightwing-Test"], ns.db.chars["Hordey-Test"] = nil, nil
 print("ALTS PASSED")
+
+-- A camp shows up whole even when you're at its edge (Three Corners from the east)
+ns.me.known, ns.me.knownIDs, ns.db.ignored, ns.db.pins = {}, {}, {}, {}
+ns.me.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
+ns.db.lowWindow, ns.db.autoShow, ns.db.autoShowSoon = -1, true, false
+favor = 190
+ns.HideAll(); MAPID, ZONE = 1429, "Elwynn Forest"; PX, PY = 0.10, 0.10; TICK()
+MAPID, ZONE = 1433, "Redridge Mountains"; PX, PY = 0.186, 0.727   -- Kalsey (10.8) in range, Mivin (10.0) not yet
+TICK()
+local c3 = _G.OneMoreThingCard
+assert(c3._shown, "card popped at the camp's edge")
+local list3 = ns.Errands(1433, "Redridge Mountains", 0.186, 0.727, 0.108, 0.727)
+local hasMivin = false
+for _, e in ipairs(list3) do if e.who == "Mivin Shadowweave" then hasMivin = true end end
+assert(hasMivin, "Mivin's recipes come with the camp")
+-- walking on into the camp: no second pop-up, no error
+PX, PY = 0.10, 0.728; TICK()
+print("CAMP AT THE EDGE PASSED")

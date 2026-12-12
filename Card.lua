@@ -590,6 +590,13 @@ function ns.HideAll()
 end
 
 -- Re-reads the list (after hiding a row or learning a recipe)
+-- New recipes nearby while the card (or its pill) is up: update it in place
+function ns.UpdateCard(list, zone)
+    if not card or not (card:IsShown() or pill:IsShown()) or currentList.demo then return end
+    currentList, currentZone = list or currentList, zone or currentZone
+    Layout()
+end
+
 function ns.RefreshCard(force)
     if not card or not (card:IsShown() or pill:IsShown() or force) then return end
     if currentList.demo then
