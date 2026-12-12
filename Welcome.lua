@@ -93,6 +93,22 @@ local function Build()
     frame.settings:SetPoint("RIGHT", frame.gotIt, "LEFT", -6, 0)
     frame.settings:SetScript("OnClick", function() Done(); ns.OpenSettings() end)
 
+    -- Controller players: pick the button that reopens the card, right here
+    frame.padKey = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    frame.padKey:SetSize(170, 22)
+    frame.padKey:SetText("Set the reopen button")
+    frame.padKey:SetScript("OnClick", function(self)
+        self:SetText("Press a button...")
+        ns.Gamepad.CaptureKey(function()
+            self:SetText("Set the reopen button")
+            ns.RefreshWelcome()
+        end)
+    end)
+    frame.padKey:Hide()
+
+    -- With the game's Gamepad UI on, the controller can reach these buttons
+    if ns.Gamepad then ns.Gamepad.Attach(frame, true) end
+
     frame.preview = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     frame.preview:SetSize(140, 22)
     frame.preview:SetText("Preview the card")
@@ -140,6 +156,20 @@ function ns.RefreshWelcome()
         lines[#lines + 1] = { true, "Type /omt any time to see what's here, or /omt config for settings." }
     end
 
+    -- Controller
+    local pad = ns.Gamepad and ns.Gamepad.InUse()
+    local padLine
+    if pad then
+        local key = ns.Gamepad.CurrentKey()
+        if key then
+            lines[#lines + 1] = { true, "Controller: " .. key .. " reopens the card any time. Change it in settings." }
+        else
+            lines[#lines + 1] = { false, "Playing with a controller? Pick a button that reopens the card any time"
+                .. " (a combo like LT plus a face button works well)." }
+            padLine = #lines
+        end
+    end
+
     -- Try it
     lines[#lines + 1] = { nil, "Try it: walk, fly or teleport into a city, and the card will appear in a moment." }
 
@@ -163,13 +193,20 @@ function ns.RefreshWelcome()
         item.text:SetText(line[2])
         item.text:Show()
         y = y - math.max(20, item.text:GetStringHeight()) - 10
+        if i == padLine then
+            frame.padKey:ClearAllPoints()
+            frame.padKey:SetPoint("TOPLEFT", item.text, "BOTTOMLEFT", 0, -6)
+            y = y - 28
+        end
     end
+    frame.padKey:SetShown(padLine ~= nil)
     frame:SetHeight(-y + 46)
 end
 
 function ns.ShowWelcome()
     if not frame then Build() end
     ns.DetectKnown()
+    if ns.Gamepad then ns.Gamepad.WantFocus(frame) end   -- you asked for it (or it's your first login): the controller goes in
     frame:Show()
     ns.RefreshWelcome()
 end

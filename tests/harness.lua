@@ -636,7 +636,7 @@ do
   ns.Gamepad.Attach(f)
   hooks.OnShow(f); RunTimers()
   assert(#shownCalls == 1 and shownCalls[1].focus == false, "a card that pops up by itself doesn't take focus")
-  ns.Gamepad.WantFocus(); hooks.OnShow(f); RunTimers()
+  ns.Gamepad.WantFocus(f); hooks.OnShow(f); RunTimers()
   assert(shownCalls[2].focus == true, "opened by the player: focus")
   InCombatLockdown = function() return true end
   hooks.OnShow(f); RunTimers()

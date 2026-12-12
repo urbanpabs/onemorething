@@ -50,9 +50,11 @@ local function BuildFooter(card)
     if ok and footer then card.gamepadFooter = footer end
 end
 
-local focusNext = false
--- The player opened the card themselves: let the controller go into it
-function G.WantFocus() focusNext = true end
+-- The player opened this window themselves: let the controller go into it the next time it shows
+-- (per window, so a request never carries over to a card that later pops up by itself)
+function G.WantFocus(frame)
+    if frame and G.InUse() then frame.padWantFocus = true end
+end
 
 -- noFooter: the small pill gets navigation, not the prompt footer
 function G.Attach(card, noFooter)
@@ -60,8 +62,8 @@ function G.Attach(card, noFooter)
     card.gamepadAttached = true
     if not noFooter then BuildFooter(card) end
     card:HookScript("OnShow", function(self)
-        local focus = focusNext
-        focusNext = false
+        local focus = self.padWantFocus and true or false
+        self.padWantFocus = nil
         if InCombat() then return end
         C_Timer.After(0, function()
             if not self:IsShown() or InCombat() then return end
@@ -75,6 +77,15 @@ function G.Attach(card, noFooter)
     card:HookScript("OnHide", function(self)
         if Manager() then pcall(Manager().FrameHidden, Manager(), self) end
     end)
+end
+
+-- The card's rows change in place (Show all, a group of versions opened, a new NPC reached):
+-- ask the controller navigation to look at its buttons again, a frame later, outside combat
+function G.Rescan()
+    if not G.InUse() or InCombat() then return end
+    local nav = SmartNavigation
+    if type(nav) ~= "table" or type(nav.RefreshButtonGroups) ~= "function" then return end
+    C_Timer.After(0, function() pcall(nav.RefreshButtonGroups, nav) end)
 end
 
 -- Key bindings (Key Bindings > One More Thing). They also work on a controller:
@@ -153,8 +164,7 @@ function OneMoreThing_Binding(action)
         if card and card:IsShown() then
             ns.Collapse()
         else
-            G.WantFocus()
-            ns.Check(true)
+            ns.Check(true)   -- opened by you: the card takes the controller
         end
     elseif action == "waypoints" then
         if ns.WaypointCurrent then ns.WaypointCurrent() end

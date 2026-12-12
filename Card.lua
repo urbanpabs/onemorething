@@ -638,6 +638,7 @@ function Layout()  -- (the local declared at the top)
 
     card.allButton:SetEnabled(#currentList > 0)
     card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or card.allButton
+    if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
     card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
     pill.text:SetText(readyCount == 0 and altCount > 0
         and string.format("One more thing  ·  %d for alts", altCount)
@@ -672,7 +673,7 @@ end
 
 function ns.ShowCard(list, zone, opened)
     Build()
-    if opened and ns.Gamepad then ns.Gamepad.WantFocus() end
+    if opened and ns.Gamepad then ns.Gamepad.WantFocus(card) end
     currentList, currentZone = list or {}, zone
     expanded, offset = false, 0      -- a new arrival starts short and sweet
     wipe(openGroups)
@@ -695,7 +696,7 @@ end
 
 function ns.Expand()
     if not card then return end
-    if ns.Gamepad then ns.Gamepad.WantFocus() end
+    if ns.Gamepad then ns.Gamepad.WantFocus(card) end
     pill:Hide()
     ns.RefreshCard(true)
     card:SetAlpha(0)

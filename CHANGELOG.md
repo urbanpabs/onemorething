@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Set the key that reopens the card right in our settings: "Reopen key", then press any key or controller button. It also shows in Options > Keybindings > One More Thing now (it was filed under a section Forever doesn't show).
+- Playing with a controller? The getting-started window now offers to set the reopen button right there, and shows once for controller players who haven't set one.
+- Controller: when the card changes in place (Show all, a group of versions, a new NPC), the D-pad picks up the new rows.
 - Controller: the small reminder pill can be reached with the D-pad too.
 - Settings fit again: the left column no longer runs into the credits line, and "Also watch" shows full profession names, one per line.
 

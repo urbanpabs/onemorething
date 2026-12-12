@@ -1495,6 +1495,14 @@ frame:SetScript("OnEvent", function(self, event, arg1)
             ns.SnapshotCharacter()
             if not db.onboarded and ns.ShowWelcome then
                 C_Timer.After(3, ns.ShowWelcome)
+            elseif not db.padNudged and ns.Gamepad and ns.ShowWelcome then
+                -- Playing with a controller and no button to reopen the card yet: say so, once
+                C_Timer.After(5, function()
+                    if db.padNudged or not ns.Gamepad.InUse() or ns.Gamepad.CurrentKey() then return end
+                    if InCombatLockdown and InCombatLockdown() then return end
+                    db.padNudged = true
+                    ns.ShowWelcome()
+                end)
             end
         end
         Soon()
