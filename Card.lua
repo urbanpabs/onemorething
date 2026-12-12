@@ -240,7 +240,7 @@ local function SubLine(e)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
-        line = "|cff80c0ff" .. "for " .. e.forAlt .. "|r  ·  " .. line
+        line = "|cff80c0ff" .. (e.watched and "watched" or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line

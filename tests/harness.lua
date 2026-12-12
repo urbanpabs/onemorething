@@ -663,7 +663,7 @@ do
   assert(not watched, "Leatherworking isn't watched yet")
   ns.db.watchProfs.Leatherworking = true
   for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.watched then watched = e end end
-  assert(watched and watched.forAlt == "a future leatherworker" and watched.prof == "Leatherworking", "watched profession")
+  assert(watched and watched.forAlt == "watched" and watched.prof == "Leatherworking", "watched profession")
   ns.db.watchProfs.Leatherworking = nil
   ns.db.includeDrops = false
   for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(e.kind ~= "drop", "drops off") end

@@ -639,13 +639,6 @@ function ns.AnyCharacterHas(prof)
     return false
 end
 
--- "a future alchemist"
-local FUTURE = { Alchemy = "alchemist", Blacksmithing = "blacksmith", Cooking = "cook", Enchanting = "enchanter",
-    Engineering = "engineer", ["First Aid"] = "First Aid character", Fishing = "angler",
-    Leatherworking = "leatherworker", Tailoring = "tailor", Mining = "miner" }
-function ns.FutureName(prof)
-    return "a future " .. (FUTURE[prof] or prof)
-end
 
 -- Every errand for this place: recipes you have the profession for, don't know yet,
 -- and can use now ("ready") or soon (within soonWindow skill points).
@@ -782,7 +775,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local bind = ns.BindType(entry.itemID)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
-            prof = entry.prof, req = entry.req, forAlt = ns.FutureName(entry.prof), alts = {}, watched = true,
+            prof = entry.prof, req = entry.req, forAlt = "watched", alts = {}, watched = true,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,

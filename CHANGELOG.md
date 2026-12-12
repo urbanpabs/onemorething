@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A calmer settings page: when it pops up, what it shows, and your professions, with the rest behind "More options". Actions sit in one row at the bottom.
+- Watched professions are marked "watched" on the card, and the setting is "Watch other professions".
 - Report a bug, in one step: a button in the settings (or /omt bug) gives you a link that is already selected. Press Ctrl+C, paste it in your browser, press Submit: the GitHub issue is filled in for you, with no player or character names in it.
 - The addon now catches its own errors and keeps the last few, so a bug report carries them without you having to describe anything.
 - Both follow Manners by Sacha (MIT), with thanks.
