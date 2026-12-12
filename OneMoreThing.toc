@@ -7,6 +7,7 @@
 ## SavedVariables: OneMoreThingDB
 ## OptionalDeps: TomTom
 ## X-Curse-Project-ID: 1864723
+## X-Wago-ID: j6jA15NR
 ## X-License: GPL-3.0 (built-in vendor data from ForeverDB; see LICENSE-DATA.txt)
 
 Libs\LibStub\LibStub.lua

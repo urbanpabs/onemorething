@@ -1,5 +1,10 @@
 # One More Thing
 
+## Unreleased
+
+- Now also on Wago (addons.wago.io), for players who use the Wago app.
+- The download no longer includes the data sources the addon is built from (it never used them in game).
+
 ## v0.10.1
 
 - The credit line at the bottom of the settings page fits again (it ran past the edge in 0.10.0).
