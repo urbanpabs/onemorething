@@ -168,6 +168,9 @@ local function BuildPanel()
     controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
         "Near your skill cap with a trainer here who teaches the next rank. Also tells you once about Cooking, First Aid and Fishing if you don't have them.",
         function() return db.trainRanks end, function(v) db.trainRanks = v end)
+    controls.margin = Checkbox(panel, "Auction margin (with Auctionator)",
+        "On vendor recipes that don't bind: what they sell for on the auction house, and what you'd make after the 5% cut. Uses Auctionator's last scan; only shown when there's a gain.",
+        function() return db.showMargin end, function(v) db.showMargin = v end)
     controls.showSoon = Checkbox(panel, "Coming soon, up to",
         "Recipes that need a little more skill, with how many points to go.",
         function() return db.showSoon end, function(v) db.showSoon = v end)
@@ -180,7 +183,7 @@ local function BuildPanel()
     controls.soonSuffix:SetText("points ahead")
 
     Stack({ when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.alts, controls.ranks, controls.showSoon }, panel, LEFT_X, TOP_Y, 1)
+        what, controls.npcs, controls.drops, controls.alts, controls.ranks, controls.margin, controls.showSoon }, panel, LEFT_X, TOP_Y, 1)
 
     -- Right column: your professions, watching others, the reopen key
     local profHeader = Header(panel, "Your professions")
@@ -368,6 +371,11 @@ local function BuildPanel()
             controls.watchToggle:Show()
             list[#list + 1] = controls.watchToggle
             if watchOpen then
+                controls.watchStarred = controls.watchStarred or Checkbox(self, "Only recipes I star",
+                    "Star a recipe on the card and only starred ones show for watched professions.",
+                    function() return db.watchStarredOnly end, function(v) db.watchStarredOnly = v end)
+                controls.watchStarred:Load()
+                controls.watchStarred:Show()
                 for i, name in ipairs(watchable) do
                     local box = watchBoxes[i]
                     if not box then
@@ -382,6 +390,9 @@ local function BuildPanel()
                     box:Show()
                     list[#list + 1] = box
                 end
+                list[#list + 1] = controls.watchStarred
+            elseif controls.watchStarred then
+                controls.watchStarred:Hide()
             end
         else
             controls.watchToggle:Hide()

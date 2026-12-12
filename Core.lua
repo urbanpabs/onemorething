@@ -35,6 +35,8 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
+    watchStarredOnly = false, -- watched professions: only the recipes you starred
     watchProfs = {},        -- professions none of your characters have, watched anyway
     profOff = {},           -- [profession] = true to leave it out
     minimap = {},           -- LibDBIcon's saved position and hide flag
@@ -466,6 +468,7 @@ function ns.ScanMerchant()
                 items[itemID] = {
                     name = name, recipe = ns.RecipeFromItemName(name), prof = subType, req = req,
                     cost = costText, icon = icon, quality = quality,
+                    copper = (not extended and type(Clean(price)) == "number") and Clean(price) or nil,
                     limited = (type(numAvailable) == "number" and numAvailable >= 0) or nil,
                     currencyID = currencyID, currencyAmount = currencyAmount,
                     repNeeded = RepNeededFromTooltip(tip),
@@ -624,6 +627,28 @@ local function NearestSeedSpot(spots, mapID, px, py)
     return bx, by
 end
 
+-- Auctionator's last scanned price for an item, in copper, or nil (not installed, never seen)
+function ns.AuctionPrice(itemID)
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    if not (api and api.GetAuctionPriceByItemID and type(itemID) == "number") then return nil end
+    local ok, price = pcall(api.GetAuctionPriceByItemID, "One More Thing", itemID)
+    price = ok and Clean(price) or nil
+    return type(price) == "number" and price > 0 and price or nil
+end
+
+-- A vendor recipe you could resell: what it fetches on the AH after the 5% cut, minus what it
+-- costs here. Only for recipes that don't bind and cost plain gold; only when it's a gain.
+local AH_CUT = 0.05
+function ns.AddMargin(e)
+    if not (db and db.showMargin) or e.kind ~= "vendor" or not e.copper or not e.itemID then return end
+    local bind = e.bind or ns.BindType(e.itemID)
+    if bind == "pickup" then return end
+    local ah = ns.AuctionPrice(e.itemID)
+    if not ah then return end
+    local net = math.floor(ah * (1 - AH_CUT)) - e.copper
+    if net > 0 then e.ahPrice, e.margin = ah, net end
+end
+
 -- "12% drop"
 function ns.ChanceText(hundredths)
     local pct = (hundredths or 0) / 100
@@ -755,7 +780,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             kind = entry.kind or "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
-            icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = entry.builtIn, npcKey = place.key,
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
@@ -770,6 +795,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     -- (planning an alt, or buying recipes to resell)
     local function ConsiderWatched(entry, place, kind, ignoreKey)
         if kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
+        if db.watchStarredOnly and not db.pins[ignoreKey] then return end
         if profs[entry.prof] or ns.AnyCharacterHas(entry.prof) then return end
         local blockedBy = ns.MissingRequirement(entry)
         local bind = ns.BindType(entry.itemID)
@@ -777,7 +803,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, req = entry.req, forAlt = "watched", alts = {}, watched = true,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
-            icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             learnID = entry.learnID, blockedBy = blockedBy, bind = bind,
@@ -862,7 +888,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy,
             bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
-            icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = builtIn, npcKey = place.key,
             exactPrice = entry.exactPrice or not builtIn or (entry.currencyID and true) or nil,  -- Favor costs are exact
@@ -906,6 +932,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             Consider({
                                 itemID = row[1], name = item[1], recipe = ns.RecipeFromItemName(item[1]),
                                 prof = S.profs[row[2]], req = row[3], cost = Money(row[4]),
+                                copper = ((row[10] or 0) == 0 and row[4] and row[4] > 0) and row[4] or nil,
                                 limited = row[5] == 1 or nil, quality = item[2],
                                 exactPrice = row[6] == 1 or nil,
                                 learnID = (row[7] and row[7] ~= 0) and row[7] or nil,
@@ -957,6 +984,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                 end
             end
         end
+    end
+
+    -- With Auctionator: what each tradable vendor recipe sells for, after the AH's 5% cut
+    for _, e in ipairs(list) do
+        if e.kind == "vendor" then ns.AddMargin(e) end
     end
 
     -- The same recipe from several NPCs: keep the nearest (your own scans win a tie)

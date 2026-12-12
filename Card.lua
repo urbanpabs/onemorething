@@ -236,6 +236,9 @@ local function SubLine(e)
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
     elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end
+    if e.margin and ns.Money then
+        parts[#parts + 1] = "|cff80ff80AH " .. (ns.Money(e.ahPrice) or "") .. " (+" .. (ns.Money(e.margin) or "") .. ")|r"
+    end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")

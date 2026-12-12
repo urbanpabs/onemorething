@@ -734,3 +734,39 @@ do
   geterrorhandler = realGet
 end
 print("BUG REPORT PASSED")
+-- Auction margin with Auctionator, and starred-only watching
+do
+  local prices = {}
+  Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return prices[id] end } } }
+  local row
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.kind == "vendor" and e.copper and not e.forAlt then row = e break end
+  end
+  assert(row, "a vendor row with a price")
+  prices[row.itemID] = row.copper * 3
+  local again
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.itemID == row.itemID and not e.forAlt then again = e end end
+  assert(again.margin == math.floor(row.copper * 3 * 0.95) - row.copper and again.ahPrice == row.copper * 3, "margin after the 5% cut")
+  prices[row.itemID] = row.copper   -- no gain after the cut: nothing shown
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.itemID == row.itemID then assert(not e.margin, "no margin when it loses money") end end
+  ns.db.showMargin = false
+  prices[row.itemID] = row.copper * 3
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not e.margin, "margin off") end
+  ns.db.showMargin = true
+  Auctionator = nil
+
+  -- starred-only for watched professions (Felwood wolves: Leatherworking patterns)
+  local savedLow = ns.db.lowWindow
+  ns.db.lowWindow = -1
+  ns.db.watchProfs.Leatherworking = true
+  ns.db.watchStarredOnly = true
+  local n = 0
+  for _, e in ipairs(ns.Errands(1448, "Felwood", 0.5631, 0.9178)) do if e.watched then n = n + 1 end end
+  assert(n == 0, "nothing starred, nothing watched shows")
+  ns.db.pins["i8408"] = true
+  local got
+  for _, e in ipairs(ns.Errands(1448, "Felwood", 0.5631, 0.9178)) do if e.watched then got = e end end
+  assert(got and got.itemID == 8408, "the starred one shows")
+  ns.db.pins["i8408"], ns.db.watchStarredOnly, ns.db.watchProfs.Leatherworking, ns.db.lowWindow = nil, false, nil, savedLow
+end
+print("AUCTION MARGIN + STARRED WATCH PASSED")
