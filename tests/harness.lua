@@ -467,6 +467,14 @@ local altRow
 for _, e in ipairs(sw) do if e.forAlt then altRow = e break end end
 assert(altRow and altRow.forAlt == "Brightwing", "alt row for Brightwing: " .. tostring(altRow and altRow.forAlt))
 assert(altRow.kind == "vendor", "only vendor recipes for alts")
+-- starring an alt's row sticks after the card rebuilds (CookieCurse, 0.9.4)
+ns.TogglePin(altRow)
+local stillStarred
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+  if e.forAlt and e.ignoreKey == altRow.ignoreKey then stillStarred = e.pinned end
+end
+assert(stillStarred, "alt row stays starred")
+ns.TogglePin(altRow)
 -- alts come after your own rows
 local seenAlt = false
 for _, e in ipairs(sw) do if e.forAlt then seenAlt = true else assert(not seenAlt, "alt rows last") end end
@@ -664,6 +672,11 @@ do
   ns.db.watchProfs.Leatherworking = true
   for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.watched then watched = e end end
   assert(watched and watched.forAlt == "watched" and watched.prof == "Leatherworking", "watched profession")
+  ns.TogglePin(watched)
+  local again
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.watched and e.ignoreKey == watched.ignoreKey then again = e end end
+  assert(again and again.pinned, "watched row stays starred")
+  ns.TogglePin(watched)
   ns.db.watchProfs.Leatherworking = nil
   ns.db.includeDrops = false
   for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(e.kind ~= "drop", "drops off") end

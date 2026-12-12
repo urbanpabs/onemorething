@@ -808,7 +808,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             builtIn = entry.builtIn, npcKey = place.key,
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
-            blockedBy = blockedBy, bind = bind,
+            blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -829,7 +829,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
-            learnID = entry.learnID, blockedBy = blockedBy, bind = bind,
+            learnID = entry.learnID, blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }

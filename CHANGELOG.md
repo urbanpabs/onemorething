@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Starring a recipe for your other characters, or from a watched profession, now sticks. Before, the star lit up and then went right back out. Thanks to CookieCurse.
+
 ## v0.9.4
 
 - Auction margin (with Auctionator): vendor recipes that don't bind show what they sell for on the AH and what you'd make after the 5% cut, like "+1s 69 AH" (hover the row for the full numbers). Only when there's a gain. Setting: "Auction margin". Thanks to Saft-Selter-Mix on Reddit.
