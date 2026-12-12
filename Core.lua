@@ -1466,6 +1466,15 @@ end
 -- characters could learn it
 function ns.HookRecipeTooltips()
     if not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType) then return end
+    -- A card row's own lines (the gain on the AH, starred, the waypoint): added every time the
+    -- item tooltip is drawn, so they survive other addons redrawing it once the item has loaded
+    ns.rowTooltipHook = true
+    pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tooltip)
+        if tooltip ~= GameTooltip then return end
+        local owner = tooltip.GetOwner and tooltip:GetOwner()
+        local add = owner and owner.omtLines
+        if type(add) == "function" then pcall(add, tooltip) end
+    end)
     pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tooltip, data)
         if not (db and db.altRecipes) or tooltip ~= GameTooltip then return end
         local itemID = data and Clean(data.id)

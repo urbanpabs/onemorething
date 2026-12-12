@@ -133,7 +133,38 @@ local function GetRow(index)
             return
         end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        -- The row's own lines, below the game's tooltip for the recipe
+        local function RowLines(tt)
+            if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
+            if e.margin and ns.Money then
+                tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
+                    ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
+            end
+            if e.blockedBy then tt:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
+            if e.forAlt and e.alts and not e.itemID then
+                for _, alt in ipairs(e.alts) do
+                    tt:AddLine(string.format("%s can learn it (%s %d).", alt.name, e.prof or "", alt.rank or 0), 0.5, 0.75, 1, true)
+                end
+            end
+            local key, hex = ns.SkillColor(e)
+            if key then
+                local mid = math.floor((e.yellowAt + e.grayAt) / 2)
+                tt:AddLine(string.format("|cff%s%s|r at your skill (%d).  Orange until %d, yellow until %d, green until %d.",
+                    hex, key:gsub("^%l", string.upper), e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+            end
+            if e.cost and not e.exactPrice then
+                tt:AddLine("~ list price from the game files; this vendor may charge less.", 0.9, 0.7, 0.3, true)
+            end
+            tt:AddLine(" ")
+            tt:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
+        end
         if e.itemID then
+            if ns.rowTooltipHook then
+                self.omtLines = RowLines          -- drawn by the tooltip hook, every time it redraws
+                GameTooltip:SetItemByID(e.itemID)
+                GameTooltip:Show()
+                return
+            end
             GameTooltip:SetItemByID(e.itemID)   -- recipe tooltips show what they make
         elseif e.learnID and GameTooltip.SetSpellByID and pcall(GameTooltip.SetSpellByID, GameTooltip, e.learnID)
             and GameTooltip:NumLines() > 0 then
@@ -141,35 +172,13 @@ local function GetRow(index)
             GameTooltip:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)
         else
             GameTooltip:SetText(e.recipe, 1, 1, 1)
-            GameTooltip:AddLine((e.kind == "vendor" and "Sold by " or "Taught by ") .. (e.who or (e.kind == "vendor" and "a vendor" or "a trainer")), 0.8, 0.8, 0.8)
+            GameTooltip:AddLine((e.kind == "trainer" and "Taught by " or e.kind == "drop" and "Dropped by " or "Sold by ")
+                .. (e.who or "someone"), 0.8, 0.8, 0.8)
         end
-        if e.pinned then GameTooltip:AddLine("Starred", 1, 0.82, 0) end
-        if e.margin and ns.Money then
-            GameTooltip:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
-                ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
-        end
-        if e.blockedBy then GameTooltip:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
-        if e.forAlt and e.alts then
-            for _, alt in ipairs(e.alts) do
-                GameTooltip:AddLine(string.format("%s can learn it (%s %d). Buy it and mail it to them.",
-                    alt.name, e.prof or "", alt.rank or 0), 0.5, 0.75, 1, true)
-            end
-        end
-        local key, hex = ns.SkillColor(e)
-        if key then
-            local mid = math.floor((e.yellowAt + e.grayAt) / 2)
-            GameTooltip:AddLine(string.format("|cff%s%s|r at your skill (%d).  Orange until %d, yellow until %d, green until %d.",
-                hex, key:gsub("^%l", string.upper), e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
-        end
-        if e.cost and not e.exactPrice then
-            GameTooltip:AddLine("~ list price from the game files; this vendor may charge less.", 0.9, 0.7, 0.3, true)
-            GameTooltip:AddLine("Open the vendor once and you'll see the exact price here.", 0.9, 0.7, 0.3, true)
-        end
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
+        RowLines(GameTooltip)
         GameTooltip:Show()
     end)
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnLeave", function(self) self.omtLines = nil; GameTooltip_Hide() end)
     row:SetScript("OnClick", function(self)
         if self.variants then
             local key = self.variants.key
@@ -235,14 +244,14 @@ end
 
 local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
+    if e.margin and ns.Money then
+        parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " AH|r"
+    end
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
     elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end
-    if e.margin and ns.Money then
-        parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " on AH|r"
-    end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")

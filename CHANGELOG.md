@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Auction margin (with Auctionator): vendor recipes that don't bind show what they sell for on the AH and what you'd make after the 5% cut, like "+1s 69 on AH" (hover the row for the full numbers). Only when there's a gain. Setting: "Auction margin". Thanks to Saft-Selter-Mix on Reddit.
+- Auction margin (with Auctionator): vendor recipes that don't bind show what they sell for on the AH and what you'd make after the 5% cut, like "+1s 69 AH" (hover the row for the full numbers). Only when there's a gain. Setting: "Auction margin". Thanks to Saft-Selter-Mix on Reddit.
+- Hovering a card row shows its own lines again (the waypoint, starred, the AH numbers) even when another addon redraws the item tooltip.
 - Watched professions: "Only recipes I star" picks exactly which recipes you hear about, for alts you're planning or the AH.
 
 ## v0.9.3
