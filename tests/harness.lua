@@ -1,6 +1,15 @@
 -- Minimal WoW API stubs to exercise One More Thing logic.
 local ROOT = (arg and arg[1]) or "./"   -- run from the repo root: lua tests/harness.lua
 local shown = {}
+-- Errors the addon catches by itself (ns.Guard) would otherwise pass silently: collect them
+-- and fail the run at the end.
+UNEXPECTED_ERRORS = {}
+geterrorhandler = function()
+  return function(msg) UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = msg; print("UNEXPECTED ERROR: " .. tostring(msg)) end
+end
+NOOP_FN = function() return nil end
+NOOP = {}
+for name in ("SetSize SetTexture SetWidth SetJustifyH SetWordWrap ClearAllPoints RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText"):gmatch("%S+") do NOOP[name] = true end
 local function Obj(kind)
   local o = { _kind = kind, _shown = false, _scripts = {}, _points = {} }
   return setmetatable(o, { __index = function(t, k)
@@ -28,7 +37,11 @@ local function Obj(kind)
       RegisterEvent = function(s, e) local ev = rawget(s, "_events") or {}; rawset(s, "_events", ev); ev[e] = true end,
     }
     if special[k] then return special[k] end
-    return function(self) return nil end
+    -- Strict, like the real game: a field nobody set is nil. Only methods the game really
+    -- has are callable no-ops (NOOP); anything else fails loudly instead of hiding a bug.
+    if NOOP[k] then return NOOP_FN end
+    if STRICT_LOG then STRICT_LOG[k] = true end
+    return nil
   end })
 end
 frames = {}
@@ -936,3 +949,48 @@ do
   assert(WatchedOnCard() == before, "unticking takes them off the open card")
 end
 print("SETTINGS FOLLOW THE CARD PASSED")
+
+-- Saved data from older versions (tests/fixtures): the addon must load it and draw the card
+-- without errors. 0.9.4's missing AH margin came from scans saved before "copper" existed.
+for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
+  local fixture, itemID = case[1], case[2]
+  OneMoreThingDB = dofile(ROOT .. "tests/fixtures/" .. fixture .. ".lua")
+  local faction = ns.me.faction
+  for _, c in pairs(OneMoreThingDB.chars or {}) do c.faction = faction end
+  local old = {}
+  local firstFrame = #frames + 1
+  for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua" }) do
+    assert(loadfile(ROOT .. file))("OneMoreThing", old)
+  end
+  local ev = frames[firstFrame]
+  ev._scripts.OnEvent(ev, "ADDON_LOADED", "OneMoreThing")
+  ev._scripts.OnEvent(ev, "PLAYER_ENTERING_WORLD")
+  local prices = { [22307] = 500000, [20752] = 500000 }
+  Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return prices[id] end } } }
+  local list = old.Errands(1453, "Stormwind City")
+  assert(#list > 0, fixture .. ": the card has rows")
+  old.ShowCard(list, "Stormwind City")
+  old.RefreshCard()
+  local pouch
+  for _, e in ipairs(list) do if e.itemID == itemID then pouch = e end end
+  assert(pouch, fixture .. ": the scanned recipe shows")
+  assert(pouch.margin and pouch.margin > 0, fixture .. ": AH margin from an old scan with no copper")
+  assert(old.db.chars[old.charKey], fixture .. ": this character has its own record")
+  if fixture == "saved-0.6" then
+    assert(old.db.lowWindow == -1 and old.db.soonWindow == 10, "0.6 ranges moved to today's defaults")
+  else
+    assert(pouch.pinned, "0.9.3 star kept")
+  end
+  for _, e in ipairs(old.db.errors or {}) do UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = fixture .. ": " .. e.where .. ": " .. e.err end
+  Auctionator = nil
+end
+print("OLD SAVED DATA PASSED")
+
+-- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
+do
+  local left = {}
+  for _, e in ipairs(ns.db.errors or {}) do if e.where ~= "test" then left[#left + 1] = e.where .. ": " .. e.err end end
+  for _, m in ipairs(UNEXPECTED_ERRORS) do left[#left + 1] = m end
+  assert(#left == 0, "errors caught during the tests:\n" .. table.concat(left, "\n"))
+end
+print("NO HIDDEN ERRORS")

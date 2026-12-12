@@ -21,3 +21,15 @@ When a player arrives near a vendor or trainer with recipes for them (any way of
 - User-facing text: plain, warm, short. US English. No em dashes.
 - Every change that players see gets a line in CHANGELOG.md.
 - Releases: follow RELEASING.md. Never commit API keys or tokens.
+
+## Testing (what Dec 12, 2026 taught us)
+Every bug a player or Paula finds in game should have been caught here. When one gets through, fix the test world too, not just the code.
+- **Failing test first.** Before a fix, write the test that fails without it, run it, and confirm it fails for the right reason. Then fix.
+- **The fake game is strict.** Unknown frame fields are nil, as in the real game, and only methods listed in `NOOP` are callable no-ops. Add a method there only when the real client has it. Never go back to "anything returns a function": that hid a real bug.
+- **No hidden errors.** The addon's error guard (`ns.Guard`) keeps errors quiet in game. The harness collects them and fails the run if any happened. Don't clear `db.errors` to make a run pass.
+- **Teach the fake game every surprise.** When the real client behaves differently from the mock (training Journeyman replaces the Apprentice spell, other addons redraw item tooltips, master trainers refuse low-skill students), model that behavior in the harness and keep it.
+- **Old saved data.** `tests/fixtures/saved-*.lua` hold OneMoreThingDB the way older versions left it. When a release changes what's saved, add a fixture in the old shape and assert the card still works on it.
+- **Settings follow the card.** Any setting change must update an open card at once; the harness checks this through the settings page.
+- **Built-in data is a guess.** Rows from the data (a skill of 0, a trainer who turns you away) can be wrong. Prefer what the player's own scans saw, and turn in-game screenshots of trainers and vendors into tests.
+- **What tests can't see.** Layout and truncation need Paula's screenshots. Ask for one after any visual change before shipping.
+- **"Still broken" after a release:** first check the version that's actually loaded: `/run print(C_AddOns.GetAddOnMetadata("OneMoreThing","Version"))`. CurseForge can lag behind.
