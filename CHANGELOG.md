@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.3
 
 - Setting the reopen key: B (or Escape, Start, Back) cancels instead of becoming the key, and a Clear button removes it, so a controller can do both.
 - The getting-started window describes everything the card covers now, not just recipes in town.
