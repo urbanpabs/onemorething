@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.6
 
 - Fishing, Herbalism and Skinning: after you train Journeyman or higher, the card no longer offers Apprentice again. Thanks to CookieCurse.
 
