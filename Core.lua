@@ -789,7 +789,9 @@ function ns.KnownBy(entry)
     table.sort(names)
     if youKnow then table.insert(names, 1, "you") end
     if #names == 0 then return nil end
-    return table.concat(names, ", ")
+    if #names == 1 then return names[1] end
+    -- "you and Kalderas", "you, Kalderas and Rime"
+    return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
 end
 
 local function AltNames(alts)
