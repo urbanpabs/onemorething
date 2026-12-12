@@ -18,6 +18,7 @@ local DEFAULTS = {
     lowWindow = -1,     -- hide recipes more than this many skill points below yours (-1 = show all: collect them all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
+    errors = {},        -- the last few errors, for Report a bug
     soonWindow = 10,    -- also list recipes needing up to this many more skill points
     collapseAfter = 25, -- seconds before the card shrinks to a small pill (0 = never)
     pos = nil,          -- saved card position
@@ -54,6 +55,34 @@ local function Clean(v)
     return v
 end
 ns.Clean = Clean
+
+-- Errors: the addon's entry points run inside a guard. A failure is kept (the last 10, also
+-- across reloads) so Report a bug carries it without the player having to describe anything,
+-- and it is handed to the game's error handler once, like any addon's error. (The pattern is
+-- Manners' ns.Guard, by Sacha, MIT.)
+ns.errors = {}
+local shouted = {}
+function ns.Guard(label, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if ok then return true end
+    label, err = tostring(label), tostring(err)
+    local list = (ns.db and ns.db.errors) or ns.errors
+    local at = date and date("%Y-%m-%d %H:%M") or ""
+    local same
+    for _, e in ipairs(list) do if e.where == label and e.err == err then same = e end end
+    if same then
+        same.count, same.at = (same.count or 1) + 1, at
+    else
+        list[#list + 1] = { at = at, where = label, err = err, count = 1, version = ns.VERSION }
+        while #list > 10 do table.remove(list, 1) end
+    end
+    if not shouted[label] then
+        shouted[label] = true
+        local handler = geterrorhandler and geterrorhandler()
+        if type(handler) == "function" then pcall(handler, "One More Thing: " .. label .. ": " .. err) end
+    end
+    return false
+end
 
 function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff8fd3ffOne More Thing|r: " .. msg)
@@ -1418,7 +1447,7 @@ end
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
-frame:SetScript("OnEvent", function(self, event, arg1)
+local function OnEvent(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         OneMoreThingDB = OneMoreThingDB or {}
@@ -1452,7 +1481,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         end
         ns.HookRecipeTooltips()
         -- The arrival check: once a second, cheap (it only measures distances)
-        if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Check(false) end) end
+        if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Guard("arrival check", ns.Check, false) end) end
         self:UnregisterEvent("ADDON_LOADED")
         return
     end
@@ -1508,7 +1537,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         end
         Soon()
     end
-end)
+end
+frame:SetScript("OnEvent", function(...) ns.Guard("events", OnEvent, ...) end)
 
 ---------------------------------------------------------------------------
 -- Slash commands
@@ -1516,7 +1546,7 @@ end)
 
 SLASH_ONEMORETHING1 = "/omt"
 SLASH_ONEMORETHING2 = "/onemorething"
-SlashCmdList.ONEMORETHING = function(msg)
+local function Command(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     local cmd, rest = msg:match("^(%S*)%s*(.*)$")
     if cmd == "" or cmd == "show" then
@@ -1625,3 +1655,4 @@ SlashCmdList.ONEMORETHING = function(msg)
         ns.Print("  /omt debug - what the last trainer or vendor scan saw")
     end
 end
+SlashCmdList.ONEMORETHING = function(msg) ns.Guard("command /omt " .. tostring(msg), Command, msg) end

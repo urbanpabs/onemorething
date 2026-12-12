@@ -74,7 +74,9 @@ to look, and whether to show the minimap button.
 
 ## Found a bug?
 
-Press **Report a bug** in the settings (or type `/omt bug`). It shows a ready-made report, with every player's and character's name left out, and a link that opens a new GitHub issue with the report already filled in. Or paste the report into a comment on CurseForge or Reddit. I read every comment.
+Press **Report a bug** in the settings (or type `/omt bug`). The link is already selected: press Ctrl+C, paste it in your browser and press Submit. The GitHub issue is filled in for you, including any errors the addon caught by itself, with every player's and character's name left out. Or paste the report into a comment on CurseForge or Reddit. I read every comment.
+
+(Report a bug and the error guard follow [Manners](https://github.com/fpsacha/Manners) by Sacha, MIT. Thank you.)
 
 ## License
 GPL-3.0, because the built-in data comes from ForeverDB (GPL-3.0). LICENSE-DATA.txt lists

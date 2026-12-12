@@ -15,7 +15,7 @@ function ns.BugReport()
     local lines = {}
     local function Add(s) lines[#lines + 1] = s end
 
-    Add("**What happened?** (what you did, what you expected, what you saw)")
+    Add("**What happened?** (optional, a few words is plenty)")
     Add("")
     Add("")
     Add("---")
@@ -84,6 +84,19 @@ function ns.BugReport()
         if scan.sample then Add("First row: " .. scan.sample) end
     end
 
+    -- Errors the addon caught by itself
+    local errors = (db.errors and #db.errors > 0 and db.errors) or ns.errors or {}
+    if #errors > 0 then
+        Add(string.format("Errors caught: %d", #errors))
+        for i = #errors, math.max(1, #errors - 4), -1 do
+            local e = errors[i]
+            Add(string.format("  %s v%s %s (x%d): %s", tostring(e.at), tostring(e.version), tostring(e.where),
+                e.count or 1, tostring(e.err):sub(1, 300)))
+        end
+    else
+        Add("Errors caught: none")
+    end
+
     -- What the card would show here, right now
     if mapID then
         local ok, list = pcall(ns.Errands, mapID, zone, px, py)
@@ -109,7 +122,7 @@ local function Encode(s)
 end
 
 function ns.BugLink(report)
-    local title = "Bug: "
+    local title = "Bug report (One More Thing " .. tostring(ns.VERSION) .. ")"
     local url = ISSUES .. "?title=" .. Encode(title) .. "&body=" .. Encode(report)
     if #url > 7500 then url = ISSUES end   -- too long for a link: paste the report instead
     return url
@@ -145,10 +158,8 @@ local function Build()
     how:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     how:SetWidth(528)
     how:SetJustifyH("LEFT")
-    how:SetText("1. Copy this link (click it, then Ctrl+C) and open it in your browser."
-        .. " It opens a GitHub issue with the report below already filled in."
-        .. "\n2. Or copy the report and paste it in a comment on CurseForge or Reddit."
-        .. "\nNo player or character names are in it.")
+    how:SetText("The link is already selected: press |cffffd100Ctrl+C|r, paste it into your browser and press Submit."
+        .. " Everything is filled in for you, and no names are in it. Thank you!")
 
     frame.link = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
     frame.link:SetSize(520, 22)
@@ -158,8 +169,11 @@ local function Build()
     frame.link:SetScript("OnTextChanged", function(self, user) if user then self:SetText(self.value or "") self:HighlightText() end end)
     frame.link:SetScript("OnEscapePressed", function() frame:Hide() end)
 
+    local what = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    what:SetPoint("TOPLEFT", frame.link, "BOTTOMLEFT", -6, -12)
+    what:SetText("What the link sends (you can also paste this in a CurseForge or Reddit comment):")
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", frame.link, "BOTTOMLEFT", -6, -12)
+    scroll:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -6)
     scroll:SetPoint("BOTTOMRIGHT", -32, 46)
     frame.text = CreateFrame("EditBox", nil, scroll)
     frame.text:SetMultiLine(true)
@@ -173,7 +187,7 @@ local function Build()
     local copy = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     copy:SetSize(160, 22)
     copy:SetPoint("BOTTOMLEFT", 12, 12)
-    copy:SetText("Select the report")
+    copy:SetText("Copy the report instead")
     copy:SetScript("OnClick", function() frame.text:SetFocus(); frame.text:HighlightText() end)
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")

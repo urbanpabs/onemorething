@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Report a bug: a button in the settings (or /omt bug) builds a report with no player or character names in it, ready to copy, plus a link that opens a GitHub issue with the report already filled in. Idea borrowed with admiration from Manners.
+- Report a bug, in one step: a button in the settings (or /omt bug) gives you a link that is already selected. Press Ctrl+C, paste it in your browser, press Submit: the GitHub issue is filled in for you, with no player or character names in it.
+- The addon now catches its own errors and keeps the last few, so a bug report carries them without you having to describe anything.
+- Both follow Manners by Sacha (MIT), with thanks.
 
 ## v0.9.1
 

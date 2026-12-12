@@ -716,4 +716,18 @@ do
   assert(link:find("^https://github.com/urbanpabs/onemorething/issues/new") and not link:find(" "), "link encoded")
   ns.ShowBugReport()
 end
+do
+  local handed = 0
+  local realGet = geterrorhandler
+  geterrorhandler = function() return function() handed = handed + 1 end end
+  local function Boom() error("boom") end
+  assert(ns.Guard("test", Boom) == false, "guard catches")
+  assert(ns.Guard("test", Boom) == false, "again")
+  assert(handed == 1, "handed to the game once per place")
+  local errs = ns.db.errors
+  assert(#errs >= 1 and errs[#errs].count == 2 and errs[#errs].err:find("boom"), "kept and counted")
+  assert(ns.BugReport():find("boom", 1, true), "the report carries it")
+  assert(ns.Guard("fine", function() end) == true, "no error, no record")
+  geterrorhandler = realGet
+end
 print("BUG REPORT PASSED")
