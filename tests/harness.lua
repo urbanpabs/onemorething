@@ -950,6 +950,56 @@ do
 end
 print("SETTINGS FOLLOW THE CARD PASSED")
 
+-- Buying a recipe for an alt and mailing it (Paula: Blue Linen Robe stayed on the card after she mailed it)
+do
+  MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
+  ns.db.chars["Brightwing-Test"] = { name = "Brightwing", class = "HUNTER", faction = ns.me.faction,
+    profs = { Tailoring = { rank = 150, max = 225 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
+  local function AltRow(itemID)
+    for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+      if e.forAlt and not e.watched and (not itemID or e.itemID == itemID) then return e end
+    end
+  end
+  local realBind = ns.BindType
+  ns.BindType = function() return nil end      -- a recipe that doesn't bind (soulbound ones can't be mailed)
+  local row = AltRow()
+  assert(row and row.itemID, "an alt row with an item")
+  local id = row.itemID
+  assert(not row.inBags, "not bought yet")
+  -- bought: it's in your bags, so the row says to mail it
+  local realItem = C_Item.GetItemCount
+  C_Item.GetItemCount = function(i) return i == id and 1 or 0 end
+  row = AltRow(id)
+  assert(row and row.inBags, "in your bags")
+  -- mailed to Brightwing: the row goes away for her
+  GetSendMailItem = function(i) if i == 1 then return row.name, id, 0, 1, 1 end end
+  local said
+  local realPrint = ns.Print; ns.Print = function(m) said = m end
+  ns.OnSendMail("Brightwing-Testrealm")
+  assert(not ns.db.sent[id .. ":brightwing"], "only once the mail has really gone")
+  ns.OnMailSent()
+  assert(ns.db.sent[id .. ":brightwing"], "remembered")
+  assert(said and said:find("on its way to Brightwing", 1, true), "said so: " .. tostring(said))
+  assert(not AltRow(id), "no longer on the card")
+  -- mail to a stranger is none of our business
+  ns.OnSendMail("Somebody"); ns.OnMailSent()
+  assert(not ns.db.sent[id .. ":somebody"], "only your own characters")
+  -- on Brightwing: a reminder until she learns it, then it's forgotten
+  local myName = ns.me.name
+  ns.me.name = "Brightwing"
+  said = nil
+  ns.CheckSentToMe()
+  assert(said and said:find("mailed you", 1, true), "reminder on the alt: " .. tostring(said))
+  ns.me.known[row.recipe:lower()] = true
+  ns.CheckSentToMe()
+  assert(not ns.db.sent[id .. ":brightwing"], "learned: forgotten")
+  ns.me.known[row.recipe:lower()] = nil
+  ns.me.name = myName
+  ns.Print, C_Item.GetItemCount, GetSendMailItem, ns.BindType = realPrint, realItem, nil, realBind
+  ns.db.chars["Brightwing-Test"] = nil
+end
+print("MAILED TO AN ALT PASSED")
+
 -- Saved data from older versions (tests/fixtures): the addon must load it and draw the card
 -- without errors. 0.9.4's missing AH margin came from scans saved before "copper" existed.
 for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do

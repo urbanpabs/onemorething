@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Buying recipes for your other characters, start to finish: once you buy one, its row says "in your bags, mail it to Rime". Mail it and the row goes away ("noted: on its way to Rime"). When Rime logs in, she's reminded to pick it up and learn it, until she does.
+
 ## v0.9.9
 
 - Changing a setting updates the open card right away. Before, unticking a watched profession left its rows on the card until you moved on.

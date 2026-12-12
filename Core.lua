@@ -17,6 +17,7 @@ local DEFAULTS = {
     chars = {},         -- ["Name-Realm"] = { known, knownIDs, knownProf, profs, class, level, ... }
     lowWindow = -1,     -- hide recipes more than this many skill points below yours (-1 = show all: collect them all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
+    sent = {},          -- ["itemID:alt name"] = { recipe, from, at }: recipes you mailed to an alt
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
     errors = {},        -- the last few errors, for Report a bug
     soonWindow = 10,    -- also list recipes needing up to this many more skill points
@@ -813,6 +814,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if not db.altRecipes or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         local alts = ns.AltsFor(entry)
         if not alts then return end
+        -- already mailed to them: nothing more to do here
+        if entry.itemID then
+            local still = {}
+            for _, a in ipairs(alts) do
+                if not db.sent[entry.itemID .. ":" .. a.name:lower()] then still[#still + 1] = a end
+            end
+            if #still == 0 then return end
+            alts = still
+        end
         local bind = ns.BindType(entry.itemID)
         local blockedBy = ns.MissingRequirement(entry)
         if not blockedBy and bind == "pickup" then
@@ -822,6 +832,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         list[#list + 1] = {
             kind = entry.kind or "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
+            inBags = bind ~= "pickup" and ns.InBags(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
@@ -1490,6 +1501,66 @@ for _, fmt in ipairs({ LOOT_ITEM_SELF or "You receive loot: %s.", LOOT_ITEM_PUSH
     LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.", LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d." }) do
     LOOT_PATTERNS[#LOOT_PATTERNS + 1] = ns.FormatToPattern(fmt)
 end
+-- Do you have this item in your bags (or bank) right now?
+function ns.InBags(itemID)
+    if type(itemID) ~= "number" then return false end
+    local count = (C_Item and C_Item.GetItemCount and select(2, pcall(C_Item.GetItemCount, itemID, true)))
+        or (GetItemCount and select(2, pcall(GetItemCount, itemID, true)))
+    return type(count) == "number" and not Secret(count) and count > 0
+end
+
+-- Mailing a recipe to one of your characters: remember it once the mail has gone, so the card
+-- stops asking you to buy it, and the alt is reminded to learn it when they log in.
+local outgoing
+function ns.OnSendMail(recipient)
+    outgoing = nil
+    recipient = Clean(recipient)
+    if type(recipient) ~= "string" or not (db and db.chars) then return end
+    local to = recipient:match("^([^-]+)") or recipient
+    local isMine
+    for _, char in pairs(db.chars) do
+        if type(char) == "table" and char.name and char.name:lower() == to:lower() then isMine = char.name end
+    end
+    if not isMine then return end
+    for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
+        local ok, _, itemID = pcall(GetSendMailItem, i)
+        itemID = ok and Clean(itemID) or nil
+        local info = ns.RecipeInfoForItem(itemID)
+        if info then
+            outgoing = outgoing or {}
+            outgoing[#outgoing + 1] = { key = itemID .. ":" .. isMine:lower(), recipe = info.recipe, to = isMine }
+        end
+    end
+end
+
+function ns.OnMailSent()
+    if not outgoing then return end
+    local from = ns.me and ns.me.name or UnitName and UnitName("player")
+    for _, o in ipairs(outgoing) do
+        db.sent[o.key] = { recipe = o.recipe, to = o.to, from = from, at = time and time() or 0 }
+        ns.Print(string.format("noted: %s is on its way to %s. The card won't ask again.", o.recipe, o.to))
+    end
+    outgoing = nil
+    if ns.RefreshCard then ns.RefreshCard() end
+end
+
+-- On the character it was sent to: learned it? Then forget it. Not yet? A friendly reminder.
+function ns.CheckSentToMe()
+    if not (db and db.sent and ns.me and ns.me.name) then return end
+    local mine = ns.me.name:lower()
+    local waiting = {}
+    for key, s in pairs(db.sent) do
+        if key:match(":(.+)$") == mine then
+            local known = ns.me.known and s.recipe and ns.me.known[s.recipe:lower()]
+            local stale = time and s.at and (time() - s.at) > 30 * 86400
+            if known or stale then db.sent[key] = nil else waiting[#waiting + 1] = s end
+        end
+    end
+    for _, s in ipairs(waiting) do
+        ns.Print(string.format("%s mailed you %s. Pick it up at a mailbox and learn it!", s.from or "Your other character", s.recipe))
+    end
+end
+
 function ns.OnLoot(message)
     if not (db and db.altRecipes) or type(message) ~= "string" or Secret(message) then return end
     local link
@@ -1586,10 +1657,14 @@ local function OnEvent(self, event, arg1)
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED",
             "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW", "TRAINER_UPDATE",
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
-            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT" }) do
+            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT",
+            "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do
             pcall(self.RegisterEvent, self, e)
         end
         ns.HookRecipeTooltips()
+        if hooksecurefunc and SendMail then
+            hooksecurefunc("SendMail", function(recipient) ns.Guard("mail", ns.OnSendMail, recipient) end)
+        end
         -- The arrival check: once a second, cheap (it only measures distances)
         if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Guard("arrival check", ns.Check, false) end) end
         self:UnregisterEvent("ADDON_LOADED")
@@ -1626,6 +1701,12 @@ local function OnEvent(self, event, arg1)
         end)
     elseif event == "CHAT_MSG_LOOT" then
         ns.OnLoot(arg1)
+    elseif event == "MAIL_SEND_SUCCESS" then
+        ns.OnMailSent()
+    elseif event == "MAIL_FAILED" then
+        outgoing = nil
+    elseif event == "BAG_UPDATE_DELAYED" then
+        if ns.RefreshCard then ns.RefreshCard() end      -- "in your bags" on alt rows
     elseif event == "PLAYER_REGEN_DISABLED" then
         if db.hideInCombat and ns.Collapse then ns.Collapse() end
     else
@@ -1633,6 +1714,7 @@ local function OnEvent(self, event, arg1)
             ClaimLegacyKnown()
             ns.DetectKnown()
             ns.SnapshotCharacter()
+            C_Timer.After(5, function() ns.Guard("mailed recipes", ns.CheckSentToMe) end)
             if not db.onboarded and ns.ShowWelcome then
                 C_Timer.After(3, ns.ShowWelcome)
             elseif not db.padNudged and ns.Gamepad and ns.ShowWelcome then
