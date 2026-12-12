@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.9
 
 - Changing a setting updates the open card right away. Before, unticking a watched profession left its rows on the card until you moved on.
 
