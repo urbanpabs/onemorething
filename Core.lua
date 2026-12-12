@@ -17,6 +17,7 @@ local DEFAULTS = {
     chars = {},         -- ["Name-Realm"] = { known, knownIDs, knownProf, profs, class, level, ... }
     lowWindow = -1,     -- hide recipes more than this many skill points below yours (-1 = show all: collect them all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
+    watchKnown = false, -- watched professions: also recipes one of your characters already knows
     sent = {},          -- ["itemID:alt name"] = { recipe, from, at }: recipes you mailed to an alt
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
     errors = {},        -- the last few errors, for Report a bug
@@ -852,6 +853,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local function ConsiderWatched(entry, place, kind, ignoreKey)
         if kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
         if db.watchStarredOnly and not db.pins[ignoreKey] then return end
+        -- Known by one of your characters already? Nothing to do, unless you asked to see those too
+        local knownBy = ns.KnownBy(entry)
+        if knownBy and not db.watchKnown then return end
         -- A profession you have shows everything too: ones you already know (for alts to come,
         -- CookieCurse) and ones still far ahead. Where you have a row of your own, that row wins.
         local blockedBy = ns.MissingRequirement(entry)
@@ -859,7 +863,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, req = entry.req, forAlt = "watched", alts = {}, watched = true,
-            knownBy = ns.KnownBy(entry),
+            knownBy = knownBy,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,

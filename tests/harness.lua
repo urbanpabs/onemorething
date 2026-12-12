@@ -901,7 +901,12 @@ do
   assert(not watched["Longjaw Mud Snapper"], "not watching: a known recipe stays quiet")
   ns.db.watchProfs.Cooking = true
   own, watched = Goldshire()
-  assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: the known recipe shows, once")
+  -- by default, a recipe one of your characters knows stays hidden (Paula: nothing to do there)
+  assert(not watched["Longjaw Mud Snapper"], "watching Cooking: a known recipe stays hidden by default")
+  -- "Include recipes my characters already know" brings it back (CookieCurse: for alts to come)
+  ns.db.watchKnown = true
+  own, watched = Goldshire()
+  assert(watched["Longjaw Mud Snapper"] == 1, "included: the known recipe shows, once")
   for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4320, 0.6620)) do
     if e.watched and e.recipe == "Longjaw Mud Snapper" then assert(e.knownBy == "you", "says you know it: " .. tostring(e.knownBy)) end
   end
@@ -911,7 +916,7 @@ do
   ns.me.known["longjaw mud snapper"] = nil
   own, watched = Goldshire()
   assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: a recipe far ahead shows too")
-  ns.db.watchProfs.Cooking = nil
+  ns.db.watchProfs.Cooking, ns.db.watchKnown = nil, false
   ns.me.known["longjaw mud snapper"] = nil
   profInfo[6] = {"Cooking", 4, 225, 225}
   ns.db.lowWindow = savedLow

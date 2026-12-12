@@ -207,7 +207,7 @@ local function BuildPanel()
     controls.watchToggle:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Watch professions for alts", 1, 1, 1)
-        GameTooltip:AddLine("Recipes from the professions you tick show up anyway, marked \"watched\": for an alt to come, or to resell. For a profession you have, that includes the recipes you already know.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Recipes from the professions you tick show up anyway, marked \"watched\": for an alt to come, or to resell. Ones your characters already know stay hidden unless you include them.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.watchToggle:SetScript("OnLeave", GameTooltip_Hide)
@@ -384,14 +384,19 @@ local function BuildPanel()
                     function() return db.watchStarredOnly end, function(v) db.watchStarredOnly = v end)
                 controls.watchStarred:Load()
                 controls.watchStarred:Show()
+                controls.watchKnown = controls.watchKnown or Checkbox(self, "Include recipes my characters already know",
+                    "Off: a recipe one of your characters knows isn't shown again. On: it shows anyway, marked with who knows it, for alts you haven't made yet.",
+                    function() return db.watchKnown end, function(v) db.watchKnown = v end)
+                controls.watchKnown.label:SetWidth(260)
+                controls.watchKnown:Load()
+                controls.watchKnown:Show()
                 for i, name in ipairs(watchable) do
                     local box = watchBoxes[i]
                     if not box then
                         box = Checkbox(self, name, nil, function() return true end, function() end)
                         watchBoxes[i] = box
                     end
-                    local mine = profs[name] or ns.AnyCharacterHas(name)
-                    box.label:SetText(name .. (mine and "  |cff9d9d9d(incl. known)|r" or ""))
+                    box.label:SetText(name)
                     box.label:SetWidth(170)
                     box.label:SetJustifyH("LEFT")
                     box:SetScript("OnClick", function(b)
@@ -404,8 +409,10 @@ local function BuildPanel()
                     list[#list + 1] = box
                 end
                 list[#list + 1] = controls.watchStarred
+                list[#list + 1] = controls.watchKnown
             elseif controls.watchStarred then
                 controls.watchStarred:Hide()
+                if controls.watchKnown then controls.watchKnown:Hide() end
             end
         else
             controls.watchToggle:Hide()
