@@ -747,6 +747,14 @@ do
   local again
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.itemID == row.itemID and not e.forAlt then again = e end end
   assert(again.margin == math.floor(row.copper * 3 * 0.95) - row.copper and again.ahPrice == row.copper * 3, "margin after the 5% cut")
+  -- an older scan without the plain price: the built-in price stands in
+  for _, v in pairs(ns.db.vendors) do for _, it in pairs(v.items or {}) do it.copper = nil end end
+  local scanned
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.npcKey and ns.db.vendors[e.npcKey] and e.kind == "vendor" then scanned = e end end
+  if scanned then prices[scanned.itemID] = 99999999 end
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if scanned and e.itemID == scanned.itemID and e.npcKey == scanned.npcKey then assert(e.margin or not e.copper, "old scans still get a margin") end
+  end
   prices[row.itemID] = row.copper   -- no gain after the cut: nothing shown
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.itemID == row.itemID then assert(not e.margin, "no margin when it loses money") end end
   ns.db.showMargin = false

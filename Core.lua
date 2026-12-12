@@ -639,8 +639,31 @@ end
 -- A vendor recipe you could resell: what it fetches on the AH after the 5% cut, minus what it
 -- costs here. Only for recipes that don't bind and cost plain gold; only when it's a gain.
 local AH_CUT = 0.05
+-- The built-in price for a vendor recipe (the cheapest vendor's), for scans saved before
+-- they kept the plain gold price
+local seedPrice
+local function SeedPrice(itemID)
+    local S = ns.SEED
+    if not S then return nil end
+    if not seedPrice then
+        seedPrice = {}
+        for _, v in pairs(S.vendors) do
+            for _, row in ipairs(v[4]) do
+                if (row[10] or 0) == 0 and (row[4] or 0) > 0 and (not seedPrice[row[1]] or row[4] < seedPrice[row[1]]) then
+                    seedPrice[row[1]] = row[4]
+                end
+            end
+        end
+    end
+    return seedPrice[itemID]
+end
+
 function ns.AddMargin(e)
-    if not (db and db.showMargin) or e.kind ~= "vendor" or not e.copper or not e.itemID then return end
+    if not (db and db.showMargin) or e.kind ~= "vendor" or not e.itemID then return end
+    if not e.copper and not e.currencyID and not (type(e.cost) == "string" and e.cost:find("+", 1, true)) then
+        e.copper = SeedPrice(e.itemID)
+    end
+    if not e.copper then return end
     local bind = e.bind or ns.BindType(e.itemID)
     if bind == "pickup" then return end
     local ah = ns.AuctionPrice(e.itemID)
