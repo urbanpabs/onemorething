@@ -794,4 +794,30 @@ do
   assert(got and got.itemID == 8408, "the starred one shows")
   ns.db.pins["i8408"], ns.db.watchStarredOnly, ns.db.watchProfs.Leatherworking, ns.db.lowWindow = nil, false, nil, savedLow
 end
+-- watching a profession you have: recipes you already know show too, once, marked watched (CookieCurse)
+do
+  local savedLow = ns.db.lowWindow
+  ns.db.lowWindow = -1
+  profInfo[6] = {"Cooking", 4, 120, 150}
+  ns.me.knownProf.Cooking = true
+  ns.me.known["longjaw mud snapper"] = true
+  local function Goldshire()
+    local own, watched = 0, {}
+    for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4320, 0.6620)) do
+      if e.watched then watched[e.recipe] = (watched[e.recipe] or 0) + 1
+      elseif e.recipe == "Brilliant Smallfish" then own = own + 1 end
+    end
+    return own, watched
+  end
+  local own, watched = Goldshire()
+  assert(not watched["Longjaw Mud Snapper"], "not watching: a known recipe stays quiet")
+  ns.db.watchProfs.Cooking = true
+  own, watched = Goldshire()
+  assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: the known recipe shows, once")
+  assert(own == 1 and not watched["Brilliant Smallfish"], "one you can learn shows as your own row, not twice")
+  ns.db.watchProfs.Cooking = nil
+  ns.me.known["longjaw mud snapper"] = nil
+  profInfo[6] = {"Cooking", 4, 225, 225}
+  ns.db.lowWindow = savedLow
+end
 print("AUCTION MARGIN + STARRED WATCH PASSED")

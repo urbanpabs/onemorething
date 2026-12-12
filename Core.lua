@@ -819,7 +819,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local function ConsiderWatched(entry, place, kind, ignoreKey)
         if kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
         if db.watchStarredOnly and not db.pins[ignoreKey] then return end
-        if profs[entry.prof] or ns.AnyCharacterHas(entry.prof) then return end
+        -- A profession you have: your own row covers recipes you can still learn; watching adds
+        -- the ones you already know, for alts to come (CookieCurse)
+        if profs[entry.prof] and not ns.IsKnown(entry) then return end
         local blockedBy = ns.MissingRequirement(entry)
         local bind = ns.BindType(entry.itemID)
         list[#list + 1] = {
@@ -1019,7 +1021,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     -- The same recipe from several NPCs: keep the nearest (your own scans win a tie)
     local best, order = {}, {}
     for _, errand in ipairs(list) do
-        local key = (errand.forAlt and "alt:" or "") .. (errand.recipe or errand.name or "")
+        local key = (errand.watched and "watch:" or errand.forAlt and "alt:" or "") .. (errand.recipe or errand.name or "")
         local have = best[key]
         if not have then
             best[key] = errand
@@ -1029,7 +1031,12 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
     end
     local unique = { unread = list.unread }
-    for _, key in ipairs(order) do unique[#unique + 1] = best[key] end
+    for _, key in ipairs(order) do
+        local e = best[key]
+        -- a watched row only when no one of yours already has a row for it
+        local name = e.recipe or e.name or ""
+        if not (e.watched and (best[name] or best["alt:" .. name])) then unique[#unique + 1] = e end
+    end
     list = unique
 
     -- Best first: starred recipes, then the biggest skill-ups, then the nearest NPC.

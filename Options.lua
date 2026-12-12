@@ -199,8 +199,8 @@ local function BuildPanel()
     end)
     controls.watchToggle:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Watch other professions", 1, 1, 1)
-        GameTooltip:AddLine("Professions none of your characters has: their recipes show up anyway, marked \"watched\". For an alt, or recipes to resell.", 0.8, 0.8, 0.8, true)
+        GameTooltip:SetText("Watch professions for alts", 1, 1, 1)
+        GameTooltip:AddLine("Recipes from the professions you tick show up anyway, marked \"watched\": for an alt to come, or to resell. For a profession you have, that includes the recipes you already know.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.watchToggle:SetScript("OnLeave", GameTooltip_Hide)
@@ -337,6 +337,8 @@ local function BuildPanel()
         table.sort(names)
         for _, box in ipairs(profBoxes) do box:Hide() end
         local list = { self.profHeader }
+        -- with the watch list open, it takes this space (the settings page has room for one list)
+        if watchOpen then names = {} end
         for i, name in ipairs(names) do
             local box = profBoxes[i]
             if not box then
@@ -353,16 +355,15 @@ local function BuildPanel()
             list[#list + 1] = box
         end
 
-        -- Professions none of your characters has: one line that opens the list
+        -- Watch any profession: one none of your characters has (an alt to come, or the AH),
+        -- or one you have, to also see the recipes you already know
         local watchable = {}
-        for _, name in ipairs(WATCHABLE) do
-            if not profs[name] and not ns.AnyCharacterHas(name) then watchable[#watchable + 1] = name end
-        end
+        for _, name in ipairs(WATCHABLE) do watchable[#watchable + 1] = name end
         for _, box in ipairs(watchBoxes) do box:Hide() end
         if #watchable > 0 then
             local watching = 0
             for _, name in ipairs(watchable) do if db.watchProfs[name] then watching = watching + 1 end end
-            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. "Watch other professions"
+            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. "Watch professions for alts"
                 .. (watching > 0 and string.format("  |cff9d9d9d(%d)|r", watching) or ""))
             controls.watchToggle.text:SetWidth(200)
             controls.watchToggle.text:SetJustifyH("LEFT")
@@ -382,7 +383,8 @@ local function BuildPanel()
                         box = Checkbox(self, name, nil, function() return true end, function() end)
                         watchBoxes[i] = box
                     end
-                    box.label:SetText(name)
+                    local mine = profs[name] or ns.AnyCharacterHas(name)
+                    box.label:SetText(name .. (mine and "  |cff9d9d9d(incl. known)|r" or ""))
                     box.label:SetWidth(170)
                     box.label:SetJustifyH("LEFT")
                     box:SetScript("OnClick", function(b) db.watchProfs[name] = b:GetChecked() or nil end)
