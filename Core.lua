@@ -1914,7 +1914,6 @@ local function Command(msg)
             ns.Print(string.format("data check: %d vendor%s or trainer%s differ from the built-in data (the card already uses what you saw):",
                 #lines, #lines == 1 and "" or "s", #lines == 1 and "" or "s"))
             for _, line in ipairs(lines) do ns.Print("  " .. line) end
-            ns.Print("To share it all so everyone gets the fix: /omt export")
         end
     elseif cmd == "debug" then
         local scan = ns.lastScan or db.lastScan
