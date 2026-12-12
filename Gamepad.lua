@@ -99,6 +99,9 @@ BINDING_NAME_ONEMORETHING_WAYPOINTS = "Waypoints to all"
 local TOGGLE = "ONEMORETHING_TOGGLE"
 local IGNORE = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
     UNKNOWN = true, LeftButton = true, RightButton = true }
+-- These cancel instead of becoming the key: Escape, and a controller's B, Start and Back
+-- (what a controller player presses to back out)
+local CANCEL = { ESCAPE = true, PAD2 = true, PADFORWARD = true, PADBACK = true }
 
 function G.CurrentKey()
     local key = GetBindingKey and GetBindingKey(TOGGLE)
@@ -120,9 +123,10 @@ function G.CaptureKey(done)
     end
     local function Finish(key)
         catcher:Hide()
+        catcher.token = nil
         catcher:SetScript("OnKeyDown", nil)
         catcher:SetScript("OnGamePadButtonDown", nil)
-        if key and key ~= "ESCAPE" and SetBinding then
+        if key and not CANCEL[key] and SetBinding then
             local mods = (IsAltKeyDown and IsAltKeyDown() and "ALT-" or "")
                 .. (IsControlKeyDown and IsControlKeyDown() and "CTRL-" or "")
                 .. (IsShiftKeyDown and IsShiftKeyDown() and "SHIFT-" or "")
@@ -146,7 +150,13 @@ function G.CaptureKey(done)
     end
     catcher:EnableKeyboard(true)
     catcher:Show()
-    ns.Print("press the key or controller button that should reopen the card (Escape cancels).")
+    -- Nothing pressed in 10 seconds: give up quietly, nothing changes
+    local token = {}
+    catcher.token = token
+    if C_Timer and C_Timer.After then
+        C_Timer.After(10, function() if catcher.token == token and catcher:IsShown() then Finish(nil) end end)
+    end
+    ns.Print("press the key or controller button that should reopen the card (B or Escape cancels).")
 end
 
 function G.ClearKey()

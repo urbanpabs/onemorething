@@ -696,6 +696,9 @@ do
   ns.Gamepad.CaptureKey()
   scripts.OnGamePadButtonDown(nil, "PADLSHOULDER")
   assert(binds["SHIFT-PADLSHOULDER"] == "ONEMORETHING_TOGGLE" and not binds["SHIFT-F"], "a controller button replaces the old key")
+  ns.Gamepad.CaptureKey()
+  scripts.OnGamePadButtonDown(nil, "PAD2")
+  assert(binds["SHIFT-PADLSHOULDER"] == "ONEMORETHING_TOGGLE", "B cancels, the old key stays")
   ns.Gamepad.ClearKey()
   assert(not next(binds), "cleared")
   CreateFrame, IsShiftKeyDown = realCreate, nil

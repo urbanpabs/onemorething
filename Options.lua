@@ -220,7 +220,7 @@ local function BuildPanel()
     controls.key:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Reopen the card", 1, 1, 1)
-        GameTooltip:AddLine("Click, then press any key or controller button. It shows or hides the card from anywhere. Right-click to clear it.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Click, then press any key or controller button. It shows or hides the card from anywhere. B or Escape cancels; Clear removes it.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.key:SetScript("OnLeave", GameTooltip_Hide)
@@ -229,6 +229,12 @@ local function BuildPanel()
         self:SetText("Reopen key: " .. (key or "none"))
     end
     controls.key.gap = 6
+    controls.keyClear = Button(panel, "Clear", 55, function()
+        ns.Gamepad.ClearKey()
+        panel:Refresh()
+    end)
+    controls.keyClear:SetPoint("LEFT", controls.key, "RIGHT", 4, 0)
+    controls.key:SetWidth(150)
 
     -- One row of actions at the bottom, and More options at its right end
     local BAR_Y = 36
@@ -387,6 +393,7 @@ local function BuildPanel()
         -- Always there, whatever else is open: the one place to change your reopen button
         self.keyHeader:Show()
         controls.key:Show()
+        controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
         list[#list + 1] = self.keyHeader
         list[#list + 1] = controls.key
         Stack(list, self, RIGHT_X, TOP_Y, 1)
