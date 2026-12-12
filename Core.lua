@@ -712,21 +712,28 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if db.profOff[profName] then return end
         local prof = profs[profName]
         local learning = false
+        local untrained = false
         if prof then
             local max = prof.max or 0
-            if cap <= max or cap > max + 75 then return end   -- have it already, or not the next one
+            -- A profession from a book can show up without its gathering spell (Herb Gathering,
+            -- Skinning...): only the Apprentice training gives it
+            if cap == 75 and ns.NO_WINDOW[profName] and entry.learnID and IsPlayerSpell then
+                local ok, has = pcall(IsPlayerSpell, entry.learnID)
+                untrained = ok and has == false
+            end
+            if not untrained and (cap <= max or cap > max + 75) then return end   -- have it, or not the next one
         else
             if cap ~= 75 or not ns.SECONDARY[profName] then return end
             learning = true
         end
         if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
-        local rank, req = prof and prof.rank or 0, entry.req or 0
+        local rank, req = prof and prof.rank or 0, untrained and 0 or entry.req or 0
         local starred = db.pins[ignoreKey]
         if not starred and req > rank + (db.showSoon and db.soonWindow or 0) then return end
         list[#list + 1] = {
             kind = "trainer", recipe = entry.recipe, name = entry.recipe, prof = profName,
             rank = rank, profIcon = prof and prof.icon, req = req, ready = req <= rank,
-            rankUp = cap, learnProf = learning or nil,
+            rankUp = cap, learnProf = learning or nil, untrained = untrained or nil,
             cost = entry.cost, icon = entry.icon, who = place.name, mapID = place.mapID, x = place.x, y = place.y,
             ignoreKey = ignoreKey, builtIn = builtIn, npcKey = place.key, exactPrice = not builtIn or nil,
             learnID = entry.learnID, pinned = starred or nil,

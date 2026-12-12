@@ -554,6 +554,17 @@ do
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Fishing", "hidden stays hidden") end
   ns.db.ignored["tApprentice Fishing"] = nil
 end
+-- a profession from a book, without the gathering spell: train Apprentice here
+profInfo[9] = {"Herbalism", 5, 3, 75}
+local realProfs = GetProfessions
+GetProfessions = function() return 7, 8, 5, 9, 6 end
+IsPlayerSpell = function(id) return id ~= 2366 end
+local herb
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.recipe == "Apprentice Herbalist" then herb = e end end
+assert(herb and herb.untrained and herb.ready, "untrained Herbalism: Apprentice here")
+IsPlayerSpell = function() return true end
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalist", "trained: nothing to do") end
+GetProfessions, IsPlayerSpell, profInfo[9] = realProfs, nil, nil
 print("SKILL CAPS PASSED")
 
 -- A camp shows up whole even when you're at its edge (Three Corners from the east)

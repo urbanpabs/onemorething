@@ -233,7 +233,8 @@ local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or "vendor" }
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
-    if e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
+    if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
+    elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "raises your cap to " .. e.rankUp end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
