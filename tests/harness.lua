@@ -1117,6 +1117,19 @@ do
   MERCHANT, NPC_NAME, NPC_GUID = realMerchant, realName, realGUID
 end
 print("EMPTY VENDOR PASSED")
+-- A skill no player has seen, where the sources disagree, reads "~": "6 to go (needs ~75)"
+do
+  local function SubFor(sure)
+    ns.ShowCard({ { recipe = "Crab Cake", prof = "Cooking", rank = 69, req = 75, ready = false, reqSure = sure,
+      who = "Alegorn", kind = "trainer", mapID = 1457, x = 0.5, y = 0.5, ignoreKey = "tCrab Cake" } }, "Darnassus")
+    for _, f in ipairs(frames) do
+      local e, sub = rawget(f, "errand"), rawget(f, "sub")
+      if e and f._shown and e.recipe == "Crab Cake" and sub then return sub._text end
+    end
+  end
+  assert((SubFor(nil) or ""):find("needs ~75", 1, true), "unconfirmed: " .. tostring(SubFor(nil)))
+  assert((SubFor(true) or ""):find("needs 75", 1, true) and not SubFor(true):find("~75", 1, true), "confirmed")
+end
 
 -- Saved data from older versions (tests/fixtures): the addon must load it and draw the card
 -- without errors. 0.9.4's missing AH margin came from scans saved before "copper" existed.

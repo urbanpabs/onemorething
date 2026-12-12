@@ -9,6 +9,8 @@
 - Built-in data from two sources now, checked against what players saw in game: ForeverDB (Dec 12: 2 more recipe vendors, 18 more mobs that drop recipes) and ForeverDB.net, whose trainer skills match the game more often and which flags 38 vendor recipes that aren't in Forever (Season of Discovery and event items, like the Invoker's patterns) and 8 vendors from later game versions (like Marcy Baker). What players saw always wins.
 - A clearer way to see recipes for someone else. Settings now ask why: "Also show recipes for" my other characters, a character I haven't made yet (pick its professions), or selling on the auction house (with Auctionator, worth at least an amount you choose). The card has a section for each, and every row says which ("for Rime", "for a new character", or "buy from Saenorion, make 3g 60s on the AH"). Your watch list moves to "a character I haven't made yet" by itself. This replaces "Watch professions for alts", "Only recipes I star" and "Include recipes my characters already know".
 - Opening a vendor the data says sells recipes, when none are for sale, is remembered too, so the card stops sending you there (and `/omt export` shares it).
+- Only what two witnesses agree on: a vendor recipe shows when both data sources list it, or a player has seen it. Checked against 26 vendors seen in game, the card no longer lists any recipe they don't sell.
+- A trainer skill no player has confirmed, where the sources disagree, shows with a "~" ("needs ~140").
 
 ## v0.9.9
 

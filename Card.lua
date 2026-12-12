@@ -313,7 +313,8 @@ local function SubLine(e)
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
     elseif not e.ready and e.req and e.rank then
         local gap = e.req - e.rank
-        line = string.format("|cffffb347%d to go (needs %d)|r  ·  ", gap, e.req) .. line
+        -- "~" when no player has seen this skill and the sources disagree
+        line = string.format("|cffffb347%d to go (needs %s%d)|r  ·  ", gap, e.reqSure and "" or "~", e.req) .. line
     end
     return line
 end

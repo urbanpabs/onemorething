@@ -298,14 +298,17 @@ end
 --    those vendor rows are dropped, unless a player saw them for sale (data/seen wins).
 -- Recipes still without a skill (Forever's new ones) get the skill where they turn yellow:
 -- right for most of them, and never says "ready" too early.
-local seenSold = {}
+local seenSold, seenEmpty = {}, {}
 do
   local p = io.popen('ls "' .. (os.getenv("SEEN_DIR") or "data/seen") .. '"/*.txt 2>/dev/null')
   if p then
     for path in p:lines() do
       for line in io.lines(path) do
-        local id, rest = line:match("^V (%d+) [^:]*: (.*)$")
-        if id then for itemID in rest:gmatch("(%d+)@") do seenSold[tonumber(id) .. ":" .. itemID] = true end end
+        local id, rest = line:match("^V (%d+) [^:]*:%s?(.*)$")
+        if id then
+          seenEmpty[tonumber(id)] = true
+          for itemID in rest:gmatch("(%d+)@") do seenSold[tonumber(id) .. ":" .. itemID] = true end
+        end
       end
     end
     p:close()
@@ -324,6 +327,7 @@ if netDir then
   local skillFromNet, skillFromYellow, dropped = 0, 0, 0
   for _, sp in pairs(spells) do
     local v = netSkill[sp[1]]
+    if v and v == sp[3] then sp[10] = 1 end            -- both sources agree: confirmed
     if v and v ~= sp[3] then sp[3] = v; skillFromNet = skillFromNet + 1 end
     if (sp[3] or 0) == 0 and (sp[7] or 0) > 0 and not sp[9] and not sp[1]:match("^Apprentice ") then
       sp[3] = sp[7]; skillFromYellow = skillFromYellow + 1
@@ -337,6 +341,25 @@ if netDir then
     end
     v[4] = keep
   end
+  -- Two witnesses: a vendor recipe stays only if ForeverDB.net also lists that vendor selling it,
+  -- or a player opened that vendor (then what they saw decides, below). One source alone was where
+  -- nearly all the recipes players couldn't find came from (Dec 12, 2026).
+  local netSells, opened, oneWitness = {}, {}, 0
+  for item, list in pairs(net.sold or {}) do for i = 1, #list, 4 do netSells[list[i] .. ":" .. item] = true end end
+  for key in pairs(seenSold) do opened[tonumber(key:match("^(%d+):"))] = true end
+  for npc, v in pairs(vendors) do
+    if not opened[npc] and not seenEmpty[npc] then
+      local keep = {}
+      for _, row in ipairs(v[4]) do
+        -- ForeverDB.net keeps only a few vendors per item for widely sold ones (soldCount says how
+        -- many there really are): for those, its silence isn't evidence, so the row stays
+        local truncated = net.soldCount and type(net.soldCount[row[1]]) == "number"
+        if netSells[npc .. ":" .. row[1]] or truncated then keep[#keep + 1] = row else oneWitness = oneWitness + 1 end
+      end
+      v[4] = keep
+    end
+  end
+  print("two witnesses: vendor recipes only one source lists, dropped", oneWitness)
   -- Vendors from later game versions (Season of Discovery, The Burning Crusade: NPC numbers from
   -- 17000 up) that ForeverDB.net has never heard of aren't in Forever (Marcy Baker, Dec 12)
   local goneVendors = 0
@@ -394,6 +417,7 @@ if #seenFiles > 0 then
     keyByName[sp[1]] = keyByName[sp[1]] or key
     local req = recipeReq[sp[1]]
     if req and sp[3] ~= req then sp[3] = req; skillFixed = skillFixed + 1 end
+    if req then sp[10] = 1 end                           -- a player saw it: confirmed
   end
   for npc, seenHere in pairs(trainerSeen) do
     local t = trainers[npc]
@@ -464,10 +488,12 @@ for _, k in ipairs(keys) do
   w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
 end
 w("}")
-w("-- [trainer spellID] = { name, prof, skill, copper, level, recipe spellID it teaches, yellow from, gray from, skill cap (profession ranks only) }")
+w("-- [trainer spellID] = { name, prof, skill, copper, level, recipe spellID it teaches, yellow from, gray from, skill cap (profession ranks only, else 0), skill confirmed (1: two sources agree or a player saw it) }")
 w("S.spells = {")
 keys = {} for k in pairs(spells) do keys[#keys+1] = k end table.sort(keys)
-for _, k in ipairs(keys) do local s = spells[k] w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. (s[9] and ("," .. s[9]) or "") .. "},") end
+for _, k in ipairs(keys) do local s = spells[k]
+  local tail = s[10] and ("," .. (s[9] or 0) .. ",1") or (s[9] and ("," .. s[9]) or "")
+  w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. tail .. "},") end
 w("}")
 w("-- [npcID] = { name, faction, spots, spellIDs }")
 w("S.trainers = {")

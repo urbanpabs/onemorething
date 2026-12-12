@@ -987,6 +987,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or not builtIn or (entry.currencyID and true) or nil,  -- Favor costs are exact
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             pinned = db.pins[ignoreKey] or nil,
+            reqSure = (not builtIn) or entry.reqSure or (kind ~= "trainer") or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1092,7 +1093,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = req,
                                 cost = Money(spell[4]), level = spell[5], learnID = spell[6],
-                                yellowAt = spell[7], grayAt = spell[8], cap = spell[9],
+                                yellowAt = spell[7], grayAt = spell[8],
+                                cap = (spell[9] or 0) > 0 and spell[9] or nil,
+                                reqSure = spell[10] == 1 or nil,      -- two sources agree, or a player saw it
                             }, place, "trainer", "t" .. spell[1], true)
                         end
                     end
