@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.9.4
 
 - Auction margin (with Auctionator): vendor recipes that don't bind show what they sell for on the AH and what you'd make after the 5% cut, like "+1s 69 AH" (hover the row for the full numbers). Only when there's a gain. Setting: "Auction margin". Thanks to Saft-Selter-Mix on Reddit.
 - Hovering a card row shows its own lines again (the waypoint, starred, the AH numbers) even when another addon redraws the item tooltip.
