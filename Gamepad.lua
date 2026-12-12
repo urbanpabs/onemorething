@@ -83,6 +83,70 @@ BINDING_HEADER_ONEMORETHING = "One More Thing"
 BINDING_NAME_ONEMORETHING_TOGGLE = "Show or hide the card"
 BINDING_NAME_ONEMORETHING_WAYPOINTS = "Waypoints to all"
 
+-- Setting the reopen key from our own settings page: the next key or controller button
+-- you press becomes "Show or hide the card". Escape cancels; never in combat.
+local TOGGLE = "ONEMORETHING_TOGGLE"
+local IGNORE = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    UNKNOWN = true, LeftButton = true, RightButton = true }
+
+function G.CurrentKey()
+    local key = GetBindingKey and GetBindingKey(TOGGLE)
+    if not key then return nil end
+    return (GetBindingText and GetBindingText(key)) or key
+end
+
+local catcher
+function G.CaptureKey(done)
+    if InCombatLockdown and InCombatLockdown() then
+        ns.Print("you can set the key after the fight.")
+        return
+    end
+    if not catcher then
+        catcher = CreateFrame("Frame", nil, UIParent)
+        catcher:SetFrameStrata("TOOLTIP")
+        catcher:SetAllPoints()
+        catcher:Hide()
+    end
+    local function Finish(key)
+        catcher:Hide()
+        catcher:SetScript("OnKeyDown", nil)
+        catcher:SetScript("OnGamePadButtonDown", nil)
+        if key and key ~= "ESCAPE" and SetBinding then
+            local mods = (IsAltKeyDown and IsAltKeyDown() and "ALT-" or "")
+                .. (IsControlKeyDown and IsControlKeyDown() and "CTRL-" or "")
+                .. (IsShiftKeyDown and IsShiftKeyDown() and "SHIFT-" or "")
+            local full = mods .. key
+            local old = GetBindingKey and GetBindingKey(TOGGLE)
+            if old then SetBinding(old) end
+            SetBinding(full, TOGGLE)
+            if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
+            ns.Print("reopen the card with " .. ((GetBindingText and GetBindingText(full)) or full) .. ".")
+        end
+        if done then done() end
+    end
+    local function OnKey(_, key)
+        if IGNORE[key] then return end
+        Finish(key)
+    end
+    catcher:SetScript("OnKeyDown", OnKey)
+    if catcher.EnableGamePadButton then
+        catcher:EnableGamePadButton(true)
+        catcher:SetScript("OnGamePadButtonDown", OnKey)
+    end
+    catcher:EnableKeyboard(true)
+    catcher:Show()
+    ns.Print("press the key or controller button that should reopen the card (Escape cancels).")
+end
+
+function G.ClearKey()
+    if InCombatLockdown and InCombatLockdown() then return end
+    local old = GetBindingKey and GetBindingKey(TOGGLE)
+    if old and SetBinding then
+        SetBinding(old)
+        if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
+    end
+end
+
 function OneMoreThing_Binding(action)
     if action == "toggle" then
         local card = _G.OneMoreThingCard

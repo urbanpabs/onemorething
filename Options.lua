@@ -213,10 +213,37 @@ local function BuildPanel()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print("forgot the vendors and trainers you opened. The built-in list is still there.")
     end)
+    -- The key or controller button that reopens the card, set right here
+    controls.key = Button(panel, "Reopen key: none", 180, function(self)
+        self:SetText("Press a key or button...")
+        ns.Gamepad.CaptureKey(function() panel:Refresh() end)
+    end)
+    controls.key:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    controls.key:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            ns.Gamepad.ClearKey()
+            panel:Refresh()
+            return
+        end
+        self:SetText("Press a key or button...")
+        ns.Gamepad.CaptureKey(function() panel:Refresh() end)
+    end)
+    controls.key:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Reopen the card", 1, 1, 1)
+        GameTooltip:AddLine("Click, then press any key or controller button. It shows or hides the card from anywhere. Right-click to clear it.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    controls.key:SetScript("OnLeave", GameTooltip_Hide)
+    controls.key.Load = function(self)
+        local key = ns.Gamepad and ns.Gamepad.CurrentKey()
+        self:SetText("Reopen key: " .. (key or "none"))
+    end
+    controls.key.gap = 10
     controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
         "When you're close to your skill cap and a trainer here teaches the next rank (Journeyman, Expert, Artisan). Also tells you once about a free profession you don't have (Cooking, First Aid, Fishing don't use a profession slot).",
         function() return db.trainRanks end, function(v) db.trainRanks = v end)
-    panel.rightBottom = { extra, controls.ranks, controls.minimap, controls.welcome, controls.preview, controls.unhide, controls.forget }
+    panel.rightBottom = { extra, controls.ranks, controls.minimap, controls.key, controls.welcome, controls.preview, controls.unhide, controls.forget }
 
     -- Credits (foreverdb.net asks for this line wherever its data is used)
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

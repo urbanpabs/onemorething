@@ -675,3 +675,30 @@ do
   ns.db.lowWindow = savedLow
 end
 print("MOB DROPS + WATCHED PASSED")
+-- Reopen key, set from our settings: the next key pressed becomes the binding
+do
+  local binds, saved = {}, false
+  SetBinding = function(key, action) if action then binds[key] = action else binds[key] = nil end end
+  GetBindingKey = function(action) for k, a in pairs(binds) do if a == action then return k end end end
+  SaveBindings = function() saved = true end
+  GetCurrentBindingSet = function() return 1 end
+  IsShiftKeyDown = function() return true end
+  local scripts = {}
+  local realCreate = CreateFrame
+  CreateFrame = function(...) local f = realCreate(...); local set = f.SetScript
+    rawset(f, "SetScript", function(self, e, fn) scripts[e] = fn end); return f end
+  local doneCalled = false
+  ns.Gamepad.CaptureKey(function() doneCalled = true end)
+  scripts.OnKeyDown(nil, "LSHIFT")
+  assert(not next(binds), "a modifier alone isn't a key")
+  scripts.OnKeyDown(nil, "F")
+  assert(binds["SHIFT-F"] == "ONEMORETHING_TOGGLE" and saved and doneCalled, "SHIFT-F reopens the card")
+  ns.Gamepad.CaptureKey()
+  scripts.OnGamePadButtonDown(nil, "PADLSHOULDER")
+  assert(binds["SHIFT-PADLSHOULDER"] == "ONEMORETHING_TOGGLE" and not binds["SHIFT-F"], "a controller button replaces the old key")
+  ns.Gamepad.ClearKey()
+  assert(not next(binds), "cleared")
+  CreateFrame, IsShiftKeyDown = realCreate, nil
+  SetBinding, GetBindingKey, SaveBindings, GetCurrentBindingSet = nil, nil, nil, nil
+end
+print("REOPEN KEY PASSED")
