@@ -435,20 +435,32 @@ local function Build()
     alpha:SetDuration(0.25)
     card.fade:SetScript("OnFinished", function() card:SetAlpha(1) end)
 
-    -- The pill: what's left after the card shrinks. Click to open again.
-    pill = CreateFrame("Button", "OneMoreThingPill", UIParent, "BackdropTemplate")
-    pill:SetSize(200, 24)
+    -- The pill: what's left after the card shrinks. A small round button with our pin, like a
+    -- minimap button, and a count of what's waiting. Click to open again; hover says what's in it.
+    -- (Geometry of the game's own round buttons in Forever: 31 wide, a 50 ring at its top left.)
+    pill = CreateFrame("Button", "OneMoreThingPill", UIParent)
+    pill:SetSize(31, 31)
     pill:SetFrameStrata("MEDIUM")
     pill:Hide()
-    Backdrop(pill, 0.85)
     MakeDraggable(pill)
     pill:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pill.bg = pill:CreateTexture(nil, "BACKGROUND")
+    pill.bg:SetSize(24, 24)
+    pill.bg:SetPoint("CENTER")
+    pill.bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
     pill.icon = pill:CreateTexture(nil, "ARTWORK")
-    pill.icon:SetSize(18, 18)
-    pill.icon:SetPoint("LEFT", 4, 0)
+    pill.icon:SetSize(20, 20)
+    pill.icon:SetPoint("CENTER")
     pill.icon:SetTexture(ns.ICON)
-    pill.text = pill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    pill.text:SetPoint("CENTER", 8, 0)
+    pill.ring = pill:CreateTexture(nil, "OVERLAY")
+    pill.ring:SetSize(50, 50)
+    pill.ring:SetPoint("TOPLEFT")
+    pill.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    pill:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    -- how many things are waiting, small, at the bottom right
+    pill.count = pill:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    pill.count:SetPoint("BOTTOMRIGHT", 4, -2)
+    pill.summary = "One more thing"
     -- Controller: the pill is reachable with the D-pad too (never grabs focus by itself)
     if ns.Gamepad then ns.Gamepad.Attach(pill, true) end
     pill:SetScript("OnClick", function(_, button)
@@ -463,6 +475,7 @@ local function Build()
     pill:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("One more thing", 1, 1, 1)
+        if self.summary then GameTooltip:AddLine(self.summary, 1, 0.82, 0) end
         GameTooltip:AddLine("Left-click: open the list", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Right-click: done for this visit", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Shift-click: settings", 0.8, 0.8, 0.8)
@@ -738,9 +751,10 @@ function Layout()  -- (the local declared at the top)
     if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
     card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
     local others = altCount + newCount + saleCount
-    pill.text:SetText(readyCount == 0 and others > 0
-        and string.format("One more thing  ·  %d for later", others)
-        or string.format("One more thing  ·  %d ready", readyCount))
+    pill.summary = (readyCount == 0 and others > 0)
+        and string.format("%d for later", others) or string.format("%d ready now", readyCount)
+    local waiting = readyCount > 0 and readyCount or others
+    pill.count:SetText(waiting > 0 and tostring(waiting) or "")
 end
 
 local function StartCollapseTimer()

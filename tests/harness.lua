@@ -1120,6 +1120,19 @@ do
   MERCHANT, NPC_NAME, NPC_GUID = realMerchant, realName, realGUID
 end
 print("EMPTY VENDOR PASSED")
+-- The pill: a round button with a count of what's waiting, and the summary on hover
+do
+  ns.ShowCard({ { recipe = "Crab Cake", prof = "Cooking", rank = 75, req = 75, ready = true, reqSure = true,
+    who = "Alegorn", kind = "trainer", mapID = 1457, x = 0.5, y = 0.5, ignoreKey = "tCrab Cake" } }, "Darnassus")
+  local p = _G.OneMoreThingPill
+  assert(p.count._text == "1" and p.summary == "1 ready now", "count and summary: " .. tostring(p.count._text) .. " / " .. tostring(p.summary))
+  local lines = {}
+  rawset(GameTooltip, "AddLine", function(_, t) lines[#lines + 1] = t end)
+  for _, m in ipairs({ "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, function() end) end
+  p._scripts.OnEnter(p)
+  for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+  assert(table.concat(lines, "|"):find("1 ready now", 1, true), "hover says what's waiting")
+end
 -- A skill no player has seen, where the sources disagree, reads "~": "6 to go (needs ~75)"
 do
   local function SubFor(sure)

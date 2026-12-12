@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The small reminder is now a round button with the pin, like a minimap button, with a count of what's waiting. Hover it to see what's there; click to open, right-click when you're done.
 - Now also on Wago (addons.wago.io), for players who use the Wago app.
 - The download no longer includes the data sources the addon is built from (it never used them in game).
 
