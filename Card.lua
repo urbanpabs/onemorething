@@ -133,6 +133,12 @@ local function GetRow(index)
         end
         if e.pinned then GameTooltip:AddLine("Starred", 1, 0.82, 0) end
         if e.blockedBy then GameTooltip:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
+        if e.forAlt and e.alts then
+            for _, alt in ipairs(e.alts) do
+                GameTooltip:AddLine(string.format("%s can learn it (%s %d). Buy it and mail it to them.",
+                    alt.name, e.prof or "", alt.rank or 0), 0.5, 0.75, 1, true)
+            end
+        end
         local key, hex = ns.SkillColor(e)
         if key then
             local mid = math.floor((e.yellowAt + e.grayAt) / 2)
@@ -197,7 +203,10 @@ local function SubLine(e)
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
     local line = table.concat(parts, "  ·  ")
-    if e.blockedBy then
+    if e.forAlt then
+        line = "|cff80c0ff" .. "for " .. e.forAlt .. "|r  ·  " .. line
+        if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
+    elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
     elseif not e.ready and e.req and e.rank then
         local gap = e.req - e.rank
@@ -280,13 +289,18 @@ local function Build()
     card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     card.hint:Hide()
 
-    card.soonHeader = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    card.soonHeader:SetTextColor(1, 0.7, 0.28)
-    card.soonHeader:Hide()
-    card.soonLine = card:CreateTexture(nil, "ARTWORK")
-    card.soonLine:SetColorTexture(1, 0.7, 0.28, 0.35)
-    card.soonLine:SetHeight(1)
-    card.soonLine:Hide()
+    -- Section headings ("Coming soon", "For your other characters")
+    card.sections = {}
+    for i = 1, 2 do
+        local header = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        header:SetTextColor(1, 0.7, 0.28)
+        header:Hide()
+        local line = card:CreateTexture(nil, "ARTWORK")
+        line:SetColorTexture(1, 0.7, 0.28, 0.35)
+        line:SetHeight(1)
+        line:Hide()
+        card.sections[i] = { header = header, line = line }
+    end
 
     card.allButton = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
     card.allButton:SetSize(132, 21)
@@ -352,24 +366,27 @@ function Layout()  -- (the local declared at the top)
     card.more:Hide()
     card.showAll:Hide()
 
-    local readyCount = 0
+    local readyCount, altCount = 0, 0
     for _, e in ipairs(currentList) do
-        if e.ready then readyCount = readyCount + 1 end
+        if e.forAlt then altCount = altCount + 1
+        elseif e.ready then readyCount = readyCount + 1 end
     end
-    local soonCount = #currentList - readyCount
+    local soonCount = #currentList - readyCount - altCount
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
+    if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
 
-    card.soonHeader:Hide()
-    card.soonLine:Hide()
+    for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
+    local sectionIndex = 0
 
     -- Everything the list could show, top to bottom (the list is already best first)
     local items = {}
-    local function Collect(wantReady)
+    local function Collect(wantReady, wantAlt)
         local lastProf
         for _, e in ipairs(currentList) do
-            if (e.ready and true or false) == wantReady then
+            if (e.forAlt and true or false) == (wantAlt or false)
+                and (wantAlt or (e.ready and true or false) == wantReady) then
                 if e.prof ~= lastProf then
                     lastProf = e.prof
                     items[#items + 1] = { kind = "group", e = e, h = GROUP_HEIGHT }
@@ -380,8 +397,12 @@ function Layout()  -- (the local declared at the top)
     end
     Collect(true)
     if soonCount > 0 then
-        items[#items + 1] = { kind = "soon", h = 32 }
+        items[#items + 1] = { kind = "soon", h = 32, text = "Coming soon" }
         Collect(false)
+    end
+    if altCount > 0 then
+        items[#items + 1] = { kind = "soon", h = 32, text = "For your other characters" }
+        Collect(nil, true)
     end
     local totalRows = #currentList
 
@@ -425,19 +446,21 @@ function Layout()  -- (the local declared at the top)
         if item.kind == "group" then
             groupIndex = groupIndex + 1
             local group = GetGroup(groupIndex)
-            group:SetText(string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
+            group:SetText(e.forAlt and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
             group:Place(12, y - 2, e.profIcon)
             y = y - GROUP_HEIGHT
         elseif item.kind == "soon" then
+            sectionIndex = sectionIndex + 1
+            local sec = card.sections[math.min(sectionIndex, #card.sections)]
             y = y - 6
-            card.soonLine:ClearAllPoints()
-            card.soonLine:SetPoint("TOPLEFT", 12, y)
-            card.soonLine:SetPoint("TOPRIGHT", -12, y)
-            card.soonLine:Show()
-            card.soonHeader:ClearAllPoints()
-            card.soonHeader:SetPoint("TOPLEFT", 12, y - 6)
-            card.soonHeader:SetText("Coming soon")
-            card.soonHeader:Show()
+            sec.line:ClearAllPoints()
+            sec.line:SetPoint("TOPLEFT", 12, y)
+            sec.line:SetPoint("TOPRIGHT", -12, y)
+            sec.line:Show()
+            sec.header:ClearAllPoints()
+            sec.header:SetPoint("TOPLEFT", 12, y - 6)
+            sec.header:SetText(item.text or "Coming soon")
+            sec.header:Show()
             y = y - 26
         else
             rowIndex = rowIndex + 1
@@ -452,7 +475,7 @@ function Layout()  -- (the local declared at the top)
             row.sub:SetText(SubLine(e))
             local _, hex, label = ns.SkillColor(e)
             row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
-            row:SetAlpha(e.ready and 1 or 0.7)
+            row:SetAlpha((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7)
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
             local pinTex = row.pin:GetNormalTexture()
             if pinTex then
@@ -505,7 +528,9 @@ function Layout()  -- (the local declared at the top)
 
     card.allButton:SetEnabled(#currentList > 0)
     card:SetHeight(-y + 42)
-    pill.text:SetText(string.format("One more thing  ·  %d ready", readyCount))
+    pill.text:SetText(readyCount == 0 and altCount > 0
+        and string.format("One more thing  ·  %d for alts", altCount)
+        or string.format("One more thing  ·  %d ready", readyCount))
 end
 
 local function StartCollapseTimer()

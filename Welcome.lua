@@ -110,7 +110,7 @@ function ns.RefreshWelcome()
     local names, missing = {}, {}
     for name, p in pairs(profs) do
         names[#names + 1] = name .. " " .. p.rank
-        if not db.knownProf[name] then missing[#missing + 1] = name end
+        if not ns.me.knownProf[name] then missing[#missing + 1] = name end
     end
     table.sort(names); table.sort(missing)
     if #names == 0 then

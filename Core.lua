@@ -7,14 +7,14 @@ local ADDON, ns = ...
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 ns.VERSION = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 
-local db  -- OneMoreThingDB, set on ADDON_LOADED
+local db  -- OneMoreThingDB, set on ADDON_LOADED (shared by all your characters)
+local me  -- this character's own part of it: db.chars[name-realm]
+local CharKey, ClaimLegacyKnown
 
 local DEFAULTS = {
     vendors = {},       -- [npc key] = { name, mapID, x, y, zone, seen, items = { [itemID] = {...} } }
     trainers = {},      -- [npc key] = { name, mapID, x, y, zone, seen, services = { [name] = {...} } }
-    known = {},         -- [lowercased recipe name] = true, from your profession windows
-    knownProf = {},     -- [profession] = true once its window has been read
-    knownIDs = {},      -- [recipe spellID] = true, from your profession windows
+    chars = {},         -- ["Name-Realm"] = { known, knownIDs, knownProf, profs, class, level, ... }
     lowWindow = 25,     -- hide recipes more than this many skill points below yours (-1 = show all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
@@ -24,6 +24,7 @@ local DEFAULTS = {
     autoShow = true,        -- show the card when you arrive near recipes for you
     sound = true,           -- ...with a soft ping
     soundPinnedOnly = false, -- ...only when a starred recipe is there
+    altRecipes = true,      -- also list vendor recipes your other characters could use
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     keepPill = true,        -- leave the small reminder after the card closes
     hideInCombat = true,
@@ -216,10 +217,10 @@ end
 function ns.MarkKnown(recipeName, fromWindow)
     if type(recipeName) == "string" and not Secret(recipeName) and recipeName ~= "" then
         local lower = recipeName:lower()
-        db.known[lower] = true
+        me.known[lower] = true
         if fromWindow then
             local prof = SeedProfOf(lower)
-            if prof then db.knownProf[prof] = true end
+            if prof then me.knownProf[prof] = true end
         end
     end
 end
@@ -234,9 +235,9 @@ local function CacheKnownTradeSkill()
             ns.MarkKnown(Clean(info.name), true)
             local recipeID = Clean(info.recipeID) or id
             if type(recipeID) == "number" then
-                db.knownIDs[recipeID] = true
+                me.knownIDs[recipeID] = true
                 local prof = SeedProfOf(recipeID)
-                if prof then db.knownProf[prof] = true end
+                if prof then me.knownProf[prof] = true end
             end
         end
     end
@@ -258,13 +259,13 @@ local LEARN_PATTERN = ns.FormatToPattern(ERR_LEARN_RECIPE_S or "You have learned
 local LEARN_SPELL_PATTERN = ns.FormatToPattern(ERR_LEARN_SPELL_S or "You have learned a new spell: %s.")
 
 function ns.IsKnown(entry)
-    if entry.recipe and db.known[entry.recipe:lower()] then return true end
+    if entry.recipe and me.known[entry.recipe:lower()] then return true end
     -- Names can differ between Classic and Forever; the recipe's spell ID can't
     if entry.learnID then
-        if db.knownIDs[entry.learnID] then return true end
+        if me.knownIDs[entry.learnID] then return true end
         if IsPlayerSpell then
             local ok, has = pcall(IsPlayerSpell, entry.learnID)
-            if ok and Clean(has) then db.knownIDs[entry.learnID] = true return true end
+            if ok and Clean(has) then me.knownIDs[entry.learnID] = true return true end
         end
     end
     if entry.itemID then
@@ -289,8 +290,8 @@ function ns.DetectKnown()
         if not spellID or spellID == 0 or not profs[prof] then return end
         local ok, has = pcall(IsPlayerSpell, spellID)
         if ok and Clean(has) then
-            db.knownIDs[spellID] = true
-            db.knownProf[prof] = true
+            me.knownIDs[spellID] = true
+            me.knownProf[prof] = true
             answered = true
         end
     end
@@ -613,18 +614,72 @@ function ns.MissingRequirement(entry)
     end
 end
 
+-- Your other characters (same faction) who could learn this recipe right now and
+-- don't know it yet. Only characters whose known recipes we've read count, so we
+-- never tell you to send something they already have.
+function ns.AltsFor(entry)
+    if not (db and db.chars and entry and entry.prof) then return nil end
+    local out
+    local myFaction = me and me.faction
+    for key, char in pairs(db.chars) do
+        if key ~= ns.charKey and type(char) == "table" and char.profs and char.knownProf
+            and (not myFaction or not char.faction or char.faction == myFaction) then
+            local p = char.profs[entry.prof]
+            local req = entry.req or 0
+            if p and char.knownProf[entry.prof] and req <= p.rank
+                and ((db.lowWindow or -1) < 0 or req >= p.rank - db.lowWindow) then
+                local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
+                    or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
+                if not knows then
+                    out = out or {}
+                    out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class,
+                        rank = p.rank }
+                end
+            end
+        end
+    end
+    if out then table.sort(out, function(a, b) return a.name < b.name end) end
+    return out
+end
+
+local function AltNames(alts)
+    local names = {}
+    for _, a in ipairs(alts) do names[#names + 1] = a.name end
+    return table.concat(names, ", ")
+end
+ns.AltNames = AltNames
+
 function ns.Errands(mapID, zone, px, py)
     local profs = ns.Professions()
     local level = UnitLevel and Clean(UnitLevel("player")) or 60
     local list = { unread = {} }
     local unreadSeen = {}
 
+    local function ConsiderForAlts(entry, place, ignoreKey)
+        if not db.altRecipes or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
+        local alts = ns.AltsFor(entry)
+        if not alts then return end
+        list[#list + 1] = {
+            kind = "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
+            prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
+            cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
+            builtIn = entry.builtIn, exactPrice = entry.exactPrice, npcKey = place.key,
+            yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
+            blockedBy = ns.MissingRequirement(entry),
+            dist = (px and py and place.mapID == mapID and place.x and place.y)
+                and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
+        }
+    end
+
     local function Consider(entry, place, kind, ignoreKey, builtIn)
+        if kind == "vendor" then ConsiderForAlts(entry, place, ignoreKey) end
         local prof = profs[entry.prof]
         if not prof or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         if kind == "vendor" and not db.includeVendors then return end
         if kind == "trainer" and not db.includeTrainers then return end
-        if builtIn and not db.knownProf[entry.prof] then
+        if builtIn and not me.knownProf[entry.prof] then
             -- We don't know which of these you have yet: ask for the window once
             if not unreadSeen[entry.prof] then
                 unreadSeen[entry.prof] = true
@@ -722,7 +777,7 @@ function ns.Errands(mapID, zone, px, py)
     -- The same recipe from several NPCs: keep the nearest (your own scans win a tie)
     local best, order = {}, {}
     for _, errand in ipairs(list) do
-        local key = errand.recipe or errand.name or ""
+        local key = (errand.forAlt and "alt:" or "") .. (errand.recipe or errand.name or "")
         local have = best[key]
         if not have then
             best[key] = errand
@@ -746,8 +801,10 @@ function ns.Errands(mapID, zone, px, py)
         local b = profBest[e.prof]
         if not b or pin < b[1] or (pin == b[1] and color < b[2]) then profBest[e.prof] = { pin, color } end
     end
+    -- (the same profession can head both your rows and your alts' rows)
     table.sort(list, function(a, b)
-        if a.ready ~= b.ready then return a.ready end
+        if (a.forAlt and true or false) ~= (b.forAlt and true or false) then return not a.forAlt end
+        if (a.ready and true or false) ~= (b.ready and true or false) then return a.ready and true or false end
         if a.prof ~= b.prof then
             local pa, pb = profBest[a.prof], profBest[b.prof]
             if pa[1] ~= pb[1] then return pa[1] < pb[1] end
@@ -976,7 +1033,8 @@ function ns.Check(force)
     local list = ns.Errands(mapID, zone, px, py)
     local worth, pinnedHere = false, false
     for _, errand in ipairs(list) do
-        if errand.npcKey and newly[errand.npcKey] and (errand.ready or db.autoShowSoon) then
+        if errand.npcKey and newly[errand.npcKey]
+            and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) then
             worth = true
             if errand.pinned then pinnedHere = true end
         end
@@ -998,6 +1056,119 @@ end
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
+
+---------------------------------------------------------------------------
+-- Characters: each one keeps its own known recipes; a few facts about all of them
+-- are kept so the card can say "your hunter could use this"
+---------------------------------------------------------------------------
+
+CharKey = function()
+    local name = UnitName and Clean(UnitName("player"))
+    local realm = (GetNormalizedRealmName and Clean(GetNormalizedRealmName()))
+        or (GetRealmName and Clean(GetRealmName())) or ""
+    if type(name) ~= "string" then return "me" end
+    return name .. "-" .. (type(realm) == "string" and realm or "")
+end
+
+-- Before 0.7 the known lists were shared by the whole account. Give them to the
+-- first character who actually has one of those professions, then retire them.
+ClaimLegacyKnown = function()
+    local legacyProf = db.knownProf
+    if type(legacyProf) ~= "table" or not next(legacyProf) then
+        db.known, db.knownIDs, db.knownProf = nil, nil, nil
+        return
+    end
+    local mine = ns.Professions()
+    local match = false
+    for prof in pairs(legacyProf) do if mine[prof] then match = true break end end
+    if not match then return end
+    for k, v in pairs(db.known or {}) do me.known[k] = v end
+    for k, v in pairs(db.knownIDs or {}) do me.knownIDs[k] = v end
+    for k, v in pairs(legacyProf) do if mine[k] then me.knownProf[k] = v end end
+    db.known, db.knownIDs, db.knownProf = nil, nil, nil
+end
+
+-- What this character is: for the alt nudges
+function ns.SnapshotCharacter()
+    if not me then return end
+    local _, classFile = UnitClass and UnitClass("player")
+    me.name = UnitName and Clean(UnitName("player")) or me.name
+    me.class = Clean(classFile) or me.class
+    me.level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or me.level
+    me.faction = UnitFactionGroup and Clean(UnitFactionGroup("player")) or me.faction
+    local profs = {}
+    for name, p in pairs(ns.Professions()) do profs[name] = { rank = p.rank, max = p.max } end
+    if next(profs) then me.profs = profs end
+    me.seen = time and time() or me.seen
+end
+
+-- What a recipe item teaches, from the built-in data or the game itself
+local recipeByItem
+function ns.RecipeInfoForItem(itemID)
+    if type(itemID) ~= "number" then return nil end
+    local S = ns.SEED
+    if S and not recipeByItem then
+        recipeByItem = {}
+        for _, v in pairs(S.vendors) do
+            for _, row in ipairs(v[4]) do
+                local item = S.items[row[1]]
+                if item and not recipeByItem[row[1]] then
+                    recipeByItem[row[1]] = { itemID = row[1], name = item[1], recipe = ns.RecipeFromItemName(item[1]),
+                        prof = S.profs[row[2]], req = row[3], learnID = (row[7] and row[7] ~= 0) and row[7] or nil }
+                end
+            end
+        end
+    end
+    if recipeByItem and recipeByItem[itemID] then return recipeByItem[itemID] end
+    local infoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not infoInstant then return nil end
+    local ok, _, _, subType, _, _, classID = pcall(infoInstant, itemID)
+    subType = ok and Clean(subType)
+    if not ok or classID ~= RECIPE_CLASS or type(subType) ~= "string" then return nil end
+    local name = C_Item and C_Item.GetItemNameByID and Clean(C_Item.GetItemNameByID(itemID))
+    if type(name) ~= "string" then return nil end
+    local _, req = ns.ReadTooltipData(TooltipForItemID(itemID), subType)
+    return { itemID = itemID, name = name, recipe = ns.RecipeFromItemName(name), prof = subType, req = req or 0 }
+end
+
+-- You looted (or were given) a recipe one of your other characters could use
+local LOOT_PATTERNS = {}
+for _, fmt in ipairs({ LOOT_ITEM_SELF or "You receive loot: %s.", LOOT_ITEM_PUSHED_SELF or "You receive item: %s.",
+    LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.", LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d." }) do
+    LOOT_PATTERNS[#LOOT_PATTERNS + 1] = ns.FormatToPattern(fmt)
+end
+function ns.OnLoot(message)
+    if not (db and db.altRecipes) or type(message) ~= "string" or Secret(message) then return end
+    local link
+    for _, pattern in ipairs(LOOT_PATTERNS) do
+        link = message:match(pattern)
+        if link then break end
+    end
+    local itemID = link and tonumber(link:match("item:(%d+)"))
+    local info = ns.RecipeInfoForItem(itemID)
+    if not info then return end
+    local alts = ns.AltsFor(info)
+    if not alts then return end
+    ns.Print(string.format("%s can learn %s. Mail it to %s!", AltNames(alts), link,
+        #alts == 1 and "them" or "one of them"))
+    if PlaySound and SOUNDKIT and db.sound then pcall(PlaySound, SOUNDKIT.MAP_PING or SOUNDKIT.UI_WORLDQUEST_START) end
+end
+
+-- One line on recipe tooltips (bags, auction house, vendors): which of your other
+-- characters could learn it
+function ns.HookRecipeTooltips()
+    if not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType) then return end
+    pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tooltip, data)
+        if not (db and db.altRecipes) or tooltip ~= GameTooltip then return end
+        local itemID = data and Clean(data.id)
+        local info = ns.RecipeInfoForItem(itemID)
+        if not info then return end
+        local alts = ns.AltsFor(info)
+        if alts then
+            tooltip:AddLine("One More Thing: " .. AltNames(alts) .. " can learn this", 0.5, 0.75, 1, true)
+        end
+    end)
+end
 
 local knownPending = false
 local trainerPending = false
@@ -1024,6 +1195,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
             if db[key] == nil then db[key] = (type(value) == "table") and {} or value end
         end
         ns.db = db
+        ns.charKey = CharKey()
+        me = db.chars[ns.charKey] or {}
+        db.chars[ns.charKey] = me
+        me.known, me.knownIDs, me.knownProf = me.known or {}, me.knownIDs or {}, me.knownProf or {}
+        ns.me = me
         -- 0.4.0 narrowed the default ranges; move anyone still on the old defaults
         if (db.defaultsRev or 0) < 2 then
             if db.soonWindow == 15 then db.soonWindow = 10 end
@@ -1034,9 +1210,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED",
             "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW", "TRAINER_UPDATE",
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
-            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB" }) do
+            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT" }) do
             pcall(self.RegisterEvent, self, e)
         end
+        ns.HookRecipeTooltips()
         -- The arrival check: once a second, cheap (it only measures distances)
         if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Check(false) end) end
         self:UnregisterEvent("ADDON_LOADED")
@@ -1067,12 +1244,19 @@ frame:SetScript("OnEvent", function(self, event, arg1)
             end
         end
     elseif event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
-        C_Timer.After(1, function() ns.DetectKnown(); if ns.RefreshCard then ns.RefreshCard() end end)
+        C_Timer.After(1, function()
+            ns.DetectKnown(); ns.SnapshotCharacter()
+            if ns.RefreshCard then ns.RefreshCard() end
+        end)
+    elseif event == "CHAT_MSG_LOOT" then
+        ns.OnLoot(arg1)
     elseif event == "PLAYER_REGEN_DISABLED" then
         if db.hideInCombat and ns.Collapse then ns.Collapse() end
     else
         if event == "PLAYER_ENTERING_WORLD" then
+            ClaimLegacyKnown()
             ns.DetectKnown()
+            ns.SnapshotCharacter()
             if not db.onboarded and ns.ShowWelcome then
                 C_Timer.After(3, ns.ShowWelcome)
             end
@@ -1156,7 +1340,7 @@ SlashCmdList.ONEMORETHING = function(msg)
             ns.Print(string.format("built-in list: %d recipe vendors and %d trainers (ForeverDB %s).", sv, st, ns.SEED.build))
         end
         local read = {}
-        for prof in pairs(db.knownProf) do read[#read + 1] = prof end
+        for prof in pairs(me.knownProf) do read[#read + 1] = prof end
         table.sort(read)
         ns.Print("professions I've read: " .. (#read > 0 and table.concat(read, ", ") or "none yet (open each profession window once)"))
     elseif cmd == "unhide" then

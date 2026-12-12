@@ -148,14 +148,14 @@ local n = 0 for _ in pairs(v.items) do n = n + 1 end
 assert(n == 6, "6 recipes (potion skipped), got " .. n)
 assert(v.items[101].req == 140 and v.items[101].recipe == "Enchant Bracer - Lesser Strength")
 assert(v.items[107].cost == "120 Merchant's Favor", "favor cost: " .. tostring(v.items[107].cost))
-assert(ns.db.known["something known"], "known at scan")
+assert(ns.me.known["something known"], "known at scan")
 
 -- Trainer
 NPC_NAME, NPC_GUID = "Kitta Firewind", "Creature-0-1-2-3-11072-0000"
 OnEvent(eventFrame, "TRAINER_SHOW"); RunTimers()
 local t = ns.db.trainers["npc11072"]
 assert(t and t.services["Enchant Chest - Greater Intellect"] and not t.services["Enchanting"], "trainer services")
-assert(ns.db.known["enchant chest - minor stats"], "used marks known")
+assert(ns.me.known["enchant chest - minor stats"], "used marks known")
 
 -- Profession window caches known
 OnEvent(eventFrame, "TRADE_SKILL_SHOW"); RunTimers()
@@ -174,7 +174,7 @@ assert(not has("Blacksmith Thing"), "no blacksmithing")
 assert(has("Enchant Chest - Greater Intellect").ready, "trainer ready")
 assert(has("Enchant Boots - Stamina") and not has("Enchant Boots - Stamina").ready, "trainer soon")
 -- Built-in data: Enchanting window read, so Stormwind's built-in enchanting entries appear
-assert(ns.db.knownProf["Enchanting"], "enchanting window read via seed names")
+assert(ns.me.knownProf["Enchanting"], "enchanting window read via seed names")
 local seeded = 0 for _, e in ipairs(list) do if e.builtIn then seeded = seeded + 1 end end
 print("SEEDED ROWS IN SW (Enchanting only): " .. seeded)
 -- Ironforge: built-in only; Tailoring and Cooking not read yet -> unread hint
@@ -202,7 +202,7 @@ ns.HideAll(); TICK(); OnEvent(eventFrame, "ZONE_CHANGED"); RunTimers(); TICK()
 assert(not card._shown, "not re-shown same visit")
 -- Learn via chat removes the row
 OnEvent(eventFrame, "CHAT_MSG_SYSTEM", "You have learned how to create a new item: Enchant Bracer - Lesser Strength.")
-assert(ns.db.known["enchant bracer - lesser strength"])
+assert(ns.me.known["enchant bracer - lesser strength"])
 -- Secret chat text ignored safely
 OnEvent(eventFrame, "CHAT_MSG_SYSTEM", "SECRET")
 -- Ignore a row
@@ -232,11 +232,11 @@ local filtered = ns.Errands(1453, "Stormwind City")
 for _, e in ipairs(filtered) do assert((e.req or 0) >= 150, "low filter: " .. e.recipe) end
 print("SW with low filter 40: " .. #filtered .. " rows; first: " .. (filtered[1] and (filtered[1].recipe .. " " .. filtered[1].req) or "none"))
 -- learned via spell ID even when names differ
-ns.db.knownIDs[7428] = true
+ns.me.knownIDs[7428] = true
 print("LOW FILTER + ID TESTS PASSED")
 SlashCmdList.ONEMORETHING("demo")
 local c = _G.OneMoreThingCard
-assert(c.soonHeader._shown and c.soonHeader._text == "Coming soon", "soon header")
+assert(c.sections[1].header._shown and c.sections[1].header._text == "Coming soon", "soon header")
 print("DEMO subtitle: " .. c.subtitle._text)
 print("SOON SECTION OK")
 -- v0.3 toggles
@@ -261,8 +261,8 @@ ns.panel._scripts.OnShow(ns.panel)
 print("PANEL REFRESH OK")
 
 -- 0.4.0: auto-detect and welcome
-ns.db.knownProf = {}
-assert(ns.DetectKnown() == true and ns.db.knownProf["Enchanting"], "auto-detect via IsPlayerSpell")
+ns.me.knownProf = {}
+assert(ns.DetectKnown() == true and ns.me.knownProf["Enchanting"], "auto-detect via IsPlayerSpell")
 assert(ns.IsKnown({ recipe = "Whatever", learnID = 13419 }), "known by spell id")
 ns.ShowWelcome()
 assert(_G.OneMoreThingWelcome._shown, "welcome shown")
@@ -295,7 +295,7 @@ Away(); Arrive(); assert(c._shown and pinged == 1, "ping on pop-up")
 ns.db.sound = false; Away(); Arrive(); assert(c._shown and pinged == 1, "no ping when off")
 ns.db.sound = true
 -- Out in the wild: Dalria in Astranaar (Ashenvale) pops it up only when you're close
-ns.db.lowWindow = -1; ns.db.known = {}; ns.db.knownIDs = {}; ns.db.knownProf["Enchanting"] = true
+ns.db.lowWindow = -1; ns.me.known = {}; ns.me.knownIDs = {}; ns.me.knownProf["Enchanting"] = true
 ns.db.vendors["npc3954"] = nil
 Away(); ns.HideAll()
 MAPID, ZONE = 1440, "Ashenvale"; PX, PY = 0.80, 0.80; TICK()
@@ -350,14 +350,14 @@ PX, PY = nil, nil
 print("TRAINER SCAN PASSED")
 
 -- Forever's order: (name, type, icon, 0, group). "used" must still count as known.
-ns.db.trainers = {}; ns.db.known = {}
+ns.db.trainers = {}; ns.me.known = {}
 NPC_NAME, NPC_GUID = "Melanie Sable", "Creature-0-1-2-3-999001-0000"
 local realInfo = GetTrainerServiceInfo
 GetTrainerServiceInfo = function(i) return TRAINER[i][1], TRAINER[i][2], 135913, 0, "Weapon Enchants" end
 OnEvent(eventFrame, "TRAINER_SHOW"); RunTimers()
 local mel = ns.db.trainers["npc999001"]
 assert(mel and mel.services["Enchant Chest - Greater Intellect"], "Forever order: available saved")
-assert(not mel.services["Enchant Chest - Minor Stats"] and ns.db.known["enchant chest - minor stats"], "Forever order: used marked known")
+assert(not mel.services["Enchant Chest - Minor Stats"] and ns.me.known["enchant chest - minor stats"], "Forever order: used marked known")
 assert(ns.db.lastScan.used == 1, "already known counted")
 assert(ns.db.lastScan.sample:find("/ available /", 1, true), "type read: " .. ns.db.lastScan.sample)
 GetTrainerServiceInfo = realInfo
@@ -365,8 +365,8 @@ print("FOREVER TRAINER ORDER PASSED")
 
 -- Smarter card: best first, stars, show all
 MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil
-ns.db.pins = {}; ns.db.lowWindow = -1; ns.db.known = {}; ns.db.knownIDs = {}
-ns.db.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
+ns.db.pins = {}; ns.db.lowWindow = -1; ns.me.known = {}; ns.me.knownIDs = {}
+ns.me.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
 local sw = ns.Errands(1453, "Stormwind City")
 assert(#sw > 2, "Stormwind has rows: " .. #sw)
 -- ready rows come first, and within a profession the skill-up colors never get worse
@@ -420,8 +420,8 @@ ns.ShowCard({ fake[1], fake[2] }, "Testville"); assert(not card.showAll._shown, 
 print("SMARTER CARD PASSED")
 
 -- Merchant's Favor and reputation: can't buy it yet means not "ready"
-ns.db.known, ns.db.knownIDs, ns.db.lowWindow, ns.db.pins = {}, {}, -1, {}
-ns.db.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
+ns.me.known, ns.me.knownIDs, ns.db.lowWindow, ns.db.pins = {}, {}, -1, {}
+ns.me.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
 local favor = 12
 C_CurrencyInfo = C_CurrencyInfo or {}
 C_CurrencyInfo.GetCurrencyInfo = function(id) if id == 3402 then return { name = "Merchant's Favor", quantity = favor } end end
@@ -445,3 +445,49 @@ assert(ns.MissingRequirement({ repNeeded = "needs Friendly with Azeroth Commerce
 ns.ShowCard({ { recipe = "Pattern X", prof = "Tailoring", rank = 150, req = 100, ready = false,
   blockedBy = "needs 30 Favor (you have 12)", who = "Mivin", kind = "vendor", cost = "30 Favor" } }, "Three Corners")
 print("FAVOR AND REPUTATION PASSED")
+
+-- Characters and alts
+assert(ns.me and ns.charKey, "this character has its own part: " .. tostring(ns.charKey))
+-- legacy account-wide lists move to the first character who has those professions
+ns.db.known, ns.db.knownIDs, ns.db.knownProf = { ["legacy recipe"] = true }, { [999] = true }, { Tailoring = true }
+OnEvent(eventFrame, "PLAYER_ENTERING_WORLD"); RunTimers()
+assert(ns.me.known["legacy recipe"] and ns.me.knownIDs[999] and ns.db.known == nil, "legacy lists claimed")
+assert(ns.me.profs and ns.me.profs.Tailoring, "snapshot of my professions")
+-- an alt with Tailoring who has read their recipes
+ns.me.known, ns.me.knownIDs = {}, {}
+ns.db.lowWindow, ns.db.altRecipes, ns.db.ignored = -1, true, {}
+ns.db.chars["Brightwing-Test"] = { name = "Brightwing", class = "HUNTER", faction = ns.me.faction,
+  profs = { Tailoring = { rank = 150, max = 225 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
+ns.db.chars["Hordey-Test"] = { name = "Hordey", faction = "Horde", profs = { Tailoring = { rank = 150 } },
+  knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
+if not ns.me.faction then ns.db.chars["Hordey-Test"] = nil end
+local sw = ns.Errands(1453, "Stormwind City")
+local altRow
+for _, e in ipairs(sw) do if e.forAlt then altRow = e break end end
+assert(altRow and altRow.forAlt == "Brightwing", "alt row for Brightwing: " .. tostring(altRow and altRow.forAlt))
+assert(altRow.kind == "vendor", "only vendor recipes for alts")
+-- alts come after your own rows
+local seenAlt = false
+for _, e in ipairs(sw) do if e.forAlt then seenAlt = true else assert(not seenAlt, "alt rows last") end end
+-- an alt who already knows it isn't told
+ns.db.chars["Brightwing-Test"].known[altRow.recipe:lower()] = true
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not (e.forAlt and e.recipe == altRow.recipe), "alt knows it") end
+ns.db.chars["Brightwing-Test"].known = {}
+-- the card has a section for them
+ns.ShowCard(sw, "Stormwind City")
+local cardAlt = false
+for _, sec in ipairs(_G.OneMoreThingCard.sections) do if sec.header._shown and sec.header._text == "For your other characters" then cardAlt = true end end
+assert(cardAlt or #sw > 12, "alt section shown")
+-- looting a recipe your alt can use
+local said
+local realPrint = ns.Print; ns.Print = function(msg) said = msg end
+ns.OnLoot("You receive loot: |cff1eff00|Hitem:" .. altRow.itemID .. "::|h[" .. altRow.name .. "]|h|r.")
+ns.Print = realPrint
+assert(said and said:find("Brightwing can learn", 1, true), "loot nudge: " .. tostring(said))
+print("LOOT NUDGE: " .. said)
+-- turned off
+ns.db.altRecipes = false
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not e.forAlt, "alts off") end
+ns.db.altRecipes = true
+ns.db.chars["Brightwing-Test"], ns.db.chars["Hordey-Test"] = nil, nil
+print("ALTS PASSED")

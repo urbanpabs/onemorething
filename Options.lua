@@ -160,6 +160,9 @@ local function BuildPanel()
         nil, function() return db.includeVendors end, function(v) db.includeVendors = v end)
     controls.trainers = Checkbox(panel, "Recipes taught by trainers",
         nil, function() return db.includeTrainers end, function(v) db.includeTrainers = v end)
+    controls.alts = Checkbox(panel, "Vendor recipes my other characters could use",
+        "Log in once on each character so I know their professions and recipes. Then you'll see what to buy and mail them.",
+        function() return db.altRecipes end, function(v) db.altRecipes = v end)
     controls.showSoon = Checkbox(panel, "Show \"Coming soon\" recipes",
         "Recipes that need a little more skill, with how many points to go.",
         function() return db.showSoon end, function(v) db.showSoon = v end)
@@ -174,7 +177,7 @@ local function BuildPanel()
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end)
 
     local left = { when, controls.autoShow, controls.autoShowSoon, controls.sound, controls.soundPinned, controls.keepPill, controls.hideInCombat,
-        controls.collapse, what, controls.vendors, controls.trainers, controls.showSoon, controls.soon,
+        controls.collapse, what, controls.vendors, controls.trainers, controls.alts, controls.showSoon, controls.soon,
         controls.showLow, controls.low }
     Stack(left, panel, 16, -72, 4)
 
@@ -230,7 +233,7 @@ local function BuildPanel()
                 profBoxes[i] = box
             end
             box.label:SetText(string.format("%s  |cff9d9d9d%d|r%s", name, profs[name].rank,
-                db.knownProf[name] and "" or "  |cffffb347(open its window once)|r"))
+                ns.me.knownProf[name] and "" or "  |cffffb347(open its window once)|r"))
             box.label:SetWidth(170)
             box.label:SetJustifyH("LEFT")
             box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil end)

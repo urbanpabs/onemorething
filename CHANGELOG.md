@@ -8,6 +8,9 @@
 - "Show all" replaces "+N more": the full list opens on the card and scrolls with the mouse wheel. "Show fewer" puts it back.
 - When several NPCs teach the same recipe, the card points you to the nearest one.
 - Recipes bought with Merchant's Favor show their Favor cost, and only count as ready when you have enough Favor and the reputation they need. Otherwise the card says what's missing, like "needs 30 Favor (you have 12)" or "needs Friendly with Azeroth Commerce Authority".
+- Alts: each character keeps its own known recipes (before, the whole account shared one list, so an alt looked like it knew everything your main knew). Your old list moves to the first character who logs in with those professions.
+- "For your other characters": vendor recipes one of your other characters could learn show up on the card in their own section, with who can use them. Log in once on each character so One More Thing knows their professions and recipes.
+- Loot or receive a recipe your alt could use, and you get a chat note to mail it to them. Recipe tooltips (bags, auction house) say which of your characters can learn it.
 - Trainer recipes show the game's own recipe tooltip (with what it makes) when the game offers one.
 
 ## v0.6.1
