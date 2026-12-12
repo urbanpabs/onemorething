@@ -572,6 +572,10 @@ for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.recipe == "Appren
 assert(herb and herb.untrained and herb.ready, "untrained Herbalism: Apprentice here")
 IsPlayerSpell = function() return true end
 for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalist", "trained: nothing to do") end
+-- Journeyman trained: the Apprentice spell is replaced, but that's not "untrained" (CookieCurse, Fishing)
+profInfo[9] = {"Herbalism", 5, 60, 150}
+IsPlayerSpell = function(id) return id ~= 2366 end
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalist", "journeyman: no apprentice row") end
 GetProfessions, IsPlayerSpell, profInfo[9] = realProfs, nil, nil
 print("SKILL CAPS PASSED")
 

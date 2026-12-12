@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Fishing, Herbalism and Skinning: after you train Journeyman or higher, the card no longer offers Apprentice again. Thanks to CookieCurse.
+
 ## v0.9.5
 
 - Starring a recipe for your other characters, or from a watched profession, now works. Before, clicking the star seemed to do nothing on those rows. Thanks to CookieCurse.

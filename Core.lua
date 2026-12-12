@@ -848,7 +848,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             local max = prof.max or 0
             -- A profession from a book can show up without its gathering spell (Herb Gathering,
             -- Skinning...): only the Apprentice training gives it
-            if cap == 75 and ns.NO_WINDOW[profName] and entry.learnID and IsPlayerSpell then
+            -- Training a higher rank replaces the Apprentice spell, so its spell is gone then too:
+            -- only a cap still at Apprentice (75) can mean "never trained"
+            if cap == 75 and max <= 75 and ns.NO_WINDOW[profName] and entry.learnID and IsPlayerSpell then
                 local ok, has = pcall(IsPlayerSpell, entry.learnID)
                 untrained = ok and has == false
             end
