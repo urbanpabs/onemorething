@@ -78,3 +78,6 @@ jobs:
         run: lua5.1 tests/harness.lua
       - name: Package and upload
         uses: BigWigsMods/packager@v2
+        with:
+          # Name files and CurseForge labels like v0.6.0 (the packager adds "-forever" by default)
+          args: -n "{package-name}-{project-version}:{project-version}"
