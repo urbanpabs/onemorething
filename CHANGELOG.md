@@ -1,5 +1,9 @@
 # One More Thing
 
+## v0.7.1
+
+- BoP and BoE labels now show the first time the card opens. Before, a recipe the game hadn't loaded yet showed no label until later.
+
 ## v0.7.0
 
 - Collect them all: recipes far below your skill now show by default (they're still recipes you don't have). Settings can hide them again. Recipes with no skill-up don't pop the card up by themselves unless you turn that on.

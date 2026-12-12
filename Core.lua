@@ -1144,9 +1144,26 @@ function ns.BindType(itemID)
     if not getInfo then return nil end
     local ok, bind = pcall(function() return select(14, getInfo(itemID)) end)
     bind = ok and Clean(bind)
-    if type(bind) ~= "number" then return nil end
+    if type(bind) ~= "number" then
+        ns.LoadItemSoon(itemID)
+        return nil
+    end
     bindCache[itemID] = BIND_NAMES[bind] or "none"
     return bindCache[itemID]
+end
+-- The game hasn't loaded this item yet: ask for it, then redraw the card once
+-- (a few tries at most, so an item that never loads can't loop)
+local loadTries, loadPending = {}, false
+function ns.LoadItemSoon(itemID)
+    loadTries[itemID] = (loadTries[itemID] or 0) + 1
+    if loadTries[itemID] > 3 then return end
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+    if loadPending or not (C_Timer and C_Timer.After) then return end
+    loadPending = true
+    C_Timer.After(1, function()
+        loadPending = false
+        if ns.RefreshCard then ns.RefreshCard() end
+    end)
 end
 function ns.BindText(bind)
     return (bind == "pickup" and "BoP") or (bind == "equip" and "BoE") or (bind == "use" and "BoU") or nil

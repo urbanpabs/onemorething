@@ -486,7 +486,15 @@ ns.OnLoot("You receive loot: |cff1eff00|Hitem:" .. altRow.itemID .. "::|h[" .. a
 ns.Print = realPrint
 assert(said and said:find("Brightwing can learn", 1, true), "loot nudge: " .. tostring(said))
 print("LOOT NUDGE: " .. said)
--- soulbound or not
+-- soulbound or not: an item the game hasn't loaded yet gets asked for, then the card redraws
+local requested, redrawn = {}, false
+C_Item.RequestLoadItemDataByID = function(id) requested[id] = true end
+local realRefresh = ns.RefreshCard; ns.RefreshCard = function() redrawn = true end
+BIND = {}
+assert(ns.BindType(777777) == nil and requested[777777], "unloaded item requested")
+RunTimers()
+assert(redrawn, "card redraws once the item loads")
+ns.RefreshCard = realRefresh
 BIND = { [altRow.itemID] = 1 }
 for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
   if e.forAlt and e.itemID == altRow.itemID then
