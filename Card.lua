@@ -196,11 +196,6 @@ local function GetRow(index)
         ns.RefreshCard()
     end)
     row.pin:SetScript("OnClick", function(self)
-        -- One click, one toggle: with the Gamepad UI on, a single mouse click can reach the
-        -- button twice, which starred and un-starred it at once (hide and waypoint don't mind)
-        local now = GetTime and GetTime() or 0
-        if type(self.lastToggle) == "number" and now - self.lastToggle < 0.4 then return end
-        self.lastToggle = now
         local parent = self:GetParent()
         if parent.variants then
             -- star (or un-star) every version at once
