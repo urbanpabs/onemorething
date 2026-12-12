@@ -314,7 +314,7 @@ end
 local netDir = os.getenv("FDBNET_DATA")
 if netDir then
   local net = {}
-  for _, f in ipairs({ "Recipes.lua" }) do
+  for _, f in ipairs({ "Recipes.lua", "NPCs.lua" }) do
     local c = assert(loadfile(netDir .. "/" .. f)); setfenv(c, setmetatable({}, { __index = _G })); c("ForeverDB", net)
   end
   local netSkill = {}
@@ -337,6 +337,19 @@ if netDir then
     end
     v[4] = keep
   end
+  -- Vendors from later game versions (Season of Discovery, The Burning Crusade: NPC numbers from
+  -- 17000 up) that ForeverDB.net has never heard of aren't in Forever (Marcy Baker, Dec 12)
+  local goneVendors = 0
+  if net.npcs then
+    for npc in pairs(vendors) do
+      if npc >= 17000 and not net.npcs[npc] then
+        local seenHere = false
+        for key in pairs(seenSold) do if key:match("^" .. npc .. ":") then seenHere = true break end end
+        if not seenHere then vendors[npc] = nil; goneVendors = goneVendors + 1 end
+      end
+    end
+  end
+  print("ForeverDB.net: vendors from later game versions, dropped", goneVendors)
   print("ForeverDB.net: trainer skills taken from it", skillFromNet, "skills from where they turn yellow", skillFromYellow,
     "vendor recipes it marks as not in Forever, dropped", dropped)
 end
