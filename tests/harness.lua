@@ -639,6 +639,14 @@ do
   assert(not low["Ainethil"], "Ainethil isn't offered at 50")
   assert(low["Sylvanna Forestmoon"] or low["Milla Fairancora"], "someone who will teach you is")
   assert(From(130)["Ainethil"], "Ainethil at 130")
+  -- Forever's new recipes: no skill in the data, so it's taken from when they turn yellow
+  local function Magenta(rank)
+    profInfo[9][3] = rank
+    for _, e in ipairs(ns.Errands(1457, "Darnassus", 0.5, 0.5)) do if e.recipe == "Magenta Dye" then return e end end
+  end
+  assert(not Magenta(50), "Magenta Dye isn't offered at 50 (it needs 120)")
+  local m = Magenta(115)
+  assert(m and m.req == 120 and not m.ready, "coming soon at 115, needs 120")
   GetProfessions, profInfo[9] = realProfs, nil
   ns.me.knownProf.Alchemy = nil
 end

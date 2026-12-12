@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Watched rows say who already knows the recipe, like "Rime knows it" or "you know it" (hover for more).
+- Forever's new trainer recipes (Magenta Dye, Viridian Dye and others) were shown as learnable from skill 1. They now need the skill the trainer asks for (Magenta Dye: 120).
 - Master crafting trainers (the ones who teach Expert, like Ainethil in Darnassus) turn you away until your skill reaches that rank. The card now sends you to the trainer who will teach you (Sylvanna or Milla) instead. Once you open a trainer yourself, what you saw there is used.
 
 ## v0.9.7
