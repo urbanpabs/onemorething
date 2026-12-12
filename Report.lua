@@ -165,8 +165,10 @@ local function Build()
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -14)
     title:SetText("Report a bug")
+    frame.title = title
 
     local how = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.how = how
     how:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     how:SetWidth(528)
     how:SetJustifyH("LEFT")
@@ -184,6 +186,7 @@ local function Build()
     local what = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     what:SetPoint("TOPLEFT", frame.link, "BOTTOMLEFT", -6, -12)
     what:SetText("What the link sends (you can also paste this in a CurseForge or Reddit comment):")
+    frame.what = what
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", what, "BOTTOMLEFT", 0, -6)
     scroll:SetPoint("BOTTOMRIGHT", -32, 46)
@@ -200,6 +203,7 @@ local function Build()
     copy:SetSize(160, 22)
     copy:SetPoint("BOTTOMLEFT", 12, 12)
     copy:SetText("Copy the report instead")
+    frame.copy = copy
     copy:SetScript("OnClick", function() frame.text:SetFocus(); frame.text:HighlightText() end)
 
     local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -209,8 +213,15 @@ local function Build()
     close:SetScript("OnClick", function() frame:Hide() end)
 end
 
+local BUG_HOW = "The link is already selected: press |cffffd100Ctrl+C|r, paste it into your browser and press Submit."
+    .. " Everything is filled in for you, and no names are in it. Thank you!"
+
 function ns.ShowBugReport()
     if not frame then Build() end
+    frame.title:SetText("Report a bug")
+    frame.how:SetText(BUG_HOW)
+    frame.what:SetText("What the link sends (you can also paste this in a CurseForge or Reddit comment):")
+    frame.link:Show(); frame.copy:Show()
     local report = ns.BugReport()
     local link = ns.BugLink(report)
     frame.link.value = link
@@ -220,4 +231,50 @@ function ns.ShowBugReport()
     frame:Show()
     frame.link:SetFocus()
     frame.link:HighlightText()
+end
+
+---------------------------------------------------------------------------
+-- Data export: everything the vendors and trainers you opened really showed, in full,
+-- so it can go back into the built-in data for everyone. No player names.
+---------------------------------------------------------------------------
+
+function ns.DataExport()
+    local db = ns.db or {}
+    local lines = { string.format("One More Thing data export, v%s, %s", tostring(ns.VERSION),
+        date and date("%Y-%m-%d") or "") }
+    local keys = {}
+    for key in pairs(db.vendors or {}) do if key:match("^npc%d+$") then keys[#keys + 1] = key end end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local v, items = db.vendors[key], {}
+        for itemID, item in pairs(v.items or {}) do
+            items[#items + 1] = string.format("%d@%s%s", itemID, tostring(item.req or "?"), item.limited and "L" or "")
+        end
+        table.sort(items)
+        lines[#lines + 1] = string.format("V %s %s: %s", key:sub(4), tostring(v.name), table.concat(items, " "))
+    end
+    keys = {}
+    for key in pairs(db.trainers or {}) do if key:match("^npc%d+$") then keys[#keys + 1] = key end end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local t, services = db.trainers[key], {}
+        for name, sv in pairs(t.services or {}) do services[#services + 1] = string.format("%s@%s", name, tostring(sv.req or "?")) end
+        table.sort(services)
+        lines[#lines + 1] = string.format("T %s %s: %s", key:sub(4), tostring(t.name), table.concat(services, "; "))
+    end
+    return table.concat(lines, "\n"), #lines - 1
+end
+
+function ns.ShowDataExport()
+    if not frame then Build() end
+    local text, count = ns.DataExport()
+    frame.title:SetText("Share what you've seen")
+    frame.how:SetText(string.format("Everything the %d vendors and trainers you opened really showed. It's already selected:"
+        .. " press |cffffd100Ctrl+C|r and paste it in a comment or a bug report. No names are in it. Thank you!", count))
+    frame.what:SetText("")
+    frame.link:Hide(); frame.copy:Hide()
+    frame.text:SetText(text)
+    frame:Show()
+    frame.text:SetFocus()
+    frame.text:HighlightText()
 end

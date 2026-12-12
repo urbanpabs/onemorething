@@ -4,6 +4,7 @@
 
 - Buying recipes for your other characters, start to finish: once you buy one, its row says "in your bags, mail it to Rime". Mail it and the row goes away ("noted: on its way to Rime"). When Rime logs in, she's reminded to pick it up and learn it, until she does.
 - `/omt check`: where the built-in data differs from what the vendors and trainers you opened really showed (recipes not sold, recipes missing from the data, a different skill). The card already uses what you saw. Report a bug includes it, so one report fixes it for everyone.
+- `/omt export`: everything the vendors and trainers you opened really showed, in a window that's ready to copy, to share so the built-in data can be corrected for everyone. No names in it.
 
 ## v0.9.9
 

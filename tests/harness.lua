@@ -1027,6 +1027,13 @@ do
   SlashCmdList.ONEMORETHING("check")
   ns.Print = realPrint
   assert(#said >= 3 and said[1]:find("differ", 1, true), "/omt check prints it")
+  local export, n = ns.DataExport()
+  assert(n == 3 and export:find("V 4168 Elynna: ", 1, true) and export:find("6272@45", 1, true), "export: " .. export)
+  assert(export:find("T 11042 Sylvanna Forestmoon: ", 1, true) and export:find("Magenta Dye@120", 1, true), "trainers in the export")
+  SlashCmdList.ONEMORETHING("export")
+  assert(_G.OneMoreThingReport._shown and _G.OneMoreThingReport.title._text == "Share what you've seen", "export window")
+  ns.ShowBugReport()
+  assert(_G.OneMoreThingReport.title._text == "Report a bug", "the same window, back to reporting")
   ns.db.vendors, ns.db.trainers = {}, {}
   assert(#ns.DataCheck() == 0, "nothing opened, nothing to say")
   ns.db.vendors, ns.db.trainers = savedV, savedT

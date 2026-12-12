@@ -1850,6 +1850,8 @@ local function Command(msg)
         else
             ns.Print("currently " .. db.collapseAfter .. " seconds (0 = never). Example: /omt collapse 40")
         end
+    elseif cmd == "export" then
+        if ns.ShowDataExport then ns.ShowDataExport() end
     elseif cmd == "check" then
         local lines = ns.DataCheck()
         if #lines == 0 then
@@ -1858,7 +1860,7 @@ local function Command(msg)
             ns.Print(string.format("data check: %d vendor%s or trainer%s differ from the built-in data (the card already uses what you saw):",
                 #lines, #lines == 1 and "" or "s", #lines == 1 and "" or "s"))
             for _, line in ipairs(lines) do ns.Print("  " .. line) end
-            ns.Print("Report a bug (/omt bug) sends this along, so everyone gets the fix.")
+            ns.Print("To share it all so everyone gets the fix: /omt export")
         end
     elseif cmd == "debug" then
         local scan = ns.lastScan or db.lastScan
@@ -1936,6 +1938,7 @@ local function Command(msg)
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
         ns.Print("  /omt check - where the built-in data differs from what vendors and trainers showed you")
+        ns.Print("  /omt export - everything vendors and trainers showed you, ready to copy and share")
         ns.Print("  /omt debug - what the last trainer or vendor scan saw")
     end
 end
