@@ -8,6 +8,7 @@
 - Built-in data corrected by what was really seen in game: 43 trainer skills (Forever re-tuned many, like Bolt of Mageweave at 140, not 175), healing potions at Byancie, and 5 vendor recipes that aren't sold. Every `/omt export` you share makes the next update more accurate.
 - Built-in data from two sources now, checked against what players saw in game: ForeverDB (Dec 12: 2 more recipe vendors, 18 more mobs that drop recipes) and ForeverDB.net, whose trainer skills match the game more often and which flags 38 vendor recipes that aren't in Forever (Season of Discovery and event items, like the Invoker's patterns). What players saw always wins.
 - A clearer way to see recipes for someone else. Settings now ask why: "Also show recipes for" my other characters, a character I haven't made yet (pick its professions), or selling on the auction house (with Auctionator, worth at least an amount you choose). The card has a section for each, and every row says which. Your watch list moves to "a character I haven't made yet" by itself. This replaces "Watch professions for alts", "Only recipes I star" and "Include recipes my characters already know".
+- Opening a vendor the data says sells recipes, when none are for sale, is remembered too, so the card stops sending you there (and `/omt export` shares it).
 
 ## v0.9.9
 

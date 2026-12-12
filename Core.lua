@@ -451,8 +451,10 @@ function ns.ScanMerchant()
 
     local items, newCount = {}, 0
     local old = db.vendors[key]
-    for index = 1, MerchantCount() do
+    local listed, unread = MerchantCount(), 0
+    for index = 1, listed do
         local itemID, name, price, numAvailable, extended = MerchantItem(index)
+        if not (itemID and name) then unread = unread + 1 end
         if itemID and name then
             local infoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
             local _, _, subType, _, icon, classID = infoInstant(itemID)
@@ -492,8 +494,18 @@ function ns.ScanMerchant()
         if newCount > 0 and not old then
             ns.Print(string.format("noted %d recipe%s sold by %s.", newCount, newCount == 1 and "" or "s", npcName))
         end
-    elseif old then
-        db.vendors[key] = nil   -- no longer sells recipes
+    else
+        -- No recipes for sale. For a vendor the built-in data says sells recipes, that's worth
+        -- knowing (sold out, or the data is wrong): keep an empty record so the card stops
+        -- sending you there. Only when the whole list was read, so a slow load can't wipe a vendor.
+        local npcID = tonumber(key:match("^npc(%d+)$"))
+        local seeded = npcID and ns.SEED and ns.SEED.vendors[npcID]
+        if seeded and listed > 0 and unread == 0 then
+            db.vendors[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), items = {} }
+            if ns.MarkHere then ns.MarkHere(key) end
+        elseif old then
+            db.vendors[key] = nil   -- no longer sells recipes
+        end
     end
 end
 

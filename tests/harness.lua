@@ -1087,6 +1087,37 @@ do
 end
 print("DATA CHECK PASSED")
 
+-- A vendor the data says sells recipes, with none for sale when you look (Paula: Saenorion had no
+-- Barbaric Bracers): an empty record, so the card stops sending you there, and it's in the export
+do
+  local realMerchant, realName, realGUID = MERCHANT, NPC_NAME, NPC_GUID
+  MERCHANT = { { id = 106, name = "Healing Potion", price = 100, avail = -1, sub = "Potion", class = 0 } }
+  NPC_NAME, NPC_GUID = "Saenorion", "Creature-0-1-2-3-4225-0000"
+  MAPID, ZONE, PX, PY = 1457, "Darnassus", 0.6372, 0.2229
+  ns.ScanMerchant()
+  local rec = ns.db.vendors.npc4225
+  assert(rec and rec.items and next(rec.items) == nil, "an empty record for Saenorion")
+  for _, e in ipairs(ns.Errands(1457, "Darnassus", 0.6372, 0.2229)) do
+    assert(e.who ~= "Saenorion", "the card no longer lists his recipes: " .. tostring(e.recipe))
+  end
+  assert(ns.DataExport():find("V 4225 Saenorion:", 1, true), "the export says he sold none")
+  -- a vendor the data knows nothing about, selling no recipes: nothing saved
+  NPC_NAME, NPC_GUID = "Some Innkeeper", "Creature-0-1-2-3-99999999-0000"
+  ns.ScanMerchant()
+  assert(not ns.db.vendors.npc99999999, "no record for an ordinary vendor")
+  -- the list not loaded yet: never wipe what we had
+  ns.db.vendors.npc4225 = nil
+  MERCHANT = { { id = 999 } }
+  local realInfo = GetMerchantItemInfo
+  GetMerchantItemInfo = function() return nil end
+  NPC_NAME, NPC_GUID = "Saenorion", "Creature-0-1-2-3-4225-0000"
+  ns.ScanMerchant()
+  assert(not ns.db.vendors.npc4225, "a list that hasn't loaded saves nothing")
+  GetMerchantItemInfo = realInfo
+  MERCHANT, NPC_NAME, NPC_GUID = realMerchant, realName, realGUID
+end
+print("EMPTY VENDOR PASSED")
+
 -- Saved data from older versions (tests/fixtures): the addon must load it and draw the card
 -- without errors. 0.9.4's missing AH margin came from scans saved before "copper" existed.
 for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
