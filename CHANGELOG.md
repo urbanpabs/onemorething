@@ -4,6 +4,8 @@
 
 - "Watch professions for alts" now lists every profession. Tick one you have and every recipe shows, marked "watched": ones you already know (for alts still to come) and ones still far above your skill. Recipes you can still learn stay your own rows, never twice. Thanks to CookieCurse.
 - Waypoints for just one part of the card: each profession heading, "Coming soon" and "For your other characters" has its own map button, between one row and "Waypoints to all".
+- Under "For your other characters", recipes one of your characters can use come before watched ones.
+- A section with just one profession keeps only the section's map button.
 - While the watch list is open it takes the place of "Your professions" on the settings page.
 
 ## v0.9.6

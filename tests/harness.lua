@@ -487,6 +487,27 @@ ns.ShowCard(sw, "Stormwind City")
 local cardAlt = false
 for _, sec in ipairs(_G.OneMoreThingCard.sections) do if sec.header._shown and sec.header._text == "For your other characters" then cardAlt = true end end
 assert(cardAlt or #sw > 12, "alt section shown")
+-- in the alt section, your characters' recipes come before watched ones
+do
+  ns.db.watchProfs.Leatherworking, ns.db.watchProfs.Engineering = true, true
+  local seenWatched, nw = false, 0
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.watched then seenWatched = true; nw = nw + 1
+    elseif e.forAlt then assert(not seenWatched, "alt rows before watched rows") end
+  end
+  assert(nw > 0, "some watched rows in Stormwind")
+  -- even when a watched one is starred (it once jumped ahead of Rime's rows)
+  local w
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.watched then w = e break end end
+  ns.TogglePin(w)
+  seenWatched = false
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.watched then seenWatched = true
+    elseif e.forAlt then assert(not seenWatched, "alt rows before watched rows, starred or not") end
+  end
+  ns.TogglePin(w)
+  ns.db.watchProfs.Leatherworking, ns.db.watchProfs.Engineering = nil, nil
+end
 -- waypoints for one heading only: a profession, or a whole section
 do
   local small, own = {}, 0

@@ -517,7 +517,7 @@ function Layout()  -- (the local declared at the top)
 
     -- Everything the list could show, top to bottom (the list is already best first)
     local items = {}
-    local function Collect(wantReady, wantAlt)
+    local function Collect(wantReady, wantAlt, headed)
         local section = {}
         for _, e in ipairs(currentList) do
             if (e.forAlt and true or false) == (wantAlt or false)
@@ -525,12 +525,16 @@ function Layout()  -- (the local declared at the top)
                 section[#section + 1] = e
             end
         end
+        -- under a section heading with a single profession, the section's button is enough
+        local profCount, seen = 0, {}
+        for _, e in ipairs(section) do if e.prof and not seen[e.prof] then seen[e.prof] = true; profCount = profCount + 1 end end
+        local noWay = headed and profCount <= 1
         local lastProf, groupItem
         for _, entry in ipairs(GroupVariants(section)) do
             local e = entry.isGroup and entry.e or entry
             if e.prof ~= lastProf then
                 lastProf = e.prof
-                groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {} }
+                groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {}, noWay = noWay }
                 items[#items + 1] = groupItem
             end
             for _, m in ipairs(entry.isGroup and entry.members or { e }) do
@@ -553,13 +557,13 @@ function Layout()  -- (the local declared at the top)
     if soonCount > 0 then
         local head = { kind = "soon", h = 32, text = "Coming soon", tip = "Waypoints for everything coming soon" }
         items[#items + 1] = head
-        head.members = Collect(false)
+        head.members = Collect(false, nil, true)
     end
     if altCount > 0 then
         local head = { kind = "soon", h = 32, text = "For your other characters",
             tip = "Waypoints for everything for your other characters" }
         items[#items + 1] = head
-        head.members = Collect(nil, true)
+        head.members = Collect(nil, true, true)
     end
     local totalRows = #currentList
 
@@ -605,8 +609,10 @@ function Layout()  -- (the local declared at the top)
             local group = GetGroup(groupIndex)
             group:SetText((e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
             group:Place(12, y - 2, e.profIcon)
-            headIndex = headIndex + 1
-            PlaceHeadWay(headIndex, y - 4, item.members, "Waypoints for these " .. (e.prof or "") .. " recipes")
+            if not item.noWay then
+                headIndex = headIndex + 1
+                PlaceHeadWay(headIndex, y - 4, item.members, "Waypoints for these " .. (e.prof or "") .. " recipes")
+            end
             y = y - GROUP_HEIGHT
         elseif item.kind == "soon" then
             sectionIndex = sectionIndex + 1

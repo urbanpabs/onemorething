@@ -1052,6 +1052,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     -- (the same profession can head both your rows and your alts' rows)
     table.sort(list, function(a, b)
         if (a.forAlt and true or false) ~= (b.forAlt and true or false) then return not a.forAlt end
+        -- in that section, recipes a character of yours can use come before watched ones
+        if (a.watched and true or false) ~= (b.watched and true or false) then return not a.watched end
         if (a.ready and true or false) ~= (b.ready and true or false) then return a.ready and true or false end
         if a.prof ~= b.prof then
             local pa, pb = profBest[a.prof], profBest[b.prof]
