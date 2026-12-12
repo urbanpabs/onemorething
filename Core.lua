@@ -1047,12 +1047,12 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                         local need = p and gate[p]
                         if need and ((profs[p] and profs[p].rank) or 0) < need then spell = nil end
                         if spell then
-                            -- Forever's new recipes come without the skill they need (0 in the data).
-                            -- Trainers show it 10 points before the recipe turns yellow (Magenta Dye:
-                            -- 120, yellow at 130), so use that until you open the trainer yourself.
+                            -- A recipe still without a skill (0 in the data): use where it turns yellow.
+                            -- Right for most of Forever's new recipes, and never "ready" too early.
+                            -- (The data build already does this; this covers older data.)
                             local req = spell[3]
-                            if (req or 0) == 0 and spellID >= 1000000 and (spell[7] or 0) > 10 then
-                                req = spell[7] - 10
+                            if (req or 0) == 0 and spellID >= 1000000 and (spell[7] or 0) > 0 then
+                                req = spell[7]
                             end
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = req,

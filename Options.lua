@@ -323,8 +323,8 @@ local function BuildPanel()
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     credits:SetPoint("BOTTOMLEFT", 16, 12)
     credits:SetJustifyH("LEFT")
-    credits:SetText("Built-in data: the ForeverDB addon by Fatedfr. Forever's new trainer recipes:"
-        .. " Data from ForeverDB.net (foreverdb.net), via RecipeFinder by quaantax.")
+    credits:SetText("Built-in data: the ForeverDB addon by Fatedfr. Trainer skills and Forever's new recipes:"
+        .. " Data from ForeverDB.net (foreverdb.net), also via RecipeFinder by quaantax.")
 
     function panel:Refresh()
         for _, c in pairs(controls) do if c.Load then c:Load() end end

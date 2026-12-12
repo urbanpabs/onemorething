@@ -60,6 +60,8 @@ which the ForeverDB addon's trainer table does not have yet:
 - Data from ForeverDB.net (https://foreverdb.net), GPL v3 with an attribution term: reuse only
   with the credit "Data from ForeverDB.net" and a link to the site. ForeverDB.net is a separate
   website, not the ForeverDB addon above.
+- Taken from ForeverDB.net's own addon, "ForeverDB" by ForeverDB.net (its Data/Recipes.lua):
+  trainer skills, and which recipes are not in Forever. GNU GPL v3 with the same attribution term.
 - Taken from RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder), GNU GPL v3,
   whose Data/ForeverDB.lua is built from the ForeverDB.net developer API.
 

@@ -3,6 +3,8 @@
 --   FOREVERDB=path/to/ForeverDB FOREVERDB_FULL=path/to/ForeverDB_Full SLA_CSV=path/to/SkillLineAbility.csv \
 --     RECIPEFINDER_DATA=path/to/RecipeFinder/Data/ForeverDB.lua lua tools/make_data.lua Data.lua
 -- RECIPEFINDER_DATA is optional (Forever's new trainer recipes, see below).
+-- FDBNET_DATA is optional: ForeverDB.net's addon Data folder (trainer skills, recipes not in Forever).
+-- SEEN_DIR (default data/seen): /omt exports from players, applied last.
 -- ForeverDB is GPL-3.0 (see LICENSE-DATA.txt). SkillLineAbility comes from wago.tools for the Forever build.
 local function dir(name, default) local v = os.getenv(name) or default; if v:sub(-1) ~= "/" then v = v .. "/" end return v end
 local function load_into(path, env) local c = assert(loadfile(path)); setfenv(c, env); c() end
@@ -287,6 +289,58 @@ if rfPath then
   print("Forever trainer recipes added", extraSpells, "trainer rows", extraRows, "new trainers", extraTrainers, "vendor rows with Favor or reputation", extraCosts)
 end
 
+-- ForeverDB.net's own addon (FDBNET_DATA = its Data folder; GPL-3.0 with a credit line, see
+-- LICENSE-DATA.txt). Two things it knows better than the others, measured against what players
+-- saw in game (Dec 12, 2026):
+--  * trainer skills: it matched more of them than ForeverDB or RecipeFinder, so its number is
+--    used when it has one (not 0);
+--  * recipes it marks as not in Forever (Season of Discovery, events, old or duplicate items):
+--    those vendor rows are dropped, unless a player saw them for sale (data/seen wins).
+-- Recipes still without a skill (Forever's new ones) get the skill where they turn yellow:
+-- right for most of them, and never says "ready" too early.
+local seenSold = {}
+do
+  local p = io.popen('ls "' .. (os.getenv("SEEN_DIR") or "data/seen") .. '"/*.txt 2>/dev/null')
+  if p then
+    for path in p:lines() do
+      for line in io.lines(path) do
+        local id, rest = line:match("^V (%d+) [^:]*: (.*)$")
+        if id then for itemID in rest:gmatch("(%d+)@") do seenSold[tonumber(id) .. ":" .. itemID] = true end end
+      end
+    end
+    p:close()
+  end
+end
+local netDir = os.getenv("FDBNET_DATA")
+if netDir then
+  local net = {}
+  for _, f in ipairs({ "Recipes.lua" }) do
+    local c = assert(loadfile(netDir .. "/" .. f)); setfenv(c, setmetatable({}, { __index = _G })); c("ForeverDB", net)
+  end
+  local netSkill = {}
+  for _, list in pairs(net.recipes or {}) do
+    for _, r in ipairs(list) do if (r[3] or 0) > 0 then netSkill[r[2]] = r[3] end end
+  end
+  local skillFromNet, skillFromYellow, dropped = 0, 0, 0
+  for _, sp in pairs(spells) do
+    local v = netSkill[sp[1]]
+    if v and v ~= sp[3] then sp[3] = v; skillFromNet = skillFromNet + 1 end
+    if (sp[3] or 0) == 0 and (sp[7] or 0) > 0 and not sp[9] and not sp[1]:match("^Apprentice ") then
+      sp[3] = sp[7]; skillFromYellow = skillFromYellow + 1
+    end
+  end
+  for npc, v in pairs(vendors) do
+    local keep = {}
+    for _, row in ipairs(v[4]) do
+      local info = row[7] and net.recipeInfo and net.recipeInfo[row[7]]
+      if info and info.sp and not seenSold[npc .. ":" .. row[1]] then dropped = dropped + 1 else keep[#keep + 1] = row end
+    end
+    v[4] = keep
+  end
+  print("ForeverDB.net: trainer skills taken from it", skillFromNet, "skills from where they turn yellow", skillFromYellow,
+    "vendor recipes it marks as not in Forever, dropped", dropped)
+end
+
 -- What players really saw (data/seen/*.txt, from /omt export): the game itself is the final word.
 -- Trainers: a recipe's skill is the same at every trainer, so a seen skill fixes it everywhere,
 -- and a recipe seen at a trainer that the data doesn't list there is added to that trainer.
@@ -372,6 +426,7 @@ local function spots(t) local p = {} for _, s in ipairs(t) do p[#p + 1] = "{" ..
 w("-- One More Thing: built-in recipe vendors and profession trainers for WoW: Forever.")
 w("-- Generated from ForeverDB " .. tostring(D.meta.build) .. " (GPL-3.0; its sources and licences are in LICENSE-DATA.txt).")
 if rfPath then w("-- Plus Forever's new trainer recipes: Data from ForeverDB.net (https://foreverdb.net), via RecipeFinder by quaantax (GPL-3.0).") end
+w("-- Trainer skills and recipes not in Forever: Data from ForeverDB.net (https://foreverdb.net), GPL-3.0.")
 w("-- Corrected by what players saw in game (data/seen, from /omt export).")
 w("-- Positions are map coordinates x 10000. Do not edit by hand: rerun the generator.")
 w("local _, ns = ...")
