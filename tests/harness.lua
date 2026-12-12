@@ -81,6 +81,7 @@ local byID = {} for _, m in ipairs(MERCHANT) do byID[m.id] = m end
 C_Item = {
   GetItemInfoInstant = function(id) local m = byID[id] return id, "x", m.sub, "", "icon"..id, m.class end,
   GetItemQualityByID = function() return 2 end,
+  GetItemInfo = function(id) if BIND and BIND[id] then return "n", nil, 2, 1, 1, "Recipe", "x", 1, "", "i", 1, 9, 0, BIND[id] end end,
 }
 local function tipFor(m)
   local lines = { { leftText = m.name } }
@@ -485,12 +486,33 @@ ns.OnLoot("You receive loot: |cff1eff00|Hitem:" .. altRow.itemID .. "::|h[" .. a
 ns.Print = realPrint
 assert(said and said:find("Brightwing can learn", 1, true), "loot nudge: " .. tostring(said))
 print("LOOT NUDGE: " .. said)
+-- soulbound or not
+BIND = { [altRow.itemID] = 1 }
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+  if e.forAlt and e.itemID == altRow.itemID then
+    assert(e.bind == "pickup" and e.blockedBy and e.blockedBy:find("must buy it", 1, true), "BoP alt row blocked: " .. tostring(e.blockedBy))
+  end
+end
+assert(ns.BindText("pickup") == "BoP", "BoP label")
+ns.Print = function(msg) said = msg end
+ns.OnLoot("You receive loot: |cff1eff00|Hitem:" .. altRow.itemID .. "::|h[" .. altRow.name .. "]|h|r.")
+assert(said:find("soulbound", 1, true) and not said:find("Mail", 1, true), "BoP can't be mailed: " .. said)
+print("SOULBOUND NUDGE: " .. said)
+local idBoE = altRow.itemID + 100000
+BIND[idBoE] = 2
+local realInfo = ns.RecipeInfoForItem
+ns.RecipeInfoForItem = function(id) return realInfo(id == idBoE and altRow.itemID or id) end
+ns.OnLoot("You receive loot: |cff1eff00|Hitem:" .. idBoE .. "::|h[" .. altRow.name .. "]|h|r.")
+ns.RecipeInfoForItem = realInfo
+ns.Print = realPrint
+assert(said:find("Mail it to them", 1, true), "BoE can be mailed: " .. said)
+BIND = nil
 -- turned off
 ns.db.altRecipes = false
 for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(not e.forAlt, "alts off") end
 ns.db.altRecipes = true
 ns.db.chars["Brightwing-Test"], ns.db.chars["Hordey-Test"] = nil, nil
-print("ALTS PASSED")
+print("ALTS + SOULBOUND PASSED")
 
 -- A camp shows up whole even when you're at its edge (Three Corners from the east)
 ns.me.known, ns.me.knownIDs, ns.db.ignored, ns.db.pins = {}, {}, {}, {}

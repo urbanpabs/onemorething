@@ -13,6 +13,7 @@
 - Alts: each character keeps its own known recipes (before, the whole account shared one list, so an alt looked like it knew everything your main knew). Your old list moves to the first character who logs in with those professions.
 - "For your other characters": vendor recipes one of your other characters could learn show up on the card in their own section, with who can use them. Log in once on each character so One More Thing knows their professions and recipes.
 - Loot or receive a recipe your alt could use, and you get a chat note to mail it to them. Recipe tooltips (bags, auction house) say which of your characters can learn it.
+- Soulbound or not: recipe rows show BoP or BoE. If a recipe binds on pickup, the chat note says your alt will need to get their own instead of telling you to mail it, and a vendor's BoP recipe for an alt says that alt must buy it. Thanks to Lich-Slapped on Reddit for the idea.
 - Arriving at the edge of a camp or town now lists the whole place, not just the first vendor in range. More vendors coming into range while the card is up are added to it quietly, without a second pop-up.
 - Trainer recipes show the game's own recipe tooltip (with what it makes) when the game offers one.
 

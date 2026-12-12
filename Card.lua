@@ -233,6 +233,8 @@ local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or "vendor" }
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
+    local bindText = ns.BindText and ns.BindText(e.bind)
+    if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
         line = "|cff80c0ff" .. "for " .. e.forAlt .. "|r  ·  " .. line

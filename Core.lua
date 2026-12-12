@@ -665,6 +665,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if not db.altRecipes or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         local alts = ns.AltsFor(entry)
         if not alts then return end
+        local bind = ns.BindType(entry.itemID)
+        local blockedBy = ns.MissingRequirement(entry)
+        if not blockedBy and bind == "pickup" then
+            blockedBy = "soulbound, " .. (#alts == 1 and alts[1].name or "they") .. " must buy it"
+        end
         list[#list + 1] = {
             kind = "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
@@ -674,7 +679,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             builtIn = entry.builtIn, npcKey = place.key,
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
-            blockedBy = ns.MissingRequirement(entry),
+            blockedBy = blockedBy, bind = bind,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -706,6 +711,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
             ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy,
+            bind = kind == "vendor" and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
@@ -1127,6 +1133,25 @@ function ns.SnapshotCharacter()
     me.seen = time and time() or me.seen
 end
 
+-- Whether a recipe binds to whoever picks it up (can't be mailed to an alt).
+-- "pickup", "equip", "use", or nil when the game hasn't loaded the item yet.
+local BIND_NAMES = { [1] = "pickup", [2] = "equip", [3] = "use", [4] = "pickup" }  -- 4 = quest item
+local bindCache = {}
+function ns.BindType(itemID)
+    if type(itemID) ~= "number" then return nil end
+    if bindCache[itemID] then return bindCache[itemID] end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not getInfo then return nil end
+    local ok, bind = pcall(function() return select(14, getInfo(itemID)) end)
+    bind = ok and Clean(bind)
+    if type(bind) ~= "number" then return nil end
+    bindCache[itemID] = BIND_NAMES[bind] or "none"
+    return bindCache[itemID]
+end
+function ns.BindText(bind)
+    return (bind == "pickup" and "BoP") or (bind == "equip" and "BoE") or (bind == "use" and "BoU") or nil
+end
+
 -- What a recipe item teaches, from the built-in data or the game itself
 local recipeByItem
 function ns.RecipeInfoForItem(itemID)
@@ -1174,8 +1199,16 @@ function ns.OnLoot(message)
     if not info then return end
     local alts = ns.AltsFor(info)
     if not alts then return end
-    ns.Print(string.format("%s can learn %s. Mail it to %s!", AltNames(alts), link,
-        #alts == 1 and "them" or "one of them"))
+    local bind = ns.BindType(itemID)
+    if bind == "pickup" then
+        ns.Print(string.format("%s can learn %s, but it's soulbound. %s will need to get their own.",
+            AltNames(alts), link, #alts == 1 and AltNames(alts) or "They"))
+    elseif bind then
+        ns.Print(string.format("%s can learn %s. Mail it to %s!", AltNames(alts), link,
+            #alts == 1 and "them" or "one of them"))
+    else
+        ns.Print(string.format("%s can learn %s.", AltNames(alts), link))
+    end
     if PlaySound and SOUNDKIT and db.sound then pcall(PlaySound, SOUNDKIT.MAP_PING or SOUNDKIT.UI_WORLDQUEST_START) end
 end
 
@@ -1190,7 +1223,8 @@ function ns.HookRecipeTooltips()
         if not info then return end
         local alts = ns.AltsFor(info)
         if alts then
-            tooltip:AddLine("One More Thing: " .. AltNames(alts) .. " can learn this", 0.5, 0.75, 1, true)
+            local soulbound = ns.BindType(itemID) == "pickup" and " (soulbound, they need their own)" or ""
+            tooltip:AddLine("One More Thing: " .. AltNames(alts) .. " can learn this" .. soulbound, 0.5, 0.75, 1, true)
         end
     end)
 end
