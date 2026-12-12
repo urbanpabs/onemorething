@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Starring a recipe for your other characters, or from a watched profession, now sticks. Before, the star lit up and then went right back out. Thanks to CookieCurse.
+- Starring a recipe for your other characters, or from a watched profession, now works. Before, clicking the star seemed to do nothing on those rows. Thanks to CookieCurse.
 
 ## v0.9.4
 
