@@ -6,6 +6,7 @@
 - `/omt check`: where the built-in data differs from what the vendors and trainers you opened really showed (recipes not sold, recipes missing from the data, a different skill). The card already uses what you saw. Report a bug includes it, so one report fixes it for everyone.
 - `/omt export`: everything the vendors and trainers you opened really showed, in a window that's ready to copy, to share so the built-in data can be corrected for everyone. No names in it.
 - Built-in data corrected by what was really seen in game: 43 trainer skills (Forever re-tuned many, like Bolt of Mageweave at 140, not 175), healing potions at Byancie, and 5 vendor recipes that aren't sold. Every `/omt export` you share makes the next update more accurate.
+- Built-in data updated to ForeverDB's Dec 12 release: 2 more recipe vendors, 5 more vendor recipes, and 18 more mobs that drop recipes.
 
 ## v0.9.9
 

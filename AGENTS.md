@@ -5,7 +5,7 @@ When a player arrives near a vendor or trainer with recipes for them (any way of
 
 ## Layout
 - `OneMoreThing.toc` load order and metadata. The version lives only here.
-- `Data.lua` generated built-in data. Never edit by hand; rebuild with `tools/make_data.lua`.
+- `Data.lua` generated built-in data. Never edit by hand; rebuild with `tools/make_data.lua`. ForeverDB's source is public at github.com/foreverfraddons/forever-db (clone it and point FOREVERDB and FOREVERDB_FULL at its folders); check it for a newer version before each release.
 - `Core.lua` saved settings, known-recipe detection, merchant and trainer scans, `ns.Errands`, waypoints, events, `/omt`.
 - `Card.lua` the card, the small reminder pill and tooltips.
 - `Options.lua` the settings page and minimap button (LibDBIcon).
