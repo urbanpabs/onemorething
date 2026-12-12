@@ -771,6 +771,26 @@ function ns.AltsFor(entry)
     return out
 end
 
+-- Which of your characters already know a recipe ("you" first), for watched rows
+function ns.KnownBy(entry)
+    if not (db and db.chars and entry) then return nil end
+    local names, youKnow = {}, false
+    for key, char in pairs(db.chars) do
+        if type(char) == "table" then
+            local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
+                or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
+            if knows then
+                if key == ns.charKey then youKnow = true
+                else names[#names + 1] = char.name or key:match("^[^-]+") or key end
+            end
+        end
+    end
+    table.sort(names)
+    if youKnow then table.insert(names, 1, "you") end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
+end
+
 local function AltNames(alts)
     local names = {}
     for _, a in ipairs(alts) do names[#names + 1] = a.name end
@@ -826,6 +846,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, req = entry.req, forAlt = "watched", alts = {}, watched = true,
+            knownBy = ns.KnownBy(entry),
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
@@ -997,8 +1018,23 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                 local x, y = SeedSpot(t[3], mapID)
                 if x and Here(mapID, x, y) then
                     local place = { name = t[1], mapID = mapID, x = x, y = y, key = "npc" .. npcID }
+                    -- A crafting master trainer (one who teaches Expert or higher) only takes students whose
+                    -- skill has reached that rank: below it, Ainethil sends you to Sylvanna. Once you've
+                    -- opened a trainer yourself, your own scan is used instead of this guess.
+                    local gate = {}
                     for _, spellID in ipairs(t[4]) do
                         local spell = S.spells[spellID]
+                        local p = spell and S.profs[spell[2]]
+                        -- crafting only: gathering trainers still teach every rank to anyone
+                        if p and spell[9] and spell[9] >= 225 and not ns.NO_WINDOW[p] and p ~= "Mining" then
+                            gate[p] = math.max(gate[p] or 0, spell[3] or 0)
+                        end
+                    end
+                    for _, spellID in ipairs(t[4]) do
+                        local spell = S.spells[spellID]
+                        local p = spell and S.profs[spell[2]]
+                        local need = p and gate[p]
+                        if need and ((profs[p] and profs[p].rank) or 0) < need then spell = nil end
                         if spell then
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = spell[3],

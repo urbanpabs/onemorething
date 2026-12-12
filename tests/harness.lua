@@ -621,6 +621,27 @@ profInfo[9] = {"Herbalism", 5, 60, 150}
 IsPlayerSpell = function(id) return id ~= 2366 end
 for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalist", "journeyman: no apprentice row") end
 GetProfessions, IsPlayerSpell, profInfo[9] = realProfs, nil, nil
+-- a master trainer turns you away below Expert: Ainethil sends you to Sylvanna (Paula, Darnassus)
+do
+  local realProfs = GetProfessions
+  profInfo[9] = {"Alchemy", 5, 50, 150}
+  GetProfessions = function() return 7, 8, 5, 9, 6 end
+  ns.me.knownProf.Alchemy = true
+  local function From(rank)
+    profInfo[9][3] = rank
+    local whoTaught = {}
+    for _, e in ipairs(ns.Errands(1457, "Darnassus", 0.5, 0.5)) do
+      if e.prof == "Alchemy" and e.kind == "trainer" then whoTaught[e.who] = true end
+    end
+    return whoTaught
+  end
+  local low = From(50)
+  assert(not low["Ainethil"], "Ainethil isn't offered at 50")
+  assert(low["Sylvanna Forestmoon"] or low["Milla Fairancora"], "someone who will teach you is")
+  assert(From(130)["Ainethil"], "Ainethil at 130")
+  GetProfessions, profInfo[9] = realProfs, nil
+  ns.me.knownProf.Alchemy = nil
+end
 print("SKILL CAPS PASSED")
 
 -- A camp shows up whole even when you're at its edge (Three Corners from the east)
@@ -858,6 +879,9 @@ do
   ns.db.watchProfs.Cooking = true
   own, watched = Goldshire()
   assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: the known recipe shows, once")
+  for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4320, 0.6620)) do
+    if e.watched and e.recipe == "Longjaw Mud Snapper" then assert(e.knownBy == "you", "says you know it: " .. tostring(e.knownBy)) end
+  end
   assert(own == 1 and not watched["Brilliant Smallfish"], "one you can learn shows as your own row, not twice")
   -- far ahead of your skill: no row of your own, so it shows as watched
   profInfo[6] = {"Cooking", 4, 20, 75}

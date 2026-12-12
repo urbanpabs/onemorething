@@ -136,6 +136,10 @@ local function GetRow(index)
         -- The row's own lines, below the game's tooltip for the recipe
         local function RowLines(tt)
             if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
+            if e.watched then
+                tt:AddLine(e.knownBy and ("Watched profession. Already known by " .. e.knownBy .. ".")
+                    or "Watched profession. None of your characters knows it yet.", 0.5, 0.75, 1, true)
+            end
             if e.margin and ns.Money then
                 tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
                     ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
@@ -292,7 +296,7 @@ local function SubLine(e)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
-        line = "|cff80c0ff" .. (e.watched and "watched" or ("for " .. e.forAlt)) .. "|r  ·  " .. line
+        line = "|cff80c0ff" .. (e.watched and (e.knownBy and (e.knownBy == "you" and "you know it" or (e.knownBy .. " know" .. (e.knownBy:find(",") and "" or "s") .. " it")) or "watched") or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line

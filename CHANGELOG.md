@@ -1,5 +1,10 @@
 # One More Thing
 
+## Unreleased
+
+- Watched rows say who already knows the recipe, like "Rime knows it" or "you know it" (hover for more).
+- Master crafting trainers (the ones who teach Expert, like Ainethil in Darnassus) turn you away until your skill reaches that rank. The card now sends you to the trainer who will teach you (Sylvanna or Milla) instead. Once you open a trainer yourself, what you saw there is used.
+
 ## v0.9.7
 
 - "Watch professions for alts" now lists every profession. Tick one you have and every recipe shows, marked "watched": ones you already know (for alts still to come) and ones still far above your skill. Recipes you can still learn stay your own rows, never twice. Thanks to CookieCurse.
