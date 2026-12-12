@@ -520,3 +520,30 @@ local nk = find(ns.Errands(1433, "Redridge Mountains", 0.112, 0.716), "Enchant N
 assert(nk and nk.pinned and not nk.ready, "starred: shown, coming soon")
 ns.db.pins = {}
 print("STARRED ALWAYS SHOW PASSED")
+
+-- Variants: six versions of the same pattern from one vendor become one row
+local vfake = {}
+for _, v in ipairs({ "Flame", "Pearly", "Pristine", "Shadow", "Shining", "Silky" }) do
+  vfake[#vfake + 1] = { recipe = v .. " Leggings", name = "Pattern: " .. v .. " Leggings", prof = "Tailoring", rank = 155,
+    ready = true, req = 140, who = "Mivin Shadowweave", kind = "vendor", ignoreKey = "tv" .. v, cost = "30 Favor" }
+end
+vfake[#vfake + 1] = { recipe = "Silky Gown", name = "Pattern: Silky Gown", prof = "Tailoring", rank = 155, ready = true,
+  req = 130, who = "Mivin Shadowweave", kind = "vendor", ignoreKey = "tvgown" }
+ns.ShowCard(vfake, "Three Corners")
+local cv = _G.OneMoreThingCard
+assert(not cv.showAll._shown, "7 recipes fit as 2 rows: no Show all")
+-- find the group row among created frames
+local groupRow
+for _, f in ipairs(frames) do if rawget(f, "variants") and f._shown then groupRow = f end end
+assert(groupRow and #groupRow.variants.members == 6, "one row for six versions")
+assert(groupRow.name._text:find("Leggings", 1, true) and groupRow.name._text:find("6 versions", 1, true), "label: " .. groupRow.name._text)
+groupRow._scripts.OnClick(groupRow)
+local open = 0
+for _, f in ipairs(frames) do if rawget(f, "errand") and f._shown and not rawget(f, "variants") then open = open + 1 end end
+assert(open == 7, "opened: six versions plus the gown, shown " .. open)
+-- the star stars every version
+ns.db.pins = {}
+rawset(groupRow.pin, "GetParent", function() return groupRow end); groupRow.pin._scripts.OnClick(groupRow.pin)
+for _, m in ipairs(vfake) do if m.recipe:find("Leggings") then assert(ns.db.pins[m.ignoreKey], "starred " .. m.recipe) end end
+ns.db.pins = {}
+print("VARIANTS PASSED")

@@ -13,6 +13,7 @@ local rows, groups = {}, {}
 local currentList, currentZone = {}, nil
 local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
+local openGroups = {}                -- variant groups you've opened ("Leggings: 6 versions")
 local Layout                        -- defined below; the card's buttons call it
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
 
@@ -120,6 +121,17 @@ local function GetRow(index)
     row:SetScript("OnEnter", function(self)
         local e = self.errand
         if not e then return end
+        if self.variants then
+            local g = self.variants
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(string.format("%s: %d versions", g.base, #g.members), 1, 1, 1)
+            for _, m in ipairs(g.members) do GameTooltip:AddLine(m.recipe or m.name, 0.8, 0.8, 0.8) end
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Click to " .. (openGroups[g.key] and "close the list." or "see them all."), 0.5, 0.8, 1)
+            GameTooltip:AddLine("The star stars every version.", 0.5, 0.8, 1)
+            GameTooltip:Show()
+            return
+        end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if e.itemID then
             GameTooltip:SetItemByID(e.itemID)   -- recipe tooltips show what they make
@@ -154,15 +166,34 @@ local function GetRow(index)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
-    row:SetScript("OnClick", function(self) ns.Waypoint(self.errand) end)
+    row:SetScript("OnClick", function(self)
+        if self.variants then
+            local key = self.variants.key
+            openGroups[key] = not openGroups[key] or nil
+            Layout()
+        else
+            ns.Waypoint(self.errand)
+        end
+    end)
     row.way:SetScript("OnClick", function(self) ns.Waypoint(self:GetParent().errand) end)
     row.hide:SetScript("OnClick", function(self)
-        ns.Ignore(self:GetParent().errand)
+        local parent = self:GetParent()
+        for _, m in ipairs(parent.variants and parent.variants.members or { parent.errand }) do ns.Ignore(m) end
         GameTooltip_Hide()
         ns.RefreshCard()
     end)
     row.pin:SetScript("OnClick", function(self)
-        ns.TogglePin(self:GetParent().errand)
+        local parent = self:GetParent()
+        if parent.variants then
+            -- star (or un-star) every version at once
+            local allStarred = true
+            for _, m in ipairs(parent.variants.members) do if not m.pinned then allStarred = false end end
+            for _, m in ipairs(parent.variants.members) do
+                if (m.pinned and true or false) == allStarred then ns.TogglePin(m) end
+            end
+        else
+            ns.TogglePin(parent.errand)
+        end
         GameTooltip_Hide()
         ns.RefreshCard()
     end)
@@ -360,8 +391,46 @@ local function Build()
     pill:SetScript("OnLeave", GameTooltip_Hide)
 end
 
+-- Variants: the same pattern sold in several versions by the same NPC (Mivin's Flame,
+-- Pearly, Pristine... Leggings). Three or more become one row you can open. Starred
+-- recipes always keep their own row.
+local MIN_GROUP = 3
+local function BaseName(name)
+    if type(name) ~= "string" then return nil end
+    return name:match("^%S+%s+(.+)$")
+end
+local function VariantKey(e)
+    local base = BaseName(e.recipe or e.name)
+    if not base or e.pinned then return nil end
+    return table.concat({ e.who or "", e.kind or "", e.prof or "", tostring(e.req or 0),
+        e.ready and "r" or (e.forAlt and "a" or "s"), base }, "|"), base
+end
+local function GroupVariants(entries)
+    local counts = {}
+    for _, e in ipairs(entries) do
+        local key = VariantKey(e)
+        if key then counts[key] = (counts[key] or 0) + 1 end
+    end
+    local out, placed = {}, {}
+    for _, e in ipairs(entries) do
+        local key, base = VariantKey(e)
+        if key and counts[key] >= MIN_GROUP then
+            local g = placed[key]
+            if not g then
+                g = { isGroup = true, key = key, base = base, members = {}, e = e }
+                placed[key] = g
+                out[#out + 1] = g
+            end
+            g.members[#g.members + 1] = e
+        else
+            out[#out + 1] = e
+        end
+    end
+    return out
+end
+
 function Layout()  -- (the local declared at the top)
-    for _, row in ipairs(rows) do row:Hide(); row.errand = nil end
+    for _, row in ipairs(rows) do row:Hide(); row.errand, row.variants = nil, nil end
     for _, text in ipairs(groups) do text:HideAll() end
     card.more:Hide()
     card.showAll:Hide()
@@ -383,14 +452,28 @@ function Layout()  -- (the local declared at the top)
     -- Everything the list could show, top to bottom (the list is already best first)
     local items = {}
     local function Collect(wantReady, wantAlt)
-        local lastProf
+        local section = {}
         for _, e in ipairs(currentList) do
             if (e.forAlt and true or false) == (wantAlt or false)
                 and (wantAlt or (e.ready and true or false) == wantReady) then
-                if e.prof ~= lastProf then
-                    lastProf = e.prof
-                    items[#items + 1] = { kind = "group", e = e, h = GROUP_HEIGHT }
+                section[#section + 1] = e
+            end
+        end
+        local lastProf
+        for _, entry in ipairs(GroupVariants(section)) do
+            local e = entry.isGroup and entry.e or entry
+            if e.prof ~= lastProf then
+                lastProf = e.prof
+                items[#items + 1] = { kind = "group", e = e, h = GROUP_HEIGHT }
+            end
+            if entry.isGroup then
+                items[#items + 1] = { kind = "row", e = e, variants = entry, h = ROW_HEIGHT }
+                if openGroups[entry.key] then
+                    for _, m in ipairs(entry.members) do
+                        items[#items + 1] = { kind = "row", e = m, member = true, h = ROW_HEIGHT }
+                    end
                 end
+            else
                 items[#items + 1] = { kind = "row", e = e, h = ROW_HEIGHT }
             end
         end
@@ -466,28 +549,43 @@ function Layout()  -- (the local declared at the top)
             rowIndex = rowIndex + 1
             shownRows = shownRows + 1
             local row = GetRow(rowIndex)
-            row.errand = e
+            local g = item.variants
+            row.errand, row.variants = e, g
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", 10, y)
+            row:SetPoint("TOPLEFT", item.member and 24 or 10, y)
+            row:SetWidth(WIDTH - 20 - (item.member and 14 or 0))
             row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
             local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
-            row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r")
+            if g then
+                local open = openGroups[g.key]
+                row.name:SetText(string.format("|c%s%s|r  |cff9d9d9d%d versions %s|r", color, g.base, #g.members,
+                    open and "(click to close)" or "(click to see them)"))
+            else
+                row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r")
+            end
             row.sub:SetText(SubLine(e))
             local _, hex, label = ns.SkillColor(e)
             row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
             row:SetAlpha((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7)
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
+            local starred = e.pinned
+            if g then
+                starred = true
+                for _, m in ipairs(g.members) do if not m.pinned then starred = false break end end
+            end
             local pinTex = row.pin:GetNormalTexture()
             if pinTex then
-                pinTex:SetDesaturated(not e.pinned)
-                pinTex:SetAlpha(e.pinned and 1 or 0.35)
+                pinTex:SetDesaturated(not starred)
+                pinTex:SetAlpha(starred and 1 or 0.35)
             end
             row:Show()
             y = y - ROW_HEIGHT
         end
     end
 
-    if expanded or shownRows < totalRows then
+    local displayRows = 0
+    for _, it in ipairs(items) do if it.kind == "row" then displayRows = displayRows + 1 end end
+    if expanded or shownRows < displayRows then
         card.showAll:ClearAllPoints()
         card.showAll:SetPoint("TOPLEFT", 14, y - 2)
         if expanded then
@@ -495,7 +593,7 @@ function Layout()  -- (the local declared at the top)
             for i = last + 1, #items do if items[i].kind == "row" then below = below + 1 end end
             card.showAll.text:SetText("Show fewer" .. (below > 0 and string.format("  |cff9d9d9d(scroll for %d more)|r", below) or ""))
         else
-            card.showAll.text:SetText(string.format("Show all %d", totalRows))
+            card.showAll.text:SetText(string.format("Show all %d", displayRows))
         end
         card.showAll:Show()
         y = y - 18
@@ -556,6 +654,7 @@ function ns.ShowCard(list, zone)
     Build()
     currentList, currentZone = list or {}, zone
     expanded, offset = false, 0      -- a new arrival starts short and sweet
+    wipe(openGroups)
     Layout()
     PlaceAtSaved(card)
     PlaceAtSaved(pill)

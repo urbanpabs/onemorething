@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Collect them all: recipes far below your skill now show by default (they're still recipes you don't have). Settings can hide them again. Recipes with no skill-up don't pop the card up by themselves unless you turn that on.
+- Variants: when one vendor sells three or more versions of the same pattern (Flame, Pearly, Silky... Leggings), they share one row, "Leggings: 6 versions". Click it to see them all; its star stars every version.
 - Best first: starred recipes come first, then the biggest skill-ups (orange, yellow, green), then the nearest vendor or trainer. Professions are ordered by their best recipe.
 - Star a recipe on the card to keep it at the top. Stars are shared by all your characters, and a starred recipe keeps showing even when it's further ahead (or below) your skill than your settings would normally list.
 - New setting: ping only when a starred recipe is there.
