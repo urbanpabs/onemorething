@@ -648,3 +648,30 @@ do
   assert(type(OneMoreThing_Binding) == "function" and BINDING_NAME_ONEMORETHING_TOGGLE, "key bindings")
 end
 print("CONTROLLER PASSED")
+-- Mob drops: Felpaw Wolves in Felwood drop Enchanting formulas; and a profession nobody has, watched
+do
+  local savedMap, savedZone, savedX, savedY = MAPID, ZONE, PX, PY
+  MAPID, ZONE, PX, PY = 1448, "Felwood", 0.5631, 0.9178
+  local savedLow = ns.db.lowWindow
+  ns.db.lowWindow = -1
+  local drop, watched
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do
+    if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt then drop = e end
+    if e.watched then watched = e end
+  end
+  assert(drop and drop.who == "Felpaw Wolf" and drop.cost:find("%% drop") and drop.ready, "a drop here: " .. tostring(drop and drop.cost))
+  assert(not watched, "Leatherworking isn't watched yet")
+  ns.db.watchProfs.Leatherworking = true
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.watched then watched = e end end
+  assert(watched and watched.forAlt == "a future leatherworker" and watched.prof == "Leatherworking", "watched profession")
+  ns.db.watchProfs.Leatherworking = nil
+  ns.db.includeDrops = false
+  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(e.kind ~= "drop", "drops off") end
+  ns.db.includeDrops = true
+  assert(ns.ChanceText(1077) == "11% drop" and ns.ChanceText(258) == "2.6% drop" and ns.ChanceText(100) == "1% drop", "chance text " .. ns.ChanceText(100))
+  -- far from the wolves: nothing
+  for _, e in ipairs(ns.Errands(1448, "Felwood", 0.1, 0.1)) do assert(e.who ~= "Felpaw Wolf", "not near the wolves") end
+  MAPID, ZONE, PX, PY = savedMap, savedZone, savedX, savedY
+  ns.db.lowWindow = savedLow
+end
+print("MOB DROPS + WATCHED PASSED")

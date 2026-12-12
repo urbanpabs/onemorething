@@ -33,6 +33,8 @@ local DEFAULTS = {
     showSoon = true,
     includeVendors = true,
     includeTrainers = true,
+    includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    watchProfs = {},        -- professions none of your characters have, watched anyway
     profOff = {},           -- [profession] = true to leave it out
     minimap = {},           -- LibDBIcon's saved position and hide flag
     welcomed = false,
@@ -579,6 +581,42 @@ local function SeedSpot(spots, mapID)
     end
 end
 
+-- A mob roams: its spot closest to you on this map
+local function NearestSeedSpot(spots, mapID, px, py)
+    local bx, by, best
+    for _, spot in ipairs(spots) do
+        if spot[1] == mapID then
+            local x, y = spot[2] / 10000, spot[3] / 10000
+            local d = (px and py) and ((x - px) ^ 2 + (y - py) ^ 2) or 0
+            if not best or d < best then bx, by, best = x, y, d end
+        end
+    end
+    return bx, by
+end
+
+-- "12% drop"
+function ns.ChanceText(hundredths)
+    local pct = (hundredths or 0) / 100
+    if pct >= 10 then return string.format("%d%% drop", math.floor(pct + 0.5)) end
+    return string.format("%.1f%% drop", pct):gsub("%.0%%", "%%")
+end
+
+-- Has any of your characters (this one included) got this profession?
+function ns.AnyCharacterHas(prof)
+    for _, char in pairs(db and db.chars or {}) do
+        if type(char) == "table" and char.profs and char.profs[prof] then return true end
+    end
+    return false
+end
+
+-- "a future alchemist"
+local FUTURE = { Alchemy = "alchemist", Blacksmithing = "blacksmith", Cooking = "cook", Enchanting = "enchanter",
+    Engineering = "engineer", ["First Aid"] = "First Aid character", Fishing = "angler",
+    Leatherworking = "leatherworker", Tailoring = "tailor", Mining = "miner" }
+function ns.FutureName(prof)
+    return "a future " .. (FUTURE[prof] or prof)
+end
+
 -- Every errand for this place: recipes you have the profession for, don't know yet,
 -- and can use now ("ready") or soon (within soonWindow skill points).
 -- Your own scans win over the built-in data for the same NPC.
@@ -687,10 +725,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local bind = ns.BindType(entry.itemID)
         local blockedBy = ns.MissingRequirement(entry)
         if not blockedBy and bind == "pickup" then
-            blockedBy = "soulbound, " .. (#alts == 1 and alts[1].name or "they") .. " must buy it"
+            blockedBy = "soulbound, " .. (#alts == 1 and alts[1].name or "they")
+                .. (entry.kind == "drop" and " must farm it" or " must buy it")
         end
         list[#list + 1] = {
-            kind = "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
+            kind = entry.kind or "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited,
@@ -699,6 +738,26 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind,
+            dist = (px and py and place.mapID == mapID and place.x and place.y)
+                and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
+        }
+    end
+
+    -- A profession none of your characters has, that you asked to watch anyway
+    -- (planning an alt, or buying recipes to resell)
+    local function ConsiderWatched(entry, place, kind, ignoreKey)
+        if kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
+        if profs[entry.prof] or ns.AnyCharacterHas(entry.prof) then return end
+        local blockedBy = ns.MissingRequirement(entry)
+        local bind = ns.BindType(entry.itemID)
+        list[#list + 1] = {
+            kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
+            prof = entry.prof, req = entry.req, forAlt = ns.FutureName(entry.prof), alts = {}, watched = true,
+            cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
+            builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
+            learnID = entry.learnID, blockedBy = blockedBy, bind = bind,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -748,7 +807,12 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             if not cap then cap, rankProf = ns.RankCap(entry.recipe) end
             if cap then return ConsiderRank(entry, place, ignoreKey, builtIn, cap, rankProf) end
         end
-        if kind == "vendor" then ConsiderForAlts(entry, place, ignoreKey) end
+        if kind == "drop" and not db.includeDrops then return end
+        if kind == "vendor" or kind == "drop" then
+            entry.kind = kind
+            ConsiderForAlts(entry, place, ignoreKey)
+            ConsiderWatched(entry, place, kind, ignoreKey)
+        end
         local prof = profs[entry.prof]
         if not prof or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         if kind == "vendor" and not db.includeVendors then return end
@@ -773,7 +837,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
             ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy,
-            bind = kind == "vendor" and ns.BindType(entry.itemID) or nil,
+            bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
@@ -828,6 +892,26 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                                 repFaction = (row[12] or 0) ~= 0 and row[12] or nil, repRank = row[13],
                             }, place, "vendor", "i" .. row[1], true)
                         end
+                    end
+                end
+            end
+        end
+        -- Mobs that drop a recipe, out in the world: the nearest of their spots
+        for npcID, d in pairs(S.drops or {}) do
+            local x, y = NearestSeedSpot(d[3], mapID, px, py)
+            if x and Here(mapID, x, y) then
+                local place = { name = d[1], mapID = mapID, x = x, y = y, key = "drop" .. npcID }
+                for _, row in ipairs(d[4]) do
+                    local item = S.items[row[1]]
+                    if item then
+                        Consider({
+                            itemID = row[1], name = item[1], recipe = ns.RecipeFromItemName(item[1]),
+                            prof = S.profs[row[2]], req = row[3], quality = item[2],
+                            cost = ns.ChanceText(row[4]), exactPrice = true,
+                            learnID = (row[5] and row[5] ~= 0) and row[5] or nil,
+                            yellowAt = row[6], grayAt = row[7],
+                            icon = item[3] ~= 0 and item[3] or nil,
+                        }, place, "drop", "i" .. row[1], true)
                     end
                 end
             end
@@ -1021,6 +1105,13 @@ local function SeedSpots(mapID)
         end
         for npcID, v in pairs(S.vendors) do Add(npcID, v) end
         for npcID, t in pairs(S.trainers) do Add(npcID, t) end
+        for npcID, d in pairs(S.drops or {}) do
+            for _, spot in ipairs(d[3]) do
+                local m = spot[1]
+                seedByMap[m] = seedByMap[m] or {}
+                table.insert(seedByMap[m], { key = "drop" .. npcID, faction = "", x = spot[2] / 10000, y = spot[3] / 10000 })
+            end
+        end
     end
     return seedByMap[mapID] or {}
 end
@@ -1029,12 +1120,14 @@ end
 local function NpcStates(mapID, zone, px, py)
     local states, spots = {}, {}
     local function Mark(key, x, y, sameZoneOtherMap)
-        if x and y then spots[key] = { x, y } end
         local state
         if sameZoneOtherMap or Near(mapID, x, y, px, py) then state = "near"
         elseif FarFrom(mapID, x, y, px, py) then state = "far"
         else state = "around" end
-        if states[key] ~= "near" then states[key] = state end
+        -- An NPC with several spots (a roaming mob): the closest one decides
+        if states[key] == "near" or (states[key] == "around" and state == "far") then return end
+        states[key] = state
+        if x and y then spots[key] = { x, y } end
     end
     for _, tbl in ipairs({ db.vendors, db.trainers }) do
         for key, npc in pairs(tbl) do

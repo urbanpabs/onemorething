@@ -230,7 +230,7 @@ local function GetGroup(index)
 end
 
 local function SubLine(e)
-    local parts = { e.who or "?", e.kind == "trainer" and "trainer" or "vendor" }
+    local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"

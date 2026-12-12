@@ -1,7 +1,9 @@
 # One More Thing
 
-## Unreleased
+## v0.9.0
 
+- Mob drops: out in the world, when mobs around you drop a recipe you can use, the card tells you, with the drop chance ("Felpaw Wolf · mob · 11% drop"). Click it for a waypoint to where they roam. Your alts and BoP work the same as for vendors. Thanks to Zoid on Reddit for the Felwood example.
+- Watch a profession none of your characters has: settings, right column, "Also watch". Planning an alchemist, or buying recipes to resell? Those recipes show for "a future alchemist". Thanks to CookieCurse for the idea.
 - Controller support: with the game's Gamepad UI on, the card joins its controller navigation. Move between rows with the D-pad, A sets a waypoint, B closes, with the game's own button prompts at the bottom. A card that pops up by itself never takes the controller away from you; it gets focus only when you open it yourself.
 - Key bindings (Key Bindings > AddOns): show or hide the card, and waypoints to all. They work on a controller too.
 

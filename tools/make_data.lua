@@ -108,6 +108,60 @@ for npc, set in pairs(inv) do
   elseif n then nospot = nospot + 1 end
 end
 
+-- mob drops: recipes that drop from mobs out in the world, at 1% or better.
+-- Every spawn counts (a mob roams a camp, not one spot), merged into a few spots per map.
+local function AllSpots(npc)
+  local out, seen = {}, {}
+  for _, w in ipairs(D.spw["c" .. npc] or {}) do
+    local inst, wx, wy = w[1], w[2], w[3]
+    for m, b in pairs(bounds) do
+      if not SKIP_MAPS[m] and not cities[m] and b.inst == inst then
+        local x = (b.maxY - wy) / (b.maxY - b.minY)
+        local y = (b.maxX - wx) / (b.maxX - b.minX)
+        if x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+          local cell = m .. ":" .. math.floor(x * 20) .. ":" .. math.floor(y * 20)   -- one spot per 5% square
+          if not seen[cell] then
+            seen[cell] = true
+            out[#out + 1] = { m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) }
+          end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end if a[2] ~= b[2] then return a[2] < b[2] end return a[3] < b[3] end)
+  while #out > 12 do table.remove(out) end
+  return out
+end
+local drops, nd, ndi = {}, 0, 0
+for npc, list in pairs(D.drop) do
+  local rows = {}
+  for i = 1, #list, 2 do
+    local it, chance = list[i], list[i + 1] or 0
+    local r = D.item[it]
+    local junk = r and r[1] and (r[1]:find("Deprecated") or r[1]:find(" OLD$") or r[1]:find("^%[") or r[1]:find("UNUSED"))
+    if r and r[5] == 9 and SUBCLASS[r[6]] and chance >= 100 and not junk then   -- chance is in hundredths of a percent
+      local learn = 0
+      for _, eff in ipairs(D.ieff[it] or {}) do
+        if eff[2] == 6 and eff[1] then learn = eff[1] end
+      end
+      local c = SLA[learn] or { 0, 0 }
+      rows[#rows + 1] = { it, PI[SUBCLASS[r[6]]], tonumber(r[11]) or 0, chance, learn, c[1], c[2] }
+      items[it] = { r[1], r[2] or 1, r[8] or 0 }
+    end
+  end
+  local n = D.npc[npc] or (F.npc and F.npc[npc])
+  -- Mobs you can fight: no friendly faction, not a level 1 critter
+  local fightable = n and (D.nfac[npc] or "") == "" and (tonumber(n[4]) or 0) > 1
+  if #rows > 0 and fightable then
+    local spots = AllSpots(npc)
+    if #spots > 0 then
+      table.sort(rows, function(a, b) return a[1] < b[1] end)
+      drops[npc] = { n[1], "", spots, rows }
+      nd = nd + 1; ndi = ndi + #rows
+    end
+  end
+end
+
 -- trainers
 local trainers, spells, nt, nts = {}, {}, 0, 0
 -- Profession ranks (Apprentice X, Journeyman X...) are kept too, with the skill cap each one
@@ -274,5 +328,15 @@ w("S.trainers = {")
 keys = {} for k in pairs(trainers) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local t = trainers[k] w("[" .. k .. "]={" .. q(t[1]) .. "," .. q(t[2]) .. "," .. spots(t[3]) .. ",{" .. table.concat(t[4], ",") .. "}},") end
 w("}")
+w("-- [npcID] = { name, faction, spots, recipes that drop { {itemID, prof, skill, chance in hundredths of a percent, recipe spellID taught, yellow from, gray from} } }")
+w("S.drops = {")
+keys = {} for k in pairs(drops) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do
+  local v = drops[k]
+  local rows = {} for _, r in ipairs(v[4]) do rows[#rows+1] = "{" .. table.concat(r, ",") .. "}" end
+  w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
+end
+w("}")
+print("mobs with recipe drops", nd, "drop rows", ndi)
 local f = assert(io.open((arg and arg[1]) or "Data.lua", "w")) f:write(table.concat(out, "\n"), "\n") f:close()
 print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt + extraTrainers, "trainer rows", nts + extraRows, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())

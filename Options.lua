@@ -99,6 +99,10 @@ end
 local panel
 local controls = {}
 local profBoxes = {}
+local watchBoxes = {}
+local watchHeader
+local WATCHABLE = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing",
+    "Leatherworking", "Tailoring" }
 
 local function Stack(list, anchor, x, y, gap)
     local previous
@@ -163,7 +167,10 @@ local function BuildPanel()
         nil, function() return db.includeVendors end, function(v) db.includeVendors = v end)
     controls.trainers = Checkbox(panel, "Recipes taught by trainers",
         nil, function() return db.includeTrainers end, function(v) db.includeTrainers = v end)
-    controls.alts = Checkbox(panel, "Vendor recipes my other characters could use",
+    controls.drops = Checkbox(panel, "Recipes that drop from mobs around me",
+        "Out in the world: mobs nearby that drop a recipe you can use, with the drop chance. Handy if you want to stay and farm.",
+        function() return db.includeDrops end, function(v) db.includeDrops = v end)
+    controls.alts = Checkbox(panel, "Recipes my other characters could use",
         "Log in once on each character so I know their professions and recipes. Then you'll see what to buy and mail them.",
         function() return db.altRecipes end, function(v) db.altRecipes = v end)
     controls.showSoon = Checkbox(panel, "Show \"Coming soon\" recipes",
@@ -180,7 +187,7 @@ local function BuildPanel()
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end)
 
     local left = { when, controls.autoShow, controls.autoShowSoon, controls.autoShowGray, controls.sound, controls.soundPinned, controls.keepPill, controls.hideInCombat,
-        controls.collapse, what, controls.vendors, controls.trainers, controls.alts, controls.showSoon, controls.soon,
+        controls.collapse, what, controls.vendors, controls.trainers, controls.drops, controls.alts, controls.showSoon, controls.soon,
         controls.showLow, controls.low }
     Stack(left, panel, 16, -72, 4)
 
@@ -248,10 +255,44 @@ local function BuildPanel()
             box:Show()
             list[#list + 1] = box
         end
+        -- Professions none of your characters has: watch them anyway (planning an alt)
+        for _, box in ipairs(watchBoxes) do box:Hide() end
+        local n = 0
+        for _, name in ipairs(WATCHABLE) do
+            if not profs[name] and not ns.AnyCharacterHas(name) then
+                n = n + 1
+                local box = watchBoxes[n]
+                if not box then
+                    box = Checkbox(self, name, "None of your characters has this profession. Watch it anyway, for an alt you're planning or recipes to resell.",
+                        function() return true end, function() end)
+                    watchBoxes[n] = box
+                end
+                if n == 1 then
+                    watchHeader = watchHeader or Header(self, "Also watch")
+                    watchHeader.gap = 12
+                    watchHeader:Show()
+                    list[#list + 1] = watchHeader
+                end
+                box.label:SetText(name)
+                box.label:SetWidth(80)
+                box.label:SetJustifyH("LEFT")
+                box:SetScript("OnClick", function(b) db.watchProfs[name] = b:GetChecked() or nil end)
+                box:SetChecked(db.watchProfs[name] and true or false)
+                box:Show()
+                -- two per line, so the column stays short
+                if n % 2 == 1 then list[#list + 1] = box else box.pairWith = watchBoxes[n - 1] end
+            end
+        end
+        if n == 0 and watchHeader then watchHeader:Hide() end
         local after = self.rightBottom[1]
         after.gap = 18
         for _, c in ipairs(self.rightBottom) do list[#list + 1] = c end
         Stack(list, self, RIGHT_X, -72, 4)
+        for i = 2, n, 2 do
+            local box = watchBoxes[i]
+            box:ClearAllPoints()
+            box:SetPoint("LEFT", watchBoxes[i - 1], "LEFT", 105, 0)
+        end
     end
 
     panel:SetScript("OnShow", function(self) self:Refresh() end)
