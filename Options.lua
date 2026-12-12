@@ -202,15 +202,15 @@ local function BuildPanel()
         function() return not db.minimap.hide end,
         function(v) db.minimap.hide = not v; ns.UpdateMinimap() end)
     controls.welcome = Button(panel, "Getting started", 180, function() ns.ShowWelcome() end)
-    controls.welcome.gap = 10
+    controls.welcome.gap = 4
     controls.preview = Button(panel, "Preview the card", 180, function() ns.ShowDemo() end)
-    controls.preview.gap = 6
+    controls.preview.gap = 3
     controls.unhide = Button(panel, "Show hidden recipes again", 180, function()
         wipe(db.ignored)
         ns.Print("hidden recipes are back.")
     end)
     controls.bug = Button(panel, "Report a bug", 180, function() ns.ShowBugReport() end)
-    controls.bug.gap = 6
+    controls.bug.gap = 3
     controls.forget = Button(panel, "Forget vendors I opened", 180, function()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print("forgot the vendors and trainers you opened. The built-in list is still there.")
@@ -241,7 +241,7 @@ local function BuildPanel()
         local key = ns.Gamepad and ns.Gamepad.CurrentKey()
         self:SetText("Reopen key: " .. (key or "none"))
     end
-    controls.key.gap = 10
+    controls.key.gap = 6
     controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
         "When you're close to your skill cap and a trainer here teaches the next rank (Journeyman, Expert, Artisan). Also tells you once about a free profession you don't have (Cooking, First Aid, Fishing don't use a profession slot).",
         function() return db.trainRanks end, function(v) db.trainRanks = v end)
@@ -298,7 +298,7 @@ local function BuildPanel()
                 end
                 if n == 1 then
                     watchHeader = watchHeader or Header(self, "Also watch")
-                    watchHeader.gap = 12
+                    watchHeader.gap = 8
                     watchHeader:Show()
                     list[#list + 1] = watchHeader
                 end
@@ -313,7 +313,7 @@ local function BuildPanel()
         end
         if n == 0 and watchHeader then watchHeader:Hide() end
         local after = self.rightBottom[1]
-        after.gap = 18
+        after.gap = 12
         for _, c in ipairs(self.rightBottom) do list[#list + 1] = c end
         Stack(list, self, RIGHT_X, -72, 1)
     end
