@@ -13,6 +13,8 @@ local function Obj(kind)
       GetScript = function(s, e) return s._scripts[e] end,
       SetText = function(s, v) s._text = v end,
       GetText = function(s) return s._text end,
+      SetChecked = function(s, v) s._checked = v and true or false end,
+      GetChecked = function(s) return s._checked end,
       SetPoint = function(s, ...) s._points[#s._points+1] = {...} end,
       GetPoint = function(s) return "TOP", nil, "TOP", 0, -150 end,
       SetHeight = function(s, h) s._h = h end,
@@ -902,3 +904,35 @@ do
   ns.db.lowWindow = savedLow
 end
 print("AUCTION MARGIN + STARRED WATCH PASSED")
+
+-- Settings changes show on the open card right away (Paula: unticking Tailoring left its rows)
+do
+  MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
+  ns.db.lowWindow = -1
+  local function WatchedOnCard()       -- "N for your alts" on the card counts watched rows too
+    local t = _G.OneMoreThingCard.subtitle._text or ""
+    return tonumber(t:match("(%d+) for your alts")) or 0
+  end
+  ns.panel._scripts.OnShow(ns.panel)
+  -- open the watch list and find the Leatherworking box
+  local toggle
+  for _, f in ipairs(frames) do
+    if f.text and type(f.text) == "table" and type(f.text._text) == "string" and f.text._text:find("Watch professions for alts", 1, true) then toggle = f end
+  end
+  assert(toggle, "watch toggle")
+  toggle._scripts.OnClick(toggle)
+  local box
+  for _, f in ipairs(frames) do
+    local l = rawget(f, "label")
+    if l and f._shown and type(l._text) == "string" and l._text:find("^Leatherworking") then box = f end
+  end
+  assert(box, "Leatherworking box")
+  SlashCmdList.ONEMORETHING("")      -- the card, open
+  local before = WatchedOnCard()
+  box._checked = true; box._scripts.OnClick(box)
+  assert(ns.db.watchProfs.Leatherworking, "ticked")
+  assert(WatchedOnCard() > before, "ticking shows watched rows on the open card")
+  box._checked = false; box._scripts.OnClick(box)
+  assert(WatchedOnCard() == before, "unticking takes them off the open card")
+end
+print("SETTINGS FOLLOW THE CARD PASSED")

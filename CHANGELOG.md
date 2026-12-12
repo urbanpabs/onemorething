@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Changing a setting updates the open card right away. Before, unticking a watched profession left its rows on the card until you moved on.
+
 ## v0.9.8
 
 - Watched rows say who already knows the recipe, like "Rime knows it" or "you know it" (hover for more).

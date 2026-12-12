@@ -8,6 +8,11 @@ ns.ICON = "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
 -- Small controls
 ---------------------------------------------------------------------------
 
+-- Any change shows on the card right away (if it's open), not at the next arrival
+local function CardFollows()
+    if ns.RefreshCard then ns.RefreshCard() end
+end
+
 local function Checkbox(parent, label, tip, get, set)
     local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     box:SetSize(26, 26)
@@ -19,6 +24,7 @@ local function Checkbox(parent, label, tip, get, set)
     box:SetScript("OnClick", function(self)
         set(self:GetChecked() and true or false)
         if parent.Refresh then parent:Refresh() end
+        CardFollows()
     end)
     if tip then
         box:SetScript("OnEnter", function(self)
@@ -64,6 +70,7 @@ local function Stepper(parent, label, minValue, maxValue, step, get, set, format
         local v = math.max(minValue, math.min(maxValue, (get() or 0) + delta))
         set(v)
         Show()
+        CardFollows()
     end
     row.minus:SetScript("OnClick", function() Change(-step) end)
     row.plus:SetScript("OnClick", function() Change(step) end)
@@ -349,7 +356,7 @@ local function BuildPanel()
                 (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or "  |cffffb347(open its window once)|r"))
             box.label:SetWidth(170)
             box.label:SetJustifyH("LEFT")
-            box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil end)
+            box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil; CardFollows() end)
             box:SetChecked(not db.profOff[name])
             box:Show()
             list[#list + 1] = box
@@ -387,7 +394,11 @@ local function BuildPanel()
                     box.label:SetText(name .. (mine and "  |cff9d9d9d(incl. known)|r" or ""))
                     box.label:SetWidth(170)
                     box.label:SetJustifyH("LEFT")
-                    box:SetScript("OnClick", function(b) db.watchProfs[name] = b:GetChecked() or nil end)
+                    box:SetScript("OnClick", function(b)
+                        db.watchProfs[name] = b:GetChecked() or nil
+                        self:Refresh()          -- the count next to "Watch professions for alts"
+                        CardFollows()
+                    end)
                     box:SetChecked(db.watchProfs[name] and true or false)
                     box:Show()
                     list[#list + 1] = box
