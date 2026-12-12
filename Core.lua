@@ -351,18 +351,37 @@ local function ExtendedCostText(index)
     if not (GetMerchantItemCostInfo and GetMerchantItemCostItem) then return nil end
     local ok, count = pcall(GetMerchantItemCostInfo, index)
     if not ok or type(count) ~= "number" or count < 1 then return nil end
-    local parts = {}
+    local parts, currencyID, currencyAmount = {}, nil, nil
     for i = 1, count do
         local okItem, _, value, link, currencyName = pcall(GetMerchantItemCostItem, index, i)
         value, currencyName = okItem and Clean(value), okItem and Clean(currencyName)
         local label = currencyName
-        if not label and type(link) == "string" and not Secret(link) then
-            label = link:match("%[(.-)%]")
+        if type(link) == "string" and not Secret(link) then
+            label = label or link:match("%[(.-)%]")
+            local id = tonumber(link:match("currency:(%d+)"))
+            if id and not currencyID then currencyID, currencyAmount = id, tonumber(value) end
         end
         if value then parts[#parts + 1] = value .. " " .. (label or "tokens") end
     end
     if #parts == 0 then return nil end
-    return table.concat(parts, " + ")
+    return table.concat(parts, " + "), currencyID, currencyAmount
+end
+
+-- A red "Requires <faction> - <standing>" line on a vendor's tooltip: you can't buy it yet
+local REP_PATTERN = "^" .. (ITEM_REQ_REPUTATION or "Requires %s - %s")
+    :gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+local function RepNeededFromTooltip(data)
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    for _, line in ipairs(data.lines) do
+        local text = Clean(line.leftText)
+        if type(text) == "string" then
+            local faction, standing = text:match(REP_PATTERN)
+            local color = line.leftColor
+            local red = type(color) == "table" and (tonumber(Clean(color.r)) or 0) > 0.9
+                and (tonumber(Clean(color.g)) or 1) < 0.3
+            if faction and red then return "needs " .. standing .. " with " .. faction end
+        end
+    end
 end
 
 function ns.ScanMerchant()
@@ -381,10 +400,13 @@ function ns.ScanMerchant()
             local _, _, subType, _, icon, classID = infoInstant(itemID)
             subType = Clean(subType)
             if classID == RECIPE_CLASS and type(subType) == "string" then
-                local knownAtScan, req = ns.ReadTooltipData(TooltipForMerchantItem(index), subType)
+                local tip = TooltipForMerchantItem(index)
+                local knownAtScan, req = ns.ReadTooltipData(tip, subType)
                 local costText = Money(price)
+                local currencyID, currencyAmount
                 if extended then
-                    local extra = ExtendedCostText(index)
+                    local extra
+                    extra, currencyID, currencyAmount = ExtendedCostText(index)
                     costText = (costText and extra) and (costText .. " + " .. extra) or extra or costText
                 end
                 local quality = C_Item and C_Item.GetItemQualityByID and Clean(C_Item.GetItemQualityByID(itemID)) or nil
@@ -392,6 +414,8 @@ function ns.ScanMerchant()
                     name = name, recipe = ns.RecipeFromItemName(name), prof = subType, req = req,
                     cost = costText, icon = icon, quality = quality,
                     limited = (type(numAvailable) == "number" and numAvailable >= 0) or nil,
+                    currencyID = currencyID, currencyAmount = currencyAmount,
+                    repNeeded = RepNeededFromTooltip(tip),
                 }
                 if knownAtScan then ns.MarkKnown(items[itemID].recipe) end
                 if not (old and old.items and old.items[itemID]) then newCount = newCount + 1 end
@@ -537,6 +561,58 @@ end
 -- Every errand for this place: recipes you have the profession for, don't know yet,
 -- and can use now ("ready") or soon (within soonWindow skill points).
 -- Your own scans win over the built-in data for the same NPC.
+---------------------------------------------------------------------------
+-- Things a recipe needs besides skill: Merchant's Favor (or another currency) and
+-- reputation. Returns a short reason when you can't buy it yet, or nil.
+---------------------------------------------------------------------------
+
+local STANDING = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+
+local function CurrencyInfo(id)
+    if not (id and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo) then return nil end
+    local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, id)
+    if ok and type(info) == "table" then return info end
+end
+
+function ns.CurrencyText(id, amount)
+    if not (id and amount and amount > 0) then return nil end
+    local info = CurrencyInfo(id)
+    local name = info and Clean(info.name)
+    if id == 3402 then name = "Favor" end   -- Merchant's Favor: short and clear on the card
+    return amount .. " " .. (type(name) == "string" and name or "tokens")
+end
+
+-- Your standing (1-8) and the faction's name, or nil if the game won't say
+local function Standing(factionID)
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local ok, data = pcall(C_Reputation.GetFactionDataByID, factionID)
+        if ok and type(data) == "table" then
+            return tonumber(Clean(data.reaction)), Clean(data.name)
+        end
+    end
+    if GetFactionInfoByID then
+        local ok, name, _, standing = pcall(GetFactionInfoByID, factionID)
+        if ok then return tonumber(Clean(standing)), Clean(name) end
+    end
+end
+
+function ns.MissingRequirement(entry)
+    if entry.repFaction and (entry.repRank or 0) > 0 then
+        local have, name = Standing(entry.repFaction)
+        if have and have < entry.repRank then
+            return string.format("needs %s with %s", STANDING[entry.repRank] or "more reputation", name or "a faction")
+        end
+    end
+    if entry.repNeeded then return entry.repNeeded end    -- seen at the vendor: "Requires ... - Friendly"
+    if entry.currencyID and (entry.currencyAmount or 0) > 0 then
+        local info = CurrencyInfo(entry.currencyID)
+        local have = info and tonumber(Clean(info.quantity))
+        if have and have < entry.currencyAmount then
+            return string.format("needs %s (you have %d)", ns.CurrencyText(entry.currencyID, entry.currencyAmount), have)
+        end
+    end
+end
+
 function ns.Errands(mapID, zone, px, py)
     local profs = ns.Professions()
     local level = UnitLevel and Clean(UnitLevel("player")) or 60
@@ -561,10 +637,13 @@ function ns.Errands(mapID, zone, px, py)
         if req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
         if (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
         if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
+        local blockedBy = ns.MissingRequirement(entry)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
-            prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req, ready = req <= prof.rank,
-            cost = entry.cost, icon = entry.icon, quality = entry.quality, limited = entry.limited,
+            prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
+            ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy,
+            cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
+            icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = builtIn, exactPrice = entry.exactPrice or not builtIn, npcKey = place.key,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
@@ -612,6 +691,8 @@ function ns.Errands(mapID, zone, px, py)
                                 learnID = (row[7] and row[7] ~= 0) and row[7] or nil,
                                 yellowAt = row[8], grayAt = row[9],
                                 icon = item[3] ~= 0 and item[3] or nil,
+                                currencyID = (row[10] or 0) ~= 0 and row[10] or nil, currencyAmount = row[11],
+                                repFaction = (row[12] or 0) ~= 0 and row[12] or nil, repRank = row[13],
                             }, place, "vendor", "i" .. row[1], true)
                         end
                     end

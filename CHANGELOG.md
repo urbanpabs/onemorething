@@ -7,6 +7,7 @@
 - New setting: ping only when a starred recipe is there.
 - "Show all" replaces "+N more": the full list opens on the card and scrolls with the mouse wheel. "Show fewer" puts it back.
 - When several NPCs teach the same recipe, the card points you to the nearest one.
+- Recipes bought with Merchant's Favor show their Favor cost, and only count as ready when you have enough Favor and the reputation they need. Otherwise the card says what's missing, like "needs 30 Favor (you have 12)" or "needs Friendly with Azeroth Commerce Authority".
 - Trainer recipes show the game's own recipe tooltip (with what it makes) when the game offers one.
 
 ## v0.6.1

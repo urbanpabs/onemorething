@@ -418,3 +418,30 @@ ns.ShowCard(fake, "Testville"); assert(card.showAll.text._text == "Show all 20",
 -- a short list doesn't offer it
 ns.ShowCard({ fake[1], fake[2] }, "Testville"); assert(not card.showAll._shown, "no show all for a short list")
 print("SMARTER CARD PASSED")
+
+-- Merchant's Favor and reputation: can't buy it yet means not "ready"
+ns.db.known, ns.db.knownIDs, ns.db.lowWindow, ns.db.pins = {}, {}, -1, {}
+ns.db.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
+local favor = 12
+C_CurrencyInfo = C_CurrencyInfo or {}
+C_CurrencyInfo.GetCurrencyInfo = function(id) if id == 3402 then return { name = "Merchant's Favor", quantity = favor } end end
+local mivin = ns.Errands(1433, "Redridge Mountains", 0.10, 0.728)
+local fav
+for _, e in ipairs(mivin) do if e.who == "Mivin Shadowweave" and e.req <= 147 then fav = e break end end
+assert(fav, "Mivin's patterns are on the list")
+assert(fav.cost == "30 Favor", "Favor cost shown: " .. tostring(fav.cost))
+assert(not fav.ready and fav.blockedBy == "needs 30 Favor (you have 12)", "not enough Favor: " .. tostring(fav.blockedBy))
+favor = 190
+mivin = ns.Errands(1433, "Redridge Mountains", 0.10, 0.728)
+for _, e in ipairs(mivin) do if e.recipe == fav.recipe then fav = e end end
+assert(fav.ready and not fav.blockedBy, "enough Favor: ready")
+-- reputation from the data
+C_Reputation = { GetFactionDataByID = function(id) return { name = "Darnassus", reaction = 5 } end }
+assert(ns.MissingRequirement({ repFaction = 69, repRank = 6 }) == "needs Honored with Darnassus", "rep needed")
+assert(ns.MissingRequirement({ repFaction = 69, repRank = 5 }) == nil, "rep met")
+-- reputation seen on the vendor's tooltip when you open it
+assert(ns.MissingRequirement({ repNeeded = "needs Friendly with Azeroth Commerce Authority" }), "rep from tooltip")
+-- the card says why
+ns.ShowCard({ { recipe = "Pattern X", prof = "Tailoring", rank = 150, req = 100, ready = false,
+  blockedBy = "needs 30 Favor (you have 12)", who = "Mivin", kind = "vendor", cost = "30 Favor" } }, "Three Corners")
+print("FAVOR AND REPUTATION PASSED")

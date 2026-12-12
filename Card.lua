@@ -132,6 +132,7 @@ local function GetRow(index)
             GameTooltip:AddLine((e.kind == "vendor" and "Sold by " or "Taught by ") .. (e.who or (e.kind == "vendor" and "a vendor" or "a trainer")), 0.8, 0.8, 0.8)
         end
         if e.pinned then GameTooltip:AddLine("Starred", 1, 0.82, 0) end
+        if e.blockedBy then GameTooltip:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
         local key, hex = ns.SkillColor(e)
         if key then
             local mid = math.floor((e.yellowAt + e.grayAt) / 2)
@@ -196,7 +197,9 @@ local function SubLine(e)
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
     local line = table.concat(parts, "  ·  ")
-    if not e.ready and e.req and e.rank then
+    if e.blockedBy then
+        line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
+    elseif not e.ready and e.req and e.rank then
         local gap = e.req - e.rank
         line = string.format("|cffffb347%d to go (needs %d)|r  ·  ", gap, e.req) .. line
     end

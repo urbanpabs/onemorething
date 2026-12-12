@@ -139,7 +139,7 @@ end
 -- does. Optional input: RecipeFinder's Data/ForeverDB.lua (GPL-3.0, by quaantax), which is
 -- built from the foreverdb.net developer API ("Data from ForeverDB.net", GPL-3.0 with an
 -- attribution term). Set RECIPEFINDER_DATA to its path to include them.
-local extraRows, extraTrainers, extraSpells = 0, 0, 0
+local extraRows, extraTrainers, extraSpells, extraCosts = 0, 0, 0, 0
 local rfPath = os.getenv("RECIPEFINDER_DATA")
 if rfPath then
   local rns = {}
@@ -199,7 +199,29 @@ if rfPath then
     end
   end
   for _, t in pairs(trainers) do table.sort(t[4]) end
-  print("Forever trainer recipes added", extraSpells, "trainer rows", extraRows, "new trainers", extraTrainers)
+
+  -- Vendor recipes bought with something other than gold (Merchant's Favor and the like)
+  -- or needing a reputation: appended to each vendor row as currency ID, amount,
+  -- faction ID and standing (1 Hated .. 4 Neutral, 5 Friendly .. 8 Exalted).
+  for npc, v in pairs(vendors) do
+    for _, row in ipairs(v[4]) do
+      local r = R.recipes[row[1]]
+      if r then
+        local cur, amount = 0, 0
+        for _, src in ipairs(r.sources or {}) do
+          if src.type == "vendor" and src.npc == npc and src.costs and src.costs[1] == "currency" then
+            cur, amount = src.costs[2] or 0, src.costs[3] or 0
+          end
+        end
+        local fac, rank = r.rep or 0, r.repRank or 0
+        if cur ~= 0 or fac ~= 0 then
+          row[10], row[11], row[12], row[13] = cur, amount, fac, rank
+          extraCosts = extraCosts + 1
+        end
+      end
+    end
+  end
+  print("Forever trainer recipes added", extraSpells, "trainer rows", extraRows, "new trainers", extraTrainers, "vendor rows with Favor or reputation", extraCosts)
 end
 
 -- write
