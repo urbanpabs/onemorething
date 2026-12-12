@@ -9,6 +9,12 @@ ns.ICON = "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
 ---------------------------------------------------------------------------
 
 -- Any change shows on the card right away (if it's open), not at the next arrival
+-- The credit line at the bottom of the settings page. It has room for about 145 characters
+-- at this font; longer runs past the panel's edge (Dec 12, 2026).
+ns.CREDITS = "Built-in data: the ForeverDB addon by Fatedfr. Data from ForeverDB.net (foreverdb.net),"
+    .. " also via RecipeFinder by quaantax."
+ns.CREDITS_MAX = 140
+
 local function CardFollows()
     if ns.RefreshCard then ns.RefreshCard() end
 end
@@ -337,8 +343,8 @@ local function BuildPanel()
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     credits:SetPoint("BOTTOMLEFT", 16, 12)
     credits:SetJustifyH("LEFT")
-    credits:SetText("Built-in data: the ForeverDB addon by Fatedfr. Trainer skills and Forever's new recipes:"
-        .. " Data from ForeverDB.net (foreverdb.net), also via RecipeFinder by quaantax.")
+    -- One line, and it must fit: the tests keep it within CREDITS_MAX characters
+    credits:SetText(ns.CREDITS)
 
     function panel:Refresh()
         for _, c in pairs(controls) do if c.Load then c:Load() end end

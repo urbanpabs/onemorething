@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- The credit line at the bottom of the settings page fits again (it ran past the edge in 0.10.0).
+
 ## v0.10.0
 
 - Buying recipes for your other characters, start to finish: once you buy one, its row says "in your bags, mail it to Rime". Mail it and the row goes away ("noted: on its way to Rime"). When Rime logs in, she's reminded to pick it up and learn it, until she does.

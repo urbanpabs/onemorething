@@ -34,5 +34,6 @@ Every bug a player or Paula finds in game should have been caught here. When one
 - **Two witnesses.** A vendor recipe needs ForeverDB and ForeverDB.net to agree, or a player export (ForeverDB.net only keeps a few vendors for widely sold items: its silence there isn't evidence). Trainer skills are marked confirmed only when both agree or a player saw them; others show "~".
 - **What players saw beats the data.** `data/seen/*.txt` are `/omt export`s from players (no names). `tools/make_data.lua` applies them, and the harness checks the built-in data agrees with every one. Add new exports there and rebuild.
 - **Built-in data is a guess.** Rows from the data (a skill of 0, a trainer who turns you away) can be wrong. Prefer what the player's own scans saw, and turn in-game screenshots of trainers and vendors into tests.
+- **Text with fixed room has a budget.** Lines that must fit a fixed space (the settings credit line, `ns.CREDITS_MAX`) have a length the harness checks. When you lengthen on-screen text, check its budget or add one.
 - **What tests can't see.** Layout and truncation need Paula's screenshots. Ask for one after any visual change before shipping.
 - **"Still broken" after a release:** first check the version that's actually loaded: `/run print(C_AddOns.GetAddOnMetadata("OneMoreThing","Version"))`. CurseForge can lag behind.

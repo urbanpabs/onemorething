@@ -275,6 +275,9 @@ SlashCmdList.ONEMORETHING("config")
 print("V0.3 TOGGLES PASSED")
 ns.panel._scripts.OnShow(ns.panel)
 print("PANEL REFRESH OK")
+-- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
+assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))
+assert(ns.CREDITS:find("Data from ForeverDB.net", 1, true) and ns.CREDITS:find("foreverdb.net", 1, true), "ForeverDB.net's required credit stays")
 
 -- 0.4.0: auto-detect and welcome
 ns.me.knownProf = {}
