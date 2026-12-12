@@ -53,6 +53,7 @@ local function Clean(v)
     if v == nil or Secret(v) then return nil end
     return v
 end
+ns.Clean = Clean
 
 function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff8fd3ffOne More Thing|r: " .. msg)
@@ -1565,6 +1566,8 @@ SlashCmdList.ONEMORETHING = function(msg)
         local names = {}
         for name, p in pairs(ns.Professions()) do names[#names + 1] = name .. " " .. p.rank end
         ns.Print("  professions: " .. (#names > 0 and table.concat(names, ", ") or "none read yet"))
+    elseif cmd == "bug" or cmd == "report" then
+        ns.ShowBugReport()
     elseif cmd == "list" then
         local vendors, trainers, recipes = 0, 0, 0
         for _, v in pairs(db.vendors) do
@@ -1618,6 +1621,7 @@ SlashCmdList.ONEMORETHING = function(msg)
         ns.Print("  /omt demo - preview the card")
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
-        ns.Print("  /omt debug - what the last trainer or vendor scan saw (for bug reports)")
+        ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
+        ns.Print("  /omt debug - what the last trainer or vendor scan saw")
     end
 end

@@ -18,5 +18,6 @@ Data.lua
 Core.lua
 Card.lua
 Gamepad.lua
+Report.lua
 Options.lua
 Welcome.lua

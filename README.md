@@ -72,6 +72,10 @@ to look, and whether to show the minimap button.
 - `/omt welcome` the getting-started window
 - `/omt reset` forget all vendors and trainers
 
+## Found a bug?
+
+Press **Report a bug** in the settings (or type `/omt bug`). It shows a ready-made report, with every player's and character's name left out, and a link that opens a new GitHub issue with the report already filled in. Or paste the report into a comment on CurseForge or Reddit. I read every comment.
+
 ## License
 GPL-3.0, because the built-in data comes from ForeverDB (GPL-3.0). LICENSE-DATA.txt lists
 ForeverDB's sources and their licenses. `tools/make_data.lua` rebuilds Data.lua from a

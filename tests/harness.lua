@@ -117,7 +117,7 @@ SlashCmdList = {}
 local ns = {}
 UISpecialFrames = {}; tinsert = table.insert
 function IsPlayerSpell(id) return id == 13419 end
-for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Options.lua", "Welcome.lua" }) do
+for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua" }) do
   local chunk = assert(loadfile(ROOT .. file))
   chunk("OneMoreThing", ns)
 end
@@ -702,3 +702,18 @@ do
   SetBinding, GetBindingKey, SaveBindings, GetCurrentBindingSet = nil, nil, nil, nil
 end
 print("REOPEN KEY PASSED")
+-- Bug report: everything useful, no player names
+do
+  ns.db.chars = ns.db.chars or {}
+  ns.db.chars["Brightwing-Testrealm"] = ns.db.chars["Brightwing-Testrealm"] or { name = "Brightwing", profs = { Alchemy = { rank = 40 } } }
+  local report = ns.BugReport()
+  local me = UnitName and UnitName("player")
+  assert(report:find("One More Thing", 1, true) and report:find("Professions:", 1, true) and report:find("Card here:", 1, true), "report has the basics")
+  assert(not report:find("Brightwing", 1, true), "no alt names")
+  if type(me) == "string" and #me > 0 then assert(not report:find(me, 1, true), "no player name: " .. me) end
+  assert(not report:find("Testrealm", 1, true), "no realm")
+  local link = ns.BugLink(report)
+  assert(link:find("^https://github.com/urbanpabs/onemorething/issues/new") and not link:find(" "), "link encoded")
+  ns.ShowBugReport()
+end
+print("BUG REPORT PASSED")

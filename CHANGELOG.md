@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Report a bug: a button in the settings (or /omt bug) builds a report with no player or character names in it, ready to copy, plus a link that opens a GitHub issue with the report already filled in. Idea borrowed with admiration from Manners.
+
 ## v0.9.1
 
 - Set the key that reopens the card right in our settings: "Reopen key", then press any key or controller button. It also shows in Options > Keybindings > One More Thing now (it was filed under a section Forever doesn't show).

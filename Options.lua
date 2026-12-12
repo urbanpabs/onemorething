@@ -133,7 +133,7 @@ local function BuildPanel()
     title:SetText("One More Thing")
     local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    sub:SetText("Recipes you can pick up in town, shown when you arrive.  v" .. ns.VERSION)
+    sub:SetText("Pops up when you arrive somewhere with something for you.  v" .. ns.VERSION)
 
     -- Left column: when and what
     local when = Header(panel, "When to show it")
@@ -209,6 +209,8 @@ local function BuildPanel()
         wipe(db.ignored)
         ns.Print("hidden recipes are back.")
     end)
+    controls.bug = Button(panel, "Report a bug", 180, function() ns.ShowBugReport() end)
+    controls.bug.gap = 6
     controls.forget = Button(panel, "Forget vendors I opened", 180, function()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print("forgot the vendors and trainers you opened. The built-in list is still there.")
@@ -243,7 +245,7 @@ local function BuildPanel()
     controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
         "When you're close to your skill cap and a trainer here teaches the next rank (Journeyman, Expert, Artisan). Also tells you once about a free profession you don't have (Cooking, First Aid, Fishing don't use a profession slot).",
         function() return db.trainRanks end, function(v) db.trainRanks = v end)
-    panel.rightBottom = { extra, controls.ranks, controls.minimap, controls.key, controls.welcome, controls.preview, controls.unhide, controls.forget }
+    panel.rightBottom = { extra, controls.ranks, controls.minimap, controls.key, controls.welcome, controls.preview, controls.unhide, controls.forget, controls.bug }
 
     -- Credits (foreverdb.net asks for this line wherever its data is used)
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
