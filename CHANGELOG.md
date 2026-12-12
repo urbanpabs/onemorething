@@ -6,6 +6,7 @@
 - Playing with a controller? The getting-started window now offers to set the reopen button right there, and shows once for controller players who haven't set one.
 - Controller: when the card changes in place (Show all, a group of versions, a new NPC), the D-pad picks up the new rows.
 - Controller: the small reminder pill can be reached with the D-pad too.
+- Skill-cap rows say "cap 150" instead of "raises your cap to 150", so the line fits on the card.
 - Settings fit again: the left column no longer runs into the credits line, and "Also watch" shows full profession names, one per line.
 
 ## v0.9.0
