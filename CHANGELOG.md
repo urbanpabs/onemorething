@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Auction margin (with Auctionator): vendor recipes that don't bind show what they sell for on the AH and what you'd make after the 5% cut, like "AH 5s 99 (+4s 69)". Only when there's a gain. Setting: "Auction margin". Thanks to Saft-Selter-Mix on Reddit.
+- Auction margin (with Auctionator): vendor recipes that don't bind show what they sell for on the AH and what you'd make after the 5% cut, like "+1s 69 on AH" (hover the row for the full numbers). Only when there's a gain. Setting: "Auction margin". Thanks to Saft-Selter-Mix on Reddit.
 - Watched professions: "Only recipes I star" picks exactly which recipes you hear about, for alts you're planning or the AH.
 
 ## v0.9.3

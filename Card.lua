@@ -144,6 +144,10 @@ local function GetRow(index)
             GameTooltip:AddLine((e.kind == "vendor" and "Sold by " or "Taught by ") .. (e.who or (e.kind == "vendor" and "a vendor" or "a trainer")), 0.8, 0.8, 0.8)
         end
         if e.pinned then GameTooltip:AddLine("Starred", 1, 0.82, 0) end
+        if e.margin and ns.Money then
+            GameTooltip:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
+                ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
+        end
         if e.blockedBy then GameTooltip:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
         if e.forAlt and e.alts then
             for _, alt in ipairs(e.alts) do
@@ -237,7 +241,7 @@ local function SubLine(e)
     elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end
     if e.margin and ns.Money then
-        parts[#parts + 1] = "|cff80ff80AH " .. (ns.Money(e.ahPrice) or "") .. " (+" .. (ns.Money(e.margin) or "") .. ")|r"
+        parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " on AH|r"
     end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
