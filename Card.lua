@@ -139,7 +139,8 @@ local function GetRow(index)
             if e.newChar then
                 tt:AddLine("For a character you haven't made yet (" .. (e.prof or "") .. ").", 0.5, 0.75, 1, true)
             elseif e.sale then
-                tt:AddLine("Worth reselling: you'd make at least " .. (ns.Money(ns.db.saleMin or 0) or "") .. ", your minimum.", 0.5, 0.75, 1, true)
+                tt:AddLine("Buy this from " .. (e.who or "the vendor") .. " and list it on the auction house. You'd make at least "
+                    .. (ns.Money(ns.db.saleMin or 0) or "") .. ", your minimum.", 0.5, 0.75, 1, true)
             end
             if e.margin and ns.Money then
                 tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
@@ -284,6 +285,14 @@ local function PlaceHeadWay(index, y, members, tip)
 end
 
 local function SubLine(e)
+    -- To resell: say what to do, so it can't read as "sell it to this vendor"
+    if e.sale then
+        local parts = { "|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r" }
+        if e.margin and ns.Money then parts[#parts + 1] = "|cff80ff80make " .. (ns.Money(e.margin) or "") .. " on the AH|r" end
+        if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
+        if e.limited then parts[#parts + 1] = "limited" end
+        return table.concat(parts, "  ·  ")
+    end
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     if e.margin and ns.Money then
         parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " AH|r"
@@ -297,7 +306,7 @@ local function SubLine(e)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
-        line = "|cff80c0ff" .. (e.sale and "to sell" or e.newChar and "for a new character"
+        line = "|cff80c0ff" .. (e.newChar and "for a new character"
             or e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
@@ -518,7 +527,7 @@ function Layout()  -- (the local declared at the top)
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
     if newCount > 0 then summary = summary .. ", " .. newCount .. " for a new character" end
-    if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to sell" end
+    if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
 
     for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
@@ -579,7 +588,7 @@ function Layout()  -- (the local declared at the top)
     end
     Section(altCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
     Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
-    Section(saleCount, "To sell on the auction house", "Waypoints for everything worth reselling", "sale")
+    Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
     local totalRows = #currentList
 
     -- Which of them fit: the first MAX_ROWS rows, or a scrolling window when showing all
