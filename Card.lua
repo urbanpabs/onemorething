@@ -12,6 +12,9 @@ local card, pill
 local rows, groups = {}, {}
 local currentList, currentZone = {}, nil
 local collapseTimer
+local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
+local Layout                        -- defined below; the card's buttons call it
+local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
 
 local QUALITY_COLOR = {
     [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee",
@@ -93,8 +96,13 @@ local function GetRow(index)
     row.way = IconButton(row, "Interface\\Icons\\INV_Misc_Map02", 20, "Set a waypoint")
     row.way:SetPoint("RIGHT", row.hide, "LEFT", -6, 0)
 
+    -- Star: pin a recipe so it comes first (shared by all your characters)
+    row.pin = IconButton(row, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", 16,
+        "Star it: starred recipes come first, on all your characters")
+    row.pin:SetPoint("RIGHT", row.way, "LEFT", -5, 0)
+
     row.skill = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    row.skill:SetPoint("TOPRIGHT", row.way, "TOPLEFT", -6, 0)
+    row.skill:SetPoint("TOPRIGHT", row.pin, "TOPLEFT", -5, 0)
     row.skill:SetJustifyH("RIGHT")
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -105,7 +113,7 @@ local function GetRow(index)
 
     row.sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.sub:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, -1)
-    row.sub:SetPoint("RIGHT", row.way, "LEFT", -6, 0)
+    row.sub:SetPoint("RIGHT", row.pin, "LEFT", -5, 0)
     row.sub:SetJustifyH("LEFT")
     row.sub:SetWordWrap(false)
 
@@ -114,11 +122,16 @@ local function GetRow(index)
         if not e then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if e.itemID then
-            GameTooltip:SetItemByID(e.itemID)
+            GameTooltip:SetItemByID(e.itemID)   -- recipe tooltips show what they make
+        elseif e.learnID and GameTooltip.SetSpellByID and pcall(GameTooltip.SetSpellByID, GameTooltip, e.learnID)
+            and GameTooltip:NumLines() > 0 then
+            -- the game's own tooltip for the recipe, with what it makes
+            GameTooltip:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)
         else
             GameTooltip:SetText(e.recipe, 1, 1, 1)
             GameTooltip:AddLine((e.kind == "vendor" and "Sold by " or "Taught by ") .. (e.who or (e.kind == "vendor" and "a vendor" or "a trainer")), 0.8, 0.8, 0.8)
         end
+        if e.pinned then GameTooltip:AddLine("Starred", 1, 0.82, 0) end
         local key, hex = ns.SkillColor(e)
         if key then
             local mid = math.floor((e.yellowAt + e.grayAt) / 2)
@@ -138,6 +151,11 @@ local function GetRow(index)
     row.way:SetScript("OnClick", function(self) ns.Waypoint(self:GetParent().errand) end)
     row.hide:SetScript("OnClick", function(self)
         ns.Ignore(self:GetParent().errand)
+        GameTooltip_Hide()
+        ns.RefreshCard()
+    end)
+    row.pin:SetScript("OnClick", function(self)
+        ns.TogglePin(self:GetParent().errand)
         GameTooltip_Hide()
         ns.RefreshCard()
     end)
@@ -238,6 +256,24 @@ local function Build()
     card.more = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     card.more:SetJustifyH("LEFT")
 
+    -- "Show all 18" / "Show fewer": the long list scrolls with the mouse wheel
+    card.showAll = CreateFrame("Button", nil, card)
+    card.showAll:SetSize(200, 16)
+    card.showAll.text = card.showAll:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    card.showAll.text:SetPoint("LEFT", 0, 0)
+    card.showAll.text:SetJustifyH("LEFT")
+    card.showAll:SetScript("OnClick", function()
+        expanded, offset = not expanded, 0
+        Layout()
+    end)
+    card.showAll:Hide()
+    if card.EnableMouseWheel then card:EnableMouseWheel(true) end
+    card:SetScript("OnMouseWheel", function(_, delta)
+        if not expanded then return end
+        offset = offset - delta
+        Layout()
+    end)
+
     card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     card.hint:Hide()
 
@@ -307,10 +343,11 @@ local function Build()
     pill:SetScript("OnLeave", GameTooltip_Hide)
 end
 
-local function Layout()
+function Layout()  -- (the local declared at the top)
     for _, row in ipairs(rows) do row:Hide(); row.errand = nil end
     for _, text in ipairs(groups) do text:HideAll() end
     card.more:Hide()
+    card.showAll:Hide()
 
     local readyCount = 0
     for _, e in ipairs(currentList) do
@@ -324,62 +361,118 @@ local function Layout()
     card.soonHeader:Hide()
     card.soonLine:Hide()
 
-    local y = -48
-    local rowIndex, groupIndex = 0, 0
-    local function Section(wantReady)
+    -- Everything the list could show, top to bottom (the list is already best first)
+    local items = {}
+    local function Collect(wantReady)
         local lastProf
         for _, e in ipairs(currentList) do
-            if rowIndex >= MAX_ROWS then return end
             if (e.ready and true or false) == wantReady then
                 if e.prof ~= lastProf then
                     lastProf = e.prof
-                    groupIndex = groupIndex + 1
-                    local group = GetGroup(groupIndex)
-                    group:SetText(string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
-                    group:Place(12, y - 2, e.profIcon)
-                    y = y - GROUP_HEIGHT
+                    items[#items + 1] = { kind = "group", e = e, h = GROUP_HEIGHT }
                 end
-                rowIndex = rowIndex + 1
-                local row = GetRow(rowIndex)
-                row.errand = e
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", 10, y)
-                row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
-                local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
-                row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r")
-                row.sub:SetText(SubLine(e))
-                local _, hex, label = ns.SkillColor(e)
-                row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
-                row:SetAlpha(e.ready and 1 or 0.7)
-                row.way:SetShown(e.mapID and e.x and e.y and true or false)
-                row:Show()
-                y = y - ROW_HEIGHT
+                items[#items + 1] = { kind = "row", e = e, h = ROW_HEIGHT }
             end
         end
     end
+    Collect(true)
+    if soonCount > 0 then
+        items[#items + 1] = { kind = "soon", h = 32 }
+        Collect(false)
+    end
+    local totalRows = #currentList
 
-    Section(true)
-    if soonCount > 0 and rowIndex < MAX_ROWS then
-        y = y - 6
-        card.soonLine:ClearAllPoints()
-        card.soonLine:SetPoint("TOPLEFT", 12, y)
-        card.soonLine:SetPoint("TOPRIGHT", -12, y)
-        card.soonLine:Show()
-        card.soonHeader:ClearAllPoints()
-        card.soonHeader:SetPoint("TOPLEFT", 12, y - 6)
-        card.soonHeader:SetText("Coming soon")
-        card.soonHeader:Show()
-        y = y - 26
-        Section(false)
+    -- Which of them fit: the first MAX_ROWS rows, or a scrolling window when showing all
+    local first, last = 1, #items
+    if expanded then
+        local maxOffset = 0
+        local used = 0
+        for i = #items, 1, -1 do        -- the furthest you can scroll and still fill the view
+            used = used + items[i].h
+            if used > VIEW_HEIGHT then maxOffset = i; break end
+        end
+        offset = math.max(0, math.min(offset, maxOffset))
+        first = offset + 1
+        used = 0
+        for i = first, #items do
+            if used + items[i].h > VIEW_HEIGHT then last = i - 1; break end
+            used = used + items[i].h
+            last = i
+        end
+        -- a profession heading never sits alone at the bottom
+        if last > first and items[last].kind ~= "row" then last = last - 1 end
+    else
+        offset = 0
+        local shown = 0
+        for i, item in ipairs(items) do
+            if item.kind == "row" then
+                if shown >= MAX_ROWS then last = i - 1; break end
+                shown = shown + 1
+            end
+            last = i
+        end
+        while last > 1 and items[last].kind ~= "row" do last = last - 1 end
     end
 
-    local hidden = #currentList - rowIndex
-    if hidden > 0 then
-        card.more:ClearAllPoints()
-        card.more:SetPoint("TOPLEFT", 14, y - 2)
-        card.more:SetText(string.format("+%d more", hidden))
-        card.more:Show()
-        y = y - 16
+    local y = -48
+    local rowIndex, groupIndex, shownRows = 0, 0, 0
+    for i = first, math.min(last, #items) do
+        local item = items[i]
+        local e = item.e
+        if item.kind == "group" then
+            groupIndex = groupIndex + 1
+            local group = GetGroup(groupIndex)
+            group:SetText(string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
+            group:Place(12, y - 2, e.profIcon)
+            y = y - GROUP_HEIGHT
+        elseif item.kind == "soon" then
+            y = y - 6
+            card.soonLine:ClearAllPoints()
+            card.soonLine:SetPoint("TOPLEFT", 12, y)
+            card.soonLine:SetPoint("TOPRIGHT", -12, y)
+            card.soonLine:Show()
+            card.soonHeader:ClearAllPoints()
+            card.soonHeader:SetPoint("TOPLEFT", 12, y - 6)
+            card.soonHeader:SetText("Coming soon")
+            card.soonHeader:Show()
+            y = y - 26
+        else
+            rowIndex = rowIndex + 1
+            shownRows = shownRows + 1
+            local row = GetRow(rowIndex)
+            row.errand = e
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 10, y)
+            row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
+            local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
+            row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r")
+            row.sub:SetText(SubLine(e))
+            local _, hex, label = ns.SkillColor(e)
+            row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
+            row:SetAlpha(e.ready and 1 or 0.7)
+            row.way:SetShown(e.mapID and e.x and e.y and true or false)
+            local pinTex = row.pin:GetNormalTexture()
+            if pinTex then
+                pinTex:SetDesaturated(not e.pinned)
+                pinTex:SetAlpha(e.pinned and 1 or 0.35)
+            end
+            row:Show()
+            y = y - ROW_HEIGHT
+        end
+    end
+
+    if expanded or shownRows < totalRows then
+        card.showAll:ClearAllPoints()
+        card.showAll:SetPoint("TOPLEFT", 14, y - 2)
+        if expanded then
+            local below = 0
+            for i = last + 1, #items do if items[i].kind == "row" then below = below + 1 end end
+            card.showAll.text:SetText("Show fewer" .. (below > 0 and string.format("  |cff9d9d9d(scroll for %d more)|r", below) or ""))
+        else
+            card.showAll.text:SetText(string.format("Show all %d", totalRows))
+        end
+        card.showAll:Show()
+        y = y - 18
     end
 
     if currentList.unread and #currentList.unread > 0 then
@@ -434,6 +527,7 @@ end
 function ns.ShowCard(list, zone)
     Build()
     currentList, currentZone = list or {}, zone
+    expanded, offset = false, 0      -- a new arrival starts short and sweet
     Layout()
     PlaceAtSaved(card)
     PlaceAtSaved(pill)

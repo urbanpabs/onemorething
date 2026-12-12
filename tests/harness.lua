@@ -362,3 +362,59 @@ assert(ns.db.lastScan.used == 1, "already known counted")
 assert(ns.db.lastScan.sample:find("/ available /", 1, true), "type read: " .. ns.db.lastScan.sample)
 GetTrainerServiceInfo = realInfo
 print("FOREVER TRAINER ORDER PASSED")
+
+-- Smarter card: best first, stars, show all
+MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil
+ns.db.pins = {}; ns.db.lowWindow = -1; ns.db.known = {}; ns.db.knownIDs = {}
+ns.db.knownProf = { Enchanting = true, Tailoring = true, Cooking = true }
+local sw = ns.Errands(1453, "Stormwind City")
+assert(#sw > 2, "Stormwind has rows: " .. #sw)
+-- ready rows come first, and within a profession the skill-up colors never get worse
+local seenSoon, lastProf, lastRank = false, nil, 0
+for _, e in ipairs(sw) do
+  if not e.ready then seenSoon = true else assert(not seenSoon, "ready before coming soon") end
+  if e.ready then
+    if e.prof ~= lastProf then lastProf, lastRank = e.prof, 0 end
+    local r = ns.SkillRank(e)
+    assert(r >= lastRank, "best first within " .. e.prof .. ": " .. tostring(e.recipe))
+    lastRank = r
+  end
+end
+-- starring a row puts it at the very top
+local target
+for i = #sw, 1, -1 do if sw[i].ready then target = sw[i] break end end
+ns.TogglePin(target)
+assert(ns.db.pins[target.ignoreKey], "star saved")
+local sw2 = ns.Errands(1453, "Stormwind City")
+assert(sw2[1].ignoreKey == target.ignoreKey and sw2[1].pinned, "starred recipe first: " .. tostring(sw2[1].recipe))
+-- starred-only ping
+SOUNDKIT = { MAP_PING = 1 }; local pings = 0; PlaySound = function() pings = pings + 1 end
+ns.db.sound, ns.db.soundPinnedOnly, ns.db.autoShow = true, true, true
+Away(); Arrive(); assert(pings == 1, "ping when a starred recipe is here")
+ns.TogglePin(target); assert(not ns.db.pins[target.ignoreKey], "un-starred")
+Away(); Arrive(); assert(pings == 1, "no ping without a starred recipe")
+ns.db.soundPinnedOnly = false
+-- Show all: 20 rows across two professions, 12 at first, then all with scrolling
+local fake = {}
+for i = 1, 20 do
+  fake[i] = { recipe = "Recipe " .. i, name = "Recipe " .. i, prof = i <= 10 and "Tailoring" or "Cooking", rank = 150,
+    ready = i <= 16, req = 150, who = "Someone", kind = "vendor", ignoreKey = "tfake" .. i }
+end
+ns.ShowCard(fake, "Testville")
+local card = _G.OneMoreThingCard
+assert(card.showAll._shown and card.showAll.text._text == "Show all 20", "show all offered: " .. tostring(card.showAll.text._text))
+card.showAll._scripts.OnClick()
+assert(card.showAll.text._text:find("Show fewer", 1, true), "expanded")
+print("EXPANDED: " .. card.showAll.text._text)
+local before = card.showAll.text._text
+card._scripts.OnMouseWheel(card, -1); card._scripts.OnMouseWheel(card, -1)
+print("SCROLLED: " .. card.showAll.text._text)
+assert(card.showAll.text._text ~= before or not before:find("scroll"), "scrolling moves the view")
+for _ = 1, 50 do card._scripts.OnMouseWheel(card, -1) end
+assert(not card.showAll.text._text:find("scroll for", 1, true), "scrolled to the end")
+card.showAll._scripts.OnClick()
+assert(card.showAll.text._text == "Show all 20", "back to short")
+ns.ShowCard(fake, "Testville"); assert(card.showAll.text._text == "Show all 20", "new card starts short")
+-- a short list doesn't offer it
+ns.ShowCard({ fake[1], fake[2] }, "Testville"); assert(not card.showAll._shown, "no show all for a short list")
+print("SMARTER CARD PASSED")

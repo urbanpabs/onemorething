@@ -30,6 +30,10 @@ A getting-started window appears on first login (`/omt welcome` to see it again)
  Learned recipes are matched by
 spell ID as well as name, since some names changed between Classic and Forever.
 
+The list is best first: recipes you've starred, then the biggest skill-ups, then the nearest NPC.
+Star a recipe (the star on its row) to keep it at the top on all your characters. Long lists
+show the first dozen; "Show all" opens the rest, and the mouse wheel scrolls them.
+
 In cities the whole city counts as "here". Elsewhere (a small town, or a lone vendor out in the
 wild) only vendors and trainers within about a town's width are listed. Each vendor or trainer
 pops the card up once; it can again after you've gone well away from it.

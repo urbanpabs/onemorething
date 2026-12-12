@@ -17,11 +17,13 @@ local DEFAULTS = {
     knownIDs = {},      -- [recipe spellID] = true, from your profession windows
     lowWindow = 25,     -- hide recipes more than this many skill points below yours (-1 = show all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
+    pins = {},          -- same keys: recipes you starred (shared by all your characters)
     soonWindow = 10,    -- also list recipes needing up to this many more skill points
     collapseAfter = 25, -- seconds before the card shrinks to a small pill (0 = never)
     pos = nil,          -- saved card position
     autoShow = true,        -- show the card when you arrive near recipes for you
     sound = true,           -- ...with a soft ping
+    soundPinnedOnly = false, -- ...only when a starred recipe is there
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     keepPill = true,        -- leave the small reminder after the card closes
     hideInCombat = true,
@@ -565,7 +567,10 @@ function ns.Errands(mapID, zone, px, py)
             cost = entry.cost, icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = builtIn, exactPrice = entry.exactPrice or not builtIn, npcKey = place.key,
-            yellowAt = entry.yellowAt, grayAt = entry.grayAt,
+            yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
+            pinned = db.pins[ignoreKey] or nil,
+            dist = (px and py and place.mapID == mapID and place.x and place.y)
+                and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
     end
 
@@ -633,24 +638,60 @@ function ns.Errands(mapID, zone, px, py)
         end
     end
 
-    -- The same recipe from several NPCs: keep the first (your own scans come first)
-    local seen, unique = {}, { unread = list.unread }
+    -- The same recipe from several NPCs: keep the nearest (your own scans win a tie)
+    local best, order = {}, {}
     for _, errand in ipairs(list) do
         local key = errand.recipe or errand.name or ""
-        if not seen[key] then seen[key] = true; unique[#unique + 1] = errand end
+        local have = best[key]
+        if not have then
+            best[key] = errand
+            order[#order + 1] = key
+        elseif errand.dist and (not have.dist or errand.dist < have.dist) then
+            best[key] = errand
+        end
     end
+    local unique = { unread = list.unread }
+    for _, key in ipairs(order) do unique[#unique + 1] = best[key] end
     list = unique
 
+    -- Best first: starred recipes, then the biggest skill-ups, then the nearest NPC.
+    -- Professions stay together, ordered by their best recipe.
+    local function Score(e)
+        return (e.pinned and 0 or 1), ns.SkillRank(e)
+    end
+    local profBest = {}
+    for _, e in ipairs(list) do
+        local pin, color = Score(e)
+        local b = profBest[e.prof]
+        if not b or pin < b[1] or (pin == b[1] and color < b[2]) then profBest[e.prof] = { pin, color } end
+    end
     table.sort(list, function(a, b)
-        if a.prof ~= b.prof then return a.prof < b.prof end
         if a.ready ~= b.ready then return a.ready end
-        if (a.req or 0) ~= (b.req or 0) then
-            if a.ready then return (a.req or 0) > (b.req or 0) end   -- best first
-            return (a.req or 0) < (b.req or 0)                        -- nearest first
+        if a.prof ~= b.prof then
+            local pa, pb = profBest[a.prof], profBest[b.prof]
+            if pa[1] ~= pb[1] then return pa[1] < pb[1] end
+            if pa[2] ~= pb[2] then return pa[2] < pb[2] end
+            return a.prof < b.prof
         end
-        return a.name < b.name
+        local apin, acolor = Score(a)
+        local bpin, bcolor = Score(b)
+        if apin ~= bpin then return apin < bpin end
+        if not a.ready and (a.req or 0) ~= (b.req or 0) then return (a.req or 0) < (b.req or 0) end -- soonest first
+        if acolor ~= bcolor then return acolor < bcolor end
+        if (a.dist or 9) ~= (b.dist or 9) then return (a.dist or 9) < (b.dist or 9) end
+        if (a.req or 0) ~= (b.req or 0) then return (a.req or 0) > (b.req or 0) end
+        return (a.name or "") < (b.name or "")
     end)
     return list
+end
+
+-- Star a recipe (or un-star it). Shared by all your characters.
+function ns.TogglePin(errand)
+    local key = errand and errand.ignoreKey
+    if not key then return end
+    db.pins[key] = (not db.pins[key]) or nil
+    errand.pinned = db.pins[key]
+    return errand.pinned
 end
 
 -- Skill-up color at your current skill, from Forever's own tables:
@@ -672,6 +713,12 @@ function ns.SkillColor(errand)
     else key = "gray" end
     local c = SKILL_COLORS[key]
     return key, c[1], c[2]
+end
+
+-- For sorting: orange 1, yellow 2, green 3, no color known 4, gray 5
+local SKILL_RANK = { orange = 1, yellow = 2, green = 3, gray = 5 }
+function ns.SkillRank(errand)
+    return SKILL_RANK[(ns.SkillColor(errand))] or 4
 end
 
 function ns.Ignore(errand)
@@ -791,8 +838,9 @@ function ns.MarkHere(key)
     if key then alerted[key] = true end
 end
 
-local function PlayAlertSound()
+local function PlayAlertSound(pinnedHere)
     if not db.sound then return end
+    if db.soundPinnedOnly and not pinnedHere then return end
     local kit = SOUNDKIT and (SOUNDKIT.MAP_PING or SOUNDKIT.UI_WORLDQUEST_START)
     if kit and PlaySound then pcall(PlaySound, kit) end
 end
@@ -845,18 +893,18 @@ function ns.Check(force)
     end
 
     local list = ns.Errands(mapID, zone, px, py)
-    local worth = false
+    local worth, pinnedHere = false, false
     for _, errand in ipairs(list) do
         if errand.npcKey and newly[errand.npcKey] and (errand.ready or db.autoShowSoon) then
             worth = true
-            break
+            if errand.pinned then pinnedHere = true end
         end
     end
     if worth then
         shownBy = shownBy or {}
         for key in pairs(newly) do shownBy[key] = true end
         ns.ShowCard(list, zone)
-        PlayAlertSound()
+        PlayAlertSound(pinnedHere)
     end
 end
 

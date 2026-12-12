@@ -1,5 +1,14 @@
 # One More Thing
 
+## Unreleased
+
+- Best first: starred recipes come first, then the biggest skill-ups (orange, yellow, green), then the nearest vendor or trainer. Professions are ordered by their best recipe.
+- Star a recipe on the card to keep it at the top. Stars are shared by all your characters.
+- New setting: ping only when a starred recipe is there.
+- "Show all" replaces "+N more": the full list opens on the card and scrolls with the mouse wheel. "Show fewer" puts it back.
+- When several NPCs teach the same recipe, the card points you to the nearest one.
+- Trainer recipes show the game's own recipe tooltip (with what it makes) when the game offers one.
+
 ## v0.6.1
 
 - The card now pops up whenever you arrive near recipes for you: walking, flying, a portal, a teleport or your hearthstone. No resting needed, and it works for lone vendors out in the wild too.
