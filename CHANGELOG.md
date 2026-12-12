@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.1
 
 - The credit line at the bottom of the settings page fits again (it ran past the edge in 0.10.0).
 
