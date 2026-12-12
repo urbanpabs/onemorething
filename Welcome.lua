@@ -65,14 +65,15 @@ local function Build()
 
     local sub = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Recipes waiting for you right here in town.")
+    sub:SetText("Something for you, right where you are.")
 
     frame.intro = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.intro:SetPoint("TOPLEFT", 16, -72)
     frame.intro:SetWidth(WIDTH - 32)
     frame.intro:SetJustifyH("LEFT")
-    frame.intro:SetText("When you arrive somewhere with recipes for you, a small card shows the profession recipes"
-        .. " you can pick up right there. Click a row for a waypoint. When you're done, it tucks itself away.")
+    frame.intro:SetText("When you arrive somewhere with something for you, a small card shows it: recipes from"
+        .. " vendors and trainers, mobs nearby that drop one, a trainer who can raise your skill cap, and recipes"
+        .. " for your other characters. Click a row for a waypoint. When you're done, it tucks itself away.")
 
     frame.checkTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.checkTitle:SetText("Getting set up")

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Setting the reopen key: B (or Escape, Start, Back) cancels instead of becoming the key, and a Clear button removes it, so a controller can do both.
+- The getting-started window describes everything the card covers now, not just recipes in town.
 - The reopen key stays on the settings page while More options or the watch list is open.
 - The settings button on the card opens One More Thing's own page, instead of the first addon in the list.
 
