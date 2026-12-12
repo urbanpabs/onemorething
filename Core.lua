@@ -671,7 +671,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = entry.builtIn, exactPrice = entry.exactPrice, npcKey = place.key,
+            builtIn = entry.builtIn, npcKey = place.key,
+            exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = ns.MissingRequirement(entry),
             dist = (px and py and place.mapID == mapID and place.x and place.y)
@@ -708,7 +709,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = builtIn, exactPrice = entry.exactPrice or not builtIn, npcKey = place.key,
+            builtIn = builtIn, npcKey = place.key,
+            exactPrice = entry.exactPrice or not builtIn or (entry.currencyID and true) or nil,  -- Favor costs are exact
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             pinned = db.pins[ignoreKey] or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
