@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Settings fit again: the left column no longer runs into the credits line, and "Also watch" shows full profession names, one per line.
+
 ## v0.9.0
 
 - Mob drops: out in the world, when mobs around you drop a recipe you can use, the card tells you, with the drop chance ("Felpaw Wolf · mob · 11% drop"). Click it for a waypoint to where they roam. Your alts and BoP work the same as for vendors. Thanks to Zoid on Reddit for the Felwood example.

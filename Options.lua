@@ -189,7 +189,7 @@ local function BuildPanel()
     local left = { when, controls.autoShow, controls.autoShowSoon, controls.autoShowGray, controls.sound, controls.soundPinned, controls.keepPill, controls.hideInCombat,
         controls.collapse, what, controls.vendors, controls.trainers, controls.drops, controls.alts, controls.showSoon, controls.soon,
         controls.showLow, controls.low }
-    Stack(left, panel, 16, -72, 4)
+    Stack(left, panel, 16, -72, 1)
 
     -- Right column: professions, minimap, actions
     local profHeader = Header(panel, "Professions")
@@ -274,25 +274,19 @@ local function BuildPanel()
                     list[#list + 1] = watchHeader
                 end
                 box.label:SetText(name)
-                box.label:SetWidth(80)
+                box.label:SetWidth(170)
                 box.label:SetJustifyH("LEFT")
                 box:SetScript("OnClick", function(b) db.watchProfs[name] = b:GetChecked() or nil end)
                 box:SetChecked(db.watchProfs[name] and true or false)
                 box:Show()
-                -- two per line, so the column stays short
-                if n % 2 == 1 then list[#list + 1] = box else box.pairWith = watchBoxes[n - 1] end
+                list[#list + 1] = box
             end
         end
         if n == 0 and watchHeader then watchHeader:Hide() end
         local after = self.rightBottom[1]
         after.gap = 18
         for _, c in ipairs(self.rightBottom) do list[#list + 1] = c end
-        Stack(list, self, RIGHT_X, -72, 4)
-        for i = 2, n, 2 do
-            local box = watchBoxes[i]
-            box:ClearAllPoints()
-            box:SetPoint("LEFT", watchBoxes[i - 1], "LEFT", 105, 0)
-        end
+        Stack(list, self, RIGHT_X, -72, 1)
     end
 
     panel:SetScript("OnShow", function(self) self:Refresh() end)
