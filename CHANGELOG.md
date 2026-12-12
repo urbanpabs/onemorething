@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Best first: starred recipes come first, then the biggest skill-ups (orange, yellow, green), then the nearest vendor or trainer. Professions are ordered by their best recipe.
-- Star a recipe on the card to keep it at the top. Stars are shared by all your characters.
+- Star a recipe on the card to keep it at the top. Stars are shared by all your characters, and a starred recipe keeps showing even when it's further ahead (or below) your skill than your settings would normally list.
 - New setting: ping only when a starred recipe is there.
 - "Show all" replaces "+N more": the full list opens on the card and scrolls with the mouse wheel. "Show fewer" puts it back.
 - When several NPCs teach the same recipe, the card points you to the nearest one.

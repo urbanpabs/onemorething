@@ -694,8 +694,10 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
         if ns.IsKnown(entry) then return end
         local req = entry.req or 0
-        if req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
-        if (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
+        -- Starred recipes always show, however far ahead or below your skill they are
+        local starred = db.pins[ignoreKey]
+        if not starred and req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
+        if not starred and (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
         if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
         local blockedBy = ns.MissingRequirement(entry)
         list[#list + 1] = {

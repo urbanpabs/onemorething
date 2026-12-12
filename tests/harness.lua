@@ -509,3 +509,14 @@ assert(hasMivin, "Mivin's recipes come with the camp")
 -- walking on into the camp: no second pop-up, no error
 PX, PY = 0.10, 0.728; TICK()
 print("CAMP AT THE EDGE PASSED")
+
+-- Starred recipes show even outside the skill range
+ns.db.lowWindow, ns.db.soonWindow, ns.db.pins = 25, 10, {}
+local function find(list, name) for _, e in ipairs(list) do if e.recipe == name then return e end end end
+local far = ns.Errands(1433, "Redridge Mountains", 0.112, 0.716)
+assert(not find(far, "Enchant Necklace - Spell Power"), "too far ahead: hidden")
+ns.db.pins["i249502"] = true
+local nk = find(ns.Errands(1433, "Redridge Mountains", 0.112, 0.716), "Enchant Necklace - Spell Power")
+assert(nk and nk.pinned and not nk.ready, "starred: shown, coming soon")
+ns.db.pins = {}
+print("STARRED ALWAYS SHOW PASSED")
