@@ -414,6 +414,13 @@ function ns.OpenSettings()
     if Settings and Settings.OpenToCategory and ns.settingsCategory then
         local id = ns.settingsCategory.GetID and ns.settingsCategory:GetID() or ns.settingsCategory.ID
         Settings.OpenToCategory(id)
+        -- The game's settings window lands on the first addon the first time it opens (it builds
+        -- its list then): ask again a moment later, once it's up, so it lands on our page
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                if not (InCombatLockdown and InCombatLockdown()) then pcall(Settings.OpenToCategory, id) end
+            end)
+        end
     elseif InterfaceOptionsFrame_OpenToCategory and panel then
         InterfaceOptionsFrame_OpenToCategory(panel)
         InterfaceOptionsFrame_OpenToCategory(panel)

@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- The settings button on the card opens One More Thing's own page, instead of the first addon in the list.
+
 ## v0.9.2
 
 - A calmer settings page: when it pops up, what it shows, and your professions, with the rest behind "More options". Actions sit in one row at the bottom.
