@@ -242,6 +242,42 @@ local function GetGroup(index)
     return text
 end
 
+-- A waypoint button on a heading: everything under that profession or section, so it's
+-- neither one row nor the whole card
+local heads = {}
+local function GetHeadWay(index)
+    local b = heads[index]
+    if b then return b end
+    b = CreateFrame("Button", nil, card)
+    b:SetSize(18, 18)
+    b:SetNormalTexture("Interface\\Icons\\INV_Misc_Map02")
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local tex = b:GetNormalTexture(); if tex then tex:SetAlpha(0.8) end
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.tip or "Waypoints", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetScript("OnClick", function(self)
+        local count = ns.WaypointAll(self.members)
+        if count > 0 then ns.Print(string.format("set %d waypoint%s.", count, count == 1 and "" or "s")) end
+    end)
+    heads[index] = b
+    return b
+end
+
+local function PlaceHeadWay(index, y, members, tip)
+    local any = false
+    for _, e in ipairs(members or {}) do if e.mapID and e.x and e.y then any = true break end end
+    if not any then return end
+    local b = GetHeadWay(index)
+    b.members, b.tip = members, tip
+    b:ClearAllPoints()
+    b:SetPoint("TOPRIGHT", card, "TOPLEFT", WIDTH - 33, y)
+    b:Show()
+end
+
 local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     if e.margin and ns.Money then
@@ -475,6 +511,8 @@ function Layout()  -- (the local declared at the top)
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
 
     for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
+    for _, b in ipairs(heads) do b:Hide() end
+    local headIndex = 0
     local sectionIndex = 0
 
     -- Everything the list could show, top to bottom (the list is already best first)
@@ -487,12 +525,16 @@ function Layout()  -- (the local declared at the top)
                 section[#section + 1] = e
             end
         end
-        local lastProf
+        local lastProf, groupItem
         for _, entry in ipairs(GroupVariants(section)) do
             local e = entry.isGroup and entry.e or entry
             if e.prof ~= lastProf then
                 lastProf = e.prof
-                items[#items + 1] = { kind = "group", e = e, h = GROUP_HEIGHT }
+                groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {} }
+                items[#items + 1] = groupItem
+            end
+            for _, m in ipairs(entry.isGroup and entry.members or { e }) do
+                groupItem.members[#groupItem.members + 1] = m
             end
             if entry.isGroup then
                 items[#items + 1] = { kind = "row", e = e, variants = entry, h = ROW_HEIGHT }
@@ -505,15 +547,19 @@ function Layout()  -- (the local declared at the top)
                 items[#items + 1] = { kind = "row", e = e, h = ROW_HEIGHT }
             end
         end
+        return section
     end
     Collect(true)
     if soonCount > 0 then
-        items[#items + 1] = { kind = "soon", h = 32, text = "Coming soon" }
-        Collect(false)
+        local head = { kind = "soon", h = 32, text = "Coming soon", tip = "Waypoints for everything coming soon" }
+        items[#items + 1] = head
+        head.members = Collect(false)
     end
     if altCount > 0 then
-        items[#items + 1] = { kind = "soon", h = 32, text = "For your other characters" }
-        Collect(nil, true)
+        local head = { kind = "soon", h = 32, text = "For your other characters",
+            tip = "Waypoints for everything for your other characters" }
+        items[#items + 1] = head
+        head.members = Collect(nil, true)
     end
     local totalRows = #currentList
 
@@ -559,6 +605,8 @@ function Layout()  -- (the local declared at the top)
             local group = GetGroup(groupIndex)
             group:SetText((e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
             group:Place(12, y - 2, e.profIcon)
+            headIndex = headIndex + 1
+            PlaceHeadWay(headIndex, y - 4, item.members, "Waypoints for these " .. (e.prof or "") .. " recipes")
             y = y - GROUP_HEIGHT
         elseif item.kind == "soon" then
             sectionIndex = sectionIndex + 1
@@ -572,6 +620,8 @@ function Layout()  -- (the local declared at the top)
             sec.header:SetPoint("TOPLEFT", 12, y - 6)
             sec.header:SetText(item.text or "Coming soon")
             sec.header:Show()
+            headIndex = headIndex + 1
+            PlaceHeadWay(headIndex, y - 4, item.members, item.tip)
             y = y - 26
         else
             rowIndex = rowIndex + 1

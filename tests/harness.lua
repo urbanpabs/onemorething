@@ -487,6 +487,29 @@ ns.ShowCard(sw, "Stormwind City")
 local cardAlt = false
 for _, sec in ipairs(_G.OneMoreThingCard.sections) do if sec.header._shown and sec.header._text == "For your other characters" then cardAlt = true end end
 assert(cardAlt or #sw > 12, "alt section shown")
+-- waypoints for one heading only: a profession, or a whole section
+do
+  local small, own = {}, 0
+  for _, e in ipairs(sw) do
+    if e.forAlt then small[#small + 1] = e elseif own < 3 then own = own + 1; small[#small + 1] = e end
+  end
+  ns.ShowCard(small, "Stormwind City")
+  local heads = {}
+  for _, f in ipairs(frames) do
+    local m = rawget(f, "members")
+    if m and f._shown then heads[#heads + 1] = f end
+  end
+  assert(#heads >= 2, "headings have waypoint buttons: " .. #heads)
+  local realWay, set = ns.Waypoint, {}
+  ns.Waypoint = function(e) set[#set + 1] = e; return true end
+  local altHead
+  for _, h in ipairs(heads) do if rawget(h, "tip") and h.tip:find("other characters") then altHead = h end end
+  assert(altHead, "the alt section has one")
+  altHead._scripts.OnClick(altHead)
+  assert(#set > 0, "set some")
+  for _, e in ipairs(set) do assert(e.forAlt, "only the alt section's rows") end
+  ns.Waypoint = realWay
+end
 -- looting a recipe your alt can use
 local said
 local realPrint = ns.Print; ns.Print = function(msg) said = msg end
