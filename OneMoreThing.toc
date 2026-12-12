@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: One More Thing
-## Notes: In town? A quiet reminder of profession recipes you can pick up here, with TomTom waypoints.
+## Notes: Pops up when you arrive somewhere with a recipe or trainer for you or your alts, with one-click waypoints.
 ## Author: urbanpabs
 ## Version: 0.8.0
 ## IconTexture: Interface\AddOns\OneMoreThing\Media\Icon
