@@ -1,5 +1,10 @@
 # One More Thing
 
+## Unreleased
+
+- Controller support: with the game's Gamepad UI on, the card joins its controller navigation. Move between rows with the D-pad, A sets a waypoint, B closes, with the game's own button prompts at the bottom. A card that pops up by itself never takes the controller away from you; it gets focus only when you open it yourself.
+- Key bindings (Key Bindings > AddOns): show or hide the card, and waypoints to all. They work on a controller too.
+
 ## v0.8.0
 
 - Skill caps: when you're near your cap and a trainer here teaches the next rank (Journeyman, Expert, Artisan), the card says so, with "raises your cap to 150". Herbalism and Skinning trainers are in the built-in list now too, so a profession you picked up from a book still gets told where to train.

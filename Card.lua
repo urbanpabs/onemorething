@@ -342,18 +342,23 @@ local function Build()
     card.allButton:SetSize(132, 21)
     card.allButton:SetText("Waypoints to all")
     card.allButton:SetPoint("BOTTOMLEFT", 10, 9)
-    card.allButton:SetScript("OnClick", function()
-        local count = ns.WaypointAll(currentList)
-        if count > 0 then
-            ns.Print(string.format("set %d waypoint%s.", count, count == 1 and "" or "s"))
-        end
-    end)
+    card.allButton:SetScript("OnClick", function() ns.WaypointCurrent() end)
 
     card.doneButton = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
     card.doneButton:SetSize(80, 21)
     card.doneButton:SetText("Later")
     card.doneButton:SetPoint("BOTTOMRIGHT", -10, 9)
     card.doneButton:SetScript("OnClick", function() ns.Collapse() end)
+
+    -- Controller: join the game's Gamepad UI navigation (Gamepad.lua)
+    if ns.Gamepad then
+        ns.Gamepad.Attach(card)
+        local lift = ns.Gamepad.FooterHeight(card)
+        if lift > 0 then
+            card.allButton:SetPoint("BOTTOMLEFT", 10, 9 + lift)
+            card.doneButton:SetPoint("BOTTOMRIGHT", -10, 9 + lift)
+        end
+    end
 
     card.fade = card:CreateAnimationGroup()
     local alpha = card.fade:CreateAnimation("Alpha")
@@ -630,7 +635,8 @@ function Layout()  -- (the local declared at the top)
     end
 
     card.allButton:SetEnabled(#currentList > 0)
-    card:SetHeight(-y + 42)
+    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or card.allButton
+    card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
     pill.text:SetText(readyCount == 0 and altCount > 0
         and string.format("One more thing  ·  %d for alts", altCount)
         or string.format("One more thing  ·  %d ready", readyCount))
@@ -655,8 +661,16 @@ end
 -- Public
 ---------------------------------------------------------------------------
 
-function ns.ShowCard(list, zone)
+function ns.WaypointCurrent()
+    local count = ns.WaypointAll(currentList)
+    if count > 0 then
+        ns.Print(string.format("set %d waypoint%s.", count, count == 1 and "" or "s"))
+    end
+end
+
+function ns.ShowCard(list, zone, opened)
     Build()
+    if opened and ns.Gamepad then ns.Gamepad.WantFocus() end
     currentList, currentZone = list or {}, zone
     expanded, offset = false, 0      -- a new arrival starts short and sweet
     wipe(openGroups)
@@ -679,6 +693,7 @@ end
 
 function ns.Expand()
     if not card then return end
+    if ns.Gamepad then ns.Gamepad.WantFocus() end
     pill:Hide()
     ns.RefreshCard(true)
     card:SetAlpha(0)

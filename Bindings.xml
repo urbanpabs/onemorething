@@ -1,0 +1,8 @@
+<Bindings>
+  <Binding name="ONEMORETHING_TOGGLE" header="ONEMORETHING" category="ADDONS">
+    OneMoreThing_Binding("toggle")
+  </Binding>
+  <Binding name="ONEMORETHING_WAYPOINTS" category="ADDONS">
+    OneMoreThing_Binding("waypoints")
+  </Binding>
+</Bindings>

@@ -17,5 +17,6 @@ Libs\LibDBIcon-1.0\lib.xml
 Data.lua
 Core.lua
 Card.lua
+Gamepad.lua
 Options.lua
 Welcome.lua

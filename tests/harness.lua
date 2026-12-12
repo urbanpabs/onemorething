@@ -117,7 +117,7 @@ SlashCmdList = {}
 local ns = {}
 UISpecialFrames = {}; tinsert = table.insert
 function IsPlayerSpell(id) return id == 13419 end
-for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Options.lua", "Welcome.lua" }) do
+for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Options.lua", "Welcome.lua" }) do
   local chunk = assert(loadfile(ROOT .. file))
   chunk("OneMoreThing", ns)
 end
@@ -622,3 +622,29 @@ rawset(groupRow.pin, "GetParent", function() return groupRow end); groupRow.pin.
 for _, m in ipairs(vfake) do if m.recipe:find("Leggings") then assert(ns.db.pins[m.ignoreKey], "starred " .. m.recipe) end end
 ns.db.pins = {}
 print("VARIANTS PASSED")
+-- Controller: off by default (no Gamepad UI), joins the game's navigation when it's on
+assert(ns.Gamepad and not ns.Gamepad.InUse(), "no Gamepad UI here")
+do
+  local shownCalls, hidden = {}, 0
+  InputUtil = { IsGamepadUIEnabled = function() return true end }
+  GamepadMode = { FrameControlsManager = {
+    FrameShown = function(_, f, popup, focus) shownCalls[#shownCalls + 1] = { f = f, focus = focus } end,
+    FrameHidden = function() hidden = hidden + 1 end } }
+  local hooks = {}
+  local f = { _shown = true, IsShown = function(s) return s._shown end,
+    HookScript = function(s, e, fn) hooks[e] = fn end }
+  ns.Gamepad.Attach(f)
+  hooks.OnShow(f); RunTimers()
+  assert(#shownCalls == 1 and shownCalls[1].focus == false, "a card that pops up by itself doesn't take focus")
+  ns.Gamepad.WantFocus(); hooks.OnShow(f); RunTimers()
+  assert(shownCalls[2].focus == true, "opened by the player: focus")
+  InCombatLockdown = function() return true end
+  hooks.OnShow(f); RunTimers()
+  assert(#shownCalls == 2, "never in combat")
+  InCombatLockdown = nil
+  hooks.OnHide(f)
+  assert(hidden == 1, "hidden: tell the game")
+  InputUtil, GamepadMode = nil, nil
+  assert(type(OneMoreThing_Binding) == "function" and BINDING_NAME_ONEMORETHING_TOGGLE, "key bindings")
+end
+print("CONTROLLER PASSED")
