@@ -819,9 +819,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local function ConsiderWatched(entry, place, kind, ignoreKey)
         if kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
         if db.watchStarredOnly and not db.pins[ignoreKey] then return end
-        -- A profession you have: your own row covers recipes you can still learn; watching adds
-        -- the ones you already know, for alts to come (CookieCurse)
-        if profs[entry.prof] and not ns.IsKnown(entry) then return end
+        -- A profession you have shows everything too: ones you already know (for alts to come,
+        -- CookieCurse) and ones still far ahead. Where you have a row of your own, that row wins.
         local blockedBy = ns.MissingRequirement(entry)
         local bind = ns.BindType(entry.itemID)
         list[#list + 1] = {

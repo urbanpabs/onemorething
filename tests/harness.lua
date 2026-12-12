@@ -815,6 +815,11 @@ do
   own, watched = Goldshire()
   assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: the known recipe shows, once")
   assert(own == 1 and not watched["Brilliant Smallfish"], "one you can learn shows as your own row, not twice")
+  -- far ahead of your skill: no row of your own, so it shows as watched
+  profInfo[6] = {"Cooking", 4, 20, 75}
+  ns.me.known["longjaw mud snapper"] = nil
+  own, watched = Goldshire()
+  assert(watched["Longjaw Mud Snapper"] == 1, "watching Cooking: a recipe far ahead shows too")
   ns.db.watchProfs.Cooking = nil
   ns.me.known["longjaw mud snapper"] = nil
   profInfo[6] = {"Cooking", 4, 225, 225}

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- "Watch professions for alts" now lists every profession. Tick one you have and recipes you already know show too, marked "watched", for alts still to come. Recipes you can still learn stay your own rows, never twice. Thanks to CookieCurse.
+- "Watch professions for alts" now lists every profession. Tick one you have and every recipe shows, marked "watched": ones you already know (for alts still to come) and ones still far above your skill. Recipes you can still learn stay your own rows, never twice. Thanks to CookieCurse.
 - While the watch list is open it takes the place of "Your professions" on the settings page.
 
 ## v0.9.6
