@@ -404,20 +404,51 @@ local function BuildPanel()
     end
 end
 
+-- Open the game's settings on our page. The game has changed how this works over time, so it
+-- tries each way it offers, and remembers what happened for /omt debug and bug reports.
+local function OurCategoryShown()
+    local panelShown = SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown()
+    local current = SettingsPanel and SettingsPanel.GetCurrentCategory and SettingsPanel:GetCurrentCategory()
+    return panelShown and current ~= nil and current == ns.settingsCategory, current
+end
+
 function ns.OpenSettings()
     if InCombatLockdown and InCombatLockdown() then
         ns.Print("settings open after the fight.")
         return
     end
-    if Settings and Settings.OpenToCategory and ns.settingsCategory then
-        local id = ns.settingsCategory.GetID and ns.settingsCategory:GetID() or ns.settingsCategory.ID
-        Settings.OpenToCategory(id)
-        -- The game's settings window lands on the first addon the first time it opens (it builds
-        -- its list then): ask again a moment later, once it's up, so it lands on our page
+    local cat = ns.settingsCategory
+    if cat and Settings then
+        local id = cat.GetID and cat:GetID() or cat.ID
+        local tried = {}
+        local function Try(name, fn, ...)
+            local ok = pcall(fn, ...)
+            tried[#tried + 1] = name .. (ok and "" or " (failed)")
+            return ok
+        end
+        if C_SettingsUtil and C_SettingsUtil.OpenSettingsPanel then
+            Try("OpenSettingsPanel", C_SettingsUtil.OpenSettingsPanel, id)
+        end
+        if Settings.OpenToCategory then Try("OpenToCategory", Settings.OpenToCategory, id) end
+        local function Settle()
+            if OurCategoryShown() then return end
+            if SettingsPanel and SettingsPanel.SelectCategory then
+                Try("SelectCategory", SettingsPanel.SelectCategory, SettingsPanel, cat, true)
+            end
+            if not OurCategoryShown() and Settings.OpenToCategory then
+                Try("OpenToCategory again", Settings.OpenToCategory, id)
+            end
+        end
+        local function Note()
+            local ours, current = OurCategoryShown()
+            ns.lastSettingsOpen = string.format("id %s (%s): %s, landed on %s", tostring(id), type(id),
+                table.concat(tried, ", "), ours and "our page" or tostring(current and (current.GetName and current:GetName() or current.name) or "?"))
+        end
+        -- The window builds itself as it opens: settle on our page once it's up
         if C_Timer and C_Timer.After then
-            C_Timer.After(0, function()
-                if not (InCombatLockdown and InCombatLockdown()) then pcall(Settings.OpenToCategory, id) end
-            end)
+            C_Timer.After(0, function() Settle(); C_Timer.After(0.2, function() Settle(); Note() end) end)
+        else
+            Settle(); Note()
         end
     elseif InterfaceOptionsFrame_OpenToCategory and panel then
         InterfaceOptionsFrame_OpenToCategory(panel)

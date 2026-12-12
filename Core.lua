@@ -1589,6 +1589,7 @@ local function Command(msg)
         local names = {}
         for name, p in pairs(ns.Professions()) do names[#names + 1] = name .. " " .. p.rank end
         ns.Print("  professions: " .. (#names > 0 and table.concat(names, ", ") or "none read yet"))
+        if ns.lastSettingsOpen then ns.Print("  last settings open: " .. ns.lastSettingsOpen) end
     elseif cmd == "bug" or cmd == "report" then
         ns.ShowBugReport()
     elseif cmd == "list" then

@@ -84,6 +84,8 @@ function ns.BugReport()
         if scan.sample then Add("First row: " .. scan.sample) end
     end
 
+    if ns.lastSettingsOpen then Add("Last settings open: " .. ns.lastSettingsOpen) end
+
     -- Errors the addon caught by itself
     local errors = (db.errors and #db.errors > 0 and db.errors) or ns.errors or {}
     if #errors > 0 then
