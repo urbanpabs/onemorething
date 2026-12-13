@@ -27,6 +27,8 @@ local function Obj(kind)
       SetPoint = function(s, ...) s._points[#s._points+1] = {...} end,
       GetPoint = function(s) return "TOP", nil, "TOP", 0, -150 end,
       SetHeight = function(s, h) s._h = h end,
+      SetSize = function(s, w, h) s._w, s._h = w, h end,
+      GetWidth = function(s) return s._w or 0 end,
       GetHighlightTexture = function(s) return Obj("tex") end,
       CreateTexture = function(s) return Obj("tex") end,
       CreateFontString = function(s) return Obj("fs") end,
@@ -275,6 +277,13 @@ SlashCmdList.ONEMORETHING("config")
 print("V0.3 TOGGLES PASSED")
 ns.panel._scripts.OnShow(ns.panel)
 print("PANEL REFRESH OK")
+-- The right column's controls fit its width (the "worth at least" + button once ran off the panel)
+do
+  local L = ns.SettingsLayout
+  local row = L.saleMin
+  local width = (row._w or 0) + 24      -- it's indented under "Selling on the auction house"
+  assert(width <= L.rightWidth, string.format("\"worth at least\" is %d wide, the right column has %d", width, L.rightWidth))
+end
 -- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
 assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))
 assert(ns.CREDITS:find("Data from ForeverDB.net", 1, true) and ns.CREDITS:find("foreverdb.net", 1, true), "ForeverDB.net's required credit stays")

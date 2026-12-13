@@ -51,7 +51,7 @@ local LABEL_WIDTH = 260
 local function Stepper(parent, label, minValue, maxValue, step, get, set, format, labelWidth)
     labelWidth = labelWidth or LABEL_WIDTH
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(labelWidth + 110, 26)
+    row:SetSize(4 + labelWidth + 6 + 24 + 2 + 50 + 2 + 24, 26)   -- label, -, value, +
     row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.label:SetPoint("LEFT", 4, 0)
     row.label:SetWidth(math.max(labelWidth, 1))
@@ -97,6 +97,10 @@ end
 -- Right column start. The settings canvas is about 660 wide, so the column plus
 -- its 180-wide buttons must end before that (Forever drew 500 + 180 past the edge).
 local RIGHT_X = 450
+-- The right column's room, in points: anything wider runs past the panel's edge
+-- (the "worth at least" stepper's + button did, Dec 12, 2026). The tests check it.
+local RIGHT_WIDTH = 230
+ns.SettingsLayout = { rightWidth = RIGHT_WIDTH }
 
 local function Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -214,7 +218,8 @@ local function BuildPanel()
         function() return db.forSale end, function(v) db.forSale = v end)
     controls.saleMin = Stepper(panel, "worth at least", 10, 1000, 10,
         function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
-        function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 110)
+        function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80)
+    ns.SettingsLayout.saleMin = controls.saleMin
     controls.watchToggle = CreateFrame("Button", nil, panel)
     controls.watchToggle:SetSize(230, 22)
     controls.watchToggle.text = controls.watchToggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")

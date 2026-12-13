@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Settings: the "worth at least" amount fits inside the page again (its + button ran past the edge).
+
 ## v0.10.2
 
 - Trainer recipes you've seen say which part of the trainer's window they're in, like "under Reagents", since those sections can be folded shut.
