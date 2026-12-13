@@ -1,5 +1,12 @@
 package-as: OneMoreThing
 
+# Related projects on CurseForge, set on every release (Paula, Dec 13: they only showed on the
+# first, hand-uploaded file). CurseForge project slugs; all optional, none bundled.
+optional-dependencies:
+  - tomtom
+  - auctionator
+  - blizzmove
+
 manual-changelog:
   filename: CHANGELOG.md
   markup-type: markdown
