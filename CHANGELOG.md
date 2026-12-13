@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recipes you mail to another character: if that character doesn't have the profession, the card knows it's going to be sold ("mailed to Rime to sell") and doesn't remind them to learn it. When they put it up for auction, or sell it, the card says so ("Rime put it up for auction instead of learning it") for a day, then lets it go.
 - Preview the card shows an example of everything it can tell you: skill-ups, prices, auction margins, quests, trainers, a skill cap, limited stock, the gem, points and levels to go, dungeon drops, recipes for your other characters (in the mail, and for later), a character you haven't made yet, resale, and the collection bars. It uses your own name and one of your other characters'.
 - New option, Forever-style frame: the card and our other windows in the game's own look, its dark dialog background and gold border. Untick it for the slim modern panel.
 - The summary line under the title stays inside the card: when there's a lot here (Stormwind!), it wraps to a second line and the list moves down to fit.

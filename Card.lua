@@ -404,9 +404,19 @@ local function PlaceHeadWay(index, y, members, tip)
     b:Show()
 end
 
+-- A mailed recipe's line: waiting to be learned, sent to sell, or what became of it
+-- (Paula, Dec 13: Rime auctioned the Iron Shield Spike instead of learning it)
+function ns.MailedLine(e)
+    local who = e.mailed or "?"
+    if e.mailStatus == "auctioned" then return "|cffffb347" .. who .. " put it up for auction instead of learning it|r" end
+    if e.mailStatus == "gone" then return "|cffffb347" .. who .. " sold it|r" end
+    if e.mailStatus == "sale" then return "|cff9d9d9dmailed to " .. who .. " to sell|r" end
+    return "|cff9d9d9dmailed to " .. who .. ", waiting for them to learn it|r"
+end
+
 local function SubLine(e)
     -- in the mail, away from any vendor: just that
-    if e.kind == "mail" then return "|cff9d9d9dmailed to " .. (e.mailed or "?") .. ", waiting for them to learn it|r" end
+    if e.kind == "mail" then return ns.MailedLine(e) end
     -- To resell: say what to do, so it can't read as "sell it to this vendor"
     if e.sale then
         local parts = { "|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r" }
@@ -452,7 +462,7 @@ local function SubLine(e)
             end
         elseif e.mailed then
             -- sent: waiting for them to learn it
-            line = "|cff9d9d9dmailed to " .. e.mailed .. ", waiting for them to learn it|r  ·  " .. line
+            line = ns.MailedLine(e) .. "  ·  " .. line
         elseif not e.newChar then
             line = "|cff80c0ff" .. (e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         end

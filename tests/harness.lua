@@ -2064,6 +2064,103 @@ do
 end
 print("TWO LOOKS PASSED")
 
+-- Mailed, then auctioned or sold instead of learned (Paula, Dec 13: Iron Shield Spike went to
+-- Rime, who has no Blacksmithing, and she put it up for auction)
+do
+  local realPrint, realSend, realItem = ns.Print, GetSendMailItem, C_Item.GetItemCount
+  local said
+  ns.Print = function(m) said = m end
+  C_Item.GetItemCount = function() return 0 end
+  local savedSent = ns.db.sent
+  ns.db.sent = {}
+  ns.db.chars["Rime-Test"] = { name = "Rime", profs = { Enchanting = { rank = 192 }, Tailoring = { rank = 157 } },
+    knownProf = { Enchanting = true }, known = {}, knownIDs = {} }
+  -- find a Blacksmithing plan and an Enchanting formula in the data
+  local bsID, enID
+  for id, it in pairs(ns.SEED.items) do
+    local info = ns.RecipeInfoForItem(id)
+    if info and info.prof == "Blacksmithing" and not bsID then bsID = id end
+    if info and info.prof == "Enchanting" and not enID then enID = id end
+  end
+  local function Mail(id) GetSendMailItem = function(i) if i == 1 then return "x", id, 0, 1, 1 end end; ns.OnSendMail("Rime Amperwhistle"); ns.OnMailSent() end
+  Mail(bsID)
+  local bs = ns.db.sent[bsID .. ":rime"]
+  assert(bs and bs.forSale, "Rime has no Blacksmithing: sent to sell")
+  assert(said:find("to sell", 1, true), "said so: " .. said)
+  Mail(enID)
+  local en = ns.db.sent[enID .. ":rime"]
+  assert(en and not en.forSale, "Rime has Enchanting: sent to learn")
+  local function MailRow(id)
+    for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.37, 0.44)) do if e.kind == "mail" and e.itemID == id then return e end end
+  end
+  assert(ns._SubLine(MailRow(bsID)):find("mailed to Rime to sell", 1, true), "the row: to sell")
+  assert(ns._SubLine(MailRow(enID)):find("waiting for them to learn it", 1, true), "the row: to learn")
+  -- on Rime: no "learn it" reminder for the one to sell
+  local myName = ns.me.name
+  ns.me.name = "Rime"
+  local reminders = {}
+  ns.Print = function(m) reminders[#reminders + 1] = m end
+  ns.CheckSentToMe()
+  local text = table.concat(reminders, "\n")
+  assert(not text:find(bs.recipe, 1, true) and text:find(en.recipe, 1, true), "a reminder only for the one to learn")
+  -- Rime auctions the formula (old auction window: the sell slot, then PostAuction)
+  ns.Print = function(m) said = m end
+  local realSell = GetAuctionSellItemInfo
+  GetAuctionSellItemInfo = function() return ns.SEED.items[enID][1] end
+  ns.OnSellSlot()
+  ns.OnAuctionPosted(nil, ns.SEED.items[enID][1])
+  assert(en.auctioned, "auctioned: noted")
+  -- the new auction window: by the item's place in the bags
+  local realGetID = C_Item.GetItemID
+  C_Item.GetItemID = function() return bsID end
+  ns.OnAuctionPosted(bsID, nil)
+  assert(bs.auctioned, "auctioned by item: noted")
+  ns.me.name = myName
+  assert(ns._SubLine(MailRow(enID)):find("Rime put it up for auction instead of learning it", 1, true), "the sender sees it")
+  -- at Rime's mailbox: a recipe to sell that's gone from the mail, bags and bank was sold
+  bs.auctioned = nil
+  ns.me.name = "Rime"
+  GetInboxNumItems = function() return 0 end
+  ns.OnInbox()
+  assert(bs.gone, "sold: noted")
+  -- a recipe to learn that left the bags isn't guessed at (it may have been learned)
+  en.auctioned = nil
+  ns.OnInbox()
+  assert(not en.gone, "never guesses for one to learn")
+  ns.me.name = myName
+  assert(ns._SubLine(MailRow(bsID)):find("Rime sold it", 1, true), "the sender sees it was sold")
+  -- a day later the row has said so long enough
+  bs.gone = time() - 2 * 86400
+  assert(not MailRow(bsID) and not ns.db.sent[bsID .. ":rime"], "a day later: gone from the card")
+  -- the hooks themselves: posting through the game's functions reaches us (the game's
+  -- hooksecurefunc runs our function after theirs)
+  hooksecurefunc = function(a, b, c)
+    if type(a) == "table" then local orig = a[b]; a[b] = function(...) orig(...); c(...) end
+    else local orig = _G[a]; _G[a] = function(...) orig(...); b(...) end end
+  end
+  PostAuction = function() end
+  local realAH = C_AuctionHouse
+  C_AuctionHouse = { PostItem = function() end, PostCommodity = function() end }
+  ns.HookAuctions()
+  en.auctioned, bs.gone = nil, nil
+  ns.db.sent[bsID .. ":rime"] = bs
+  ns.me.name = "Rime"
+  GetAuctionSellItemInfo = function() return ns.SEED.items[enID][1] end
+  ns.OnSellSlot()
+  PostAuction(100, 200, 1)
+  assert(en.auctioned, "PostAuction (old window): noted")
+  C_Item.GetItemID = function() return bsID end
+  C_AuctionHouse.PostItem({ bagID = 0, slotIndex = 1 }, 1, 1, 100, 200)
+  assert(bs.auctioned, "C_AuctionHouse.PostItem (new window): noted")
+  ns.me.name = myName
+  hooksecurefunc, PostAuction, C_AuctionHouse = nil, nil, realAH
+  ns.Print, GetSendMailItem, C_Item.GetItemCount, GetAuctionSellItemInfo, C_Item.GetItemID = realPrint, realSend, realItem, realSell, realGetID
+  GetInboxNumItems = nil
+  ns.db.chars["Rime-Test"] = nil
+  ns.db.sent = savedSent
+end
+print("AUCTIONED INSTEAD OF LEARNED PASSED")
+
 -- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
 -- category's list when you open it. Mail rows have their own button.
 do

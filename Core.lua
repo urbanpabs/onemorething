@@ -1124,13 +1124,17 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
         -- Already mailed to them: the row stays, saying it's on its way, until they learn it
         -- (Paula, Dec 12: it vanished, and she wanted to see it was sent until Rime picks it up)
-        local mailed
+        local mailed, mailStatus
         if entry.itemID then
             local still, sentTo = {}, {}
             for _, a in ipairs(alts) do
                 if db.sent[entry.itemID .. ":" .. a.name:lower()] then sentTo[#sentTo + 1] = a else still[#still + 1] = a end
             end
-            if #still == 0 then mailed = AltNames(sentTo) else alts = still end
+            if #still == 0 then
+                mailed = AltNames(sentTo)
+                local k = entry.itemID .. ":" .. sentTo[1].name:lower()
+                mailStatus = ns.SentStatus(k, db.sent[k])
+            else alts = still end
         end
         local bind = ns.BindType(entry.itemID)
         local blockedBy = ns.MissingRequirement(entry)
@@ -1149,7 +1153,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
-            mailed = mailed, later = later,
+            mailed = mailed, later = later, mailStatus = mailStatus,
             only = db.markOnly and entry.kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
@@ -1472,13 +1476,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         for key, sent in pairs(db.sent or {}) do
             local itemID, to = key:match("^(%d+):(.+)$")
             itemID = tonumber(itemID)
-            if itemID and to ~= myName and not here[itemID] and not db.ignored["m" .. key] then
+            if ns.SentSaidLongEnough(sent) then db.sent[key] = nil
+            elseif itemID and to ~= myName and not here[itemID] and not db.ignored["m" .. key] then
                 local info = ns.RecipeInfoForItem(itemID) or {}
                 local icon = C_Item and C_Item.GetItemIconByID and select(2, pcall(C_Item.GetItemIconByID, itemID)) or nil
                 list[#list + 1] = {
                     kind = "mail", itemID = itemID, recipe = sent.recipe or info.recipe, name = info.name or sent.recipe,
                     prof = info.prof or "In the mail", req = info.req, forAlt = sent.to, mailed = sent.to,
                     alts = { { name = sent.to, key = ns.CharKeyByName(sent.to) } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
+                    mailStatus = ns.SentStatus(key, sent),
                 }
                 here[itemID] = true
             end
@@ -2149,13 +2155,28 @@ function ns.OnSendMail(recipient)
         if name and (name == to or name == first) then isMine = char.name end
     end
     if not isMine then return end
+    -- (more than one saved character can share a name, on another realm: any of them counts)
+    local function CanLearn(prof)
+        local seen
+        for _, char in pairs(db.chars) do
+            if type(char) == "table" and char.name == isMine and char.profs then
+                seen = true
+                if char.profs[prof] then return true end
+            end
+        end
+        return not seen     -- nothing known about their professions: assume they'll learn it
+    end
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
         local ok, _, itemID = pcall(GetSendMailItem, i)
         itemID = ok and Clean(itemID) or nil
         local info = ns.RecipeInfoForItem(itemID)
         if info then
             outgoing = outgoing or {}
-            outgoing[#outgoing + 1] = { key = itemID .. ":" .. isMine:lower(), recipe = info.recipe, to = isMine }
+            -- sent to a character without that profession: it's going to be sold, not learned
+            -- (Paula, Dec 13: Iron Shield Spike to Rime, who auctioned it)
+            local forSale = info.prof and not CanLearn(info.prof) or nil
+            outgoing[#outgoing + 1] = { key = itemID .. ":" .. isMine:lower(), recipe = info.recipe, to = isMine,
+                prof = info.prof, forSale = forSale }
         end
     end
 end
@@ -2164,11 +2185,101 @@ function ns.OnMailSent()
     if not outgoing then return end
     local from = ns.me and ns.me.name or UnitName and UnitName("player")
     for _, o in ipairs(outgoing) do
-        db.sent[o.key] = { recipe = o.recipe, to = o.to, from = from, at = time and time() or 0 }
-        ns.Print(string.format("noted: %s is on its way to %s. The card won't ask again.", o.recipe, o.to))
+        db.sent[o.key] = { recipe = o.recipe, to = o.to, from = from, at = time and time() or 0, prof = o.prof, forSale = o.forSale }
+        ns.Print(o.forSale and string.format("noted: %s is on its way to %s to sell.", o.recipe, o.to)
+            or string.format("noted: %s is on its way to %s. The card won't ask again.", o.recipe, o.to))
     end
     outgoing = nil
     if ns.RefreshCard then ns.RefreshCard() end
+end
+
+-- What became of a mailed recipe, for its row: put up for auction, sold, or sent to sell.
+-- A day after it's auctioned or sold, the row has said so long enough and goes.
+local SAID_LONG_ENOUGH = 86400
+function ns.SentStatus(key, s)
+    if not s then return nil end
+    if s.auctioned then return "auctioned" end
+    if s.gone then return "gone" end
+    if s.forSale then return "sale" end
+    -- (older notes: the recipient has no such profession, so it was sent to be sold)
+    local itemID = tonumber((key or ""):match("^(%d+):"))
+    local info = itemID and ns.RecipeInfoForItem(itemID)
+    if not (info and info.prof and s.to and db and db.chars) then return nil end
+    local seen
+    for _, char in pairs(db.chars) do
+        if type(char) == "table" and char.name == s.to and char.profs then
+            seen = true
+            if char.profs[info.prof] then return nil end
+        end
+    end
+    return seen and "sale" or nil
+end
+local function SaidLongEnough(s)
+    local when = s and (s.auctioned or s.gone)
+    return when and time and (time() - when) > SAID_LONG_ENOUGH
+end
+ns.SentSaidLongEnough = SaidLongEnough
+
+-- On the character it went to: putting it up for auction is the answer to "learned it yet?"
+-- Works with the old auction window (item in the sell slot, then PostAuction) and the new one
+-- (C_AuctionHouse.PostItem), and so with Auctionator, which posts through them.
+local sellSlot
+function ns.OnSellSlot()
+    local ok, name = pcall(GetAuctionSellItemInfo)
+    sellSlot = ok and Clean(name) or nil
+end
+function ns.OnAuctionPosted(itemID, name)
+    if not (db and db.sent and ns.me and ns.me.name) then return end
+    local mine = ns.me.name:lower()
+    local recipe = name and ns.RecipeFromItemName and ns.RecipeFromItemName(name) or name
+    for key, s in pairs(db.sent) do
+        local id, to = key:match("^(%d+):(.+)$")
+        if to == mine and not s.auctioned and ((itemID and tonumber(id) == itemID)
+            or (recipe and s.recipe and s.recipe:lower() == recipe:lower())) then
+            s.auctioned = time and time() or 1
+            ns.Print(string.format("noted: %s is up for auction. %s will see that instead of \"waiting to learn it\".",
+                s.recipe or "it", s.from or "Your other character"))
+        end
+    end
+end
+function ns.HookAuctions()
+    if not hooksecurefunc then return end
+    if PostAuction then
+        hooksecurefunc("PostAuction", function() ns.Guard("auction", ns.OnAuctionPosted, nil, sellSlot) end)
+    end
+    local AH = C_AuctionHouse
+    local function FromLocation(location)
+        local ok, id = pcall(C_Item.GetItemID, location)
+        ns.OnAuctionPosted(ok and Clean(id) or nil, nil)
+    end
+    if AH and AH.PostItem then hooksecurefunc(AH, "PostItem", function(location) ns.Guard("auction", FromLocation, location) end) end
+    if AH and AH.PostCommodity then hooksecurefunc(AH, "PostCommodity", function(location) ns.Guard("auction", FromLocation, location) end) end
+end
+
+-- At the mailbox, on the character it went to: a recipe sent to be sold that's no longer in the
+-- mail, the bags or the bank has been sold (or auctioned). Only for ones sent to sell: a recipe
+-- that's learned leaves the bags too, and the card shouldn't guess between the two.
+function ns.OnInbox()
+    if not (db and db.sent and ns.me and ns.me.name and GetInboxNumItems) then return end
+    local mine = ns.me.name:lower()
+    local inMail = {}
+    local okN, count = pcall(GetInboxNumItems)
+    for i = 1, (okN and Clean(count) or 0) do
+        for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+            local ok, link = pcall(GetInboxItemLink, i, a)
+            link = ok and Clean(link)
+            local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+            if id then inMail[id] = true end
+        end
+    end
+    for key, s in pairs(db.sent) do
+        local id, to = key:match("^(%d+):(.+)$")
+        id = tonumber(id)
+        if id and to == mine and not s.auctioned and not s.gone and ns.SentStatus(key, s) == "sale"
+            and not inMail[id] and not ns.InBags(id) then
+            s.gone = time and time() or 1
+        end
+    end
 end
 
 -- On the character it was sent to: learned it? Then forget it. Not yet? A friendly reminder.
@@ -2180,7 +2291,8 @@ function ns.CheckSentToMe()
         if key:match(":(.+)$") == mine then
             local known = ns.me.known and s.recipe and ns.me.known[s.recipe:lower()]
             local stale = time and s.at and (time() - s.at) > 30 * 86400
-            if known or stale then db.sent[key] = nil else waiting[#waiting + 1] = s end
+            if known or stale or SaidLongEnough(s) then db.sent[key] = nil
+            elseif not ns.SentStatus(key, s) then waiting[#waiting + 1] = s end   -- (only ones to learn)
         end
     end
     for _, s in ipairs(waiting) do
@@ -2290,13 +2402,14 @@ local function OnEvent(self, event, arg1)
             "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW", "TRAINER_UPDATE",
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
             "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT",
-            "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do
+            "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED", "NEW_AUCTION_UPDATE", "MAIL_INBOX_UPDATE" }) do
             pcall(self.RegisterEvent, self, e)
         end
         ns.HookRecipeTooltips()
         if hooksecurefunc and SendMail then
             hooksecurefunc("SendMail", function(recipient) ns.Guard("mail", ns.OnSendMail, recipient) end)
         end
+        ns.HookAuctions()
         -- The arrival check: once a second, cheap (it only measures distances)
         if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Guard("arrival check", ns.Check, false) end) end
         self:UnregisterEvent("ADDON_LOADED")
@@ -2337,6 +2450,10 @@ local function OnEvent(self, event, arg1)
         ns.OnMailSent()
     elseif event == "MAIL_FAILED" then
         outgoing = nil
+    elseif event == "NEW_AUCTION_UPDATE" then
+        ns.Guard("auction", ns.OnSellSlot)
+    elseif event == "MAIL_INBOX_UPDATE" then
+        ns.Guard("mailbox", ns.OnInbox)
     elseif event == "BAG_UPDATE_DELAYED" then
         if ns.RefreshCard then ns.RefreshCard() end      -- "in your bags" on alt rows
     elseif event == "PLAYER_REGEN_DISABLED" then
