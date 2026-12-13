@@ -42,6 +42,7 @@ local function Obj(kind)
       CreateAnimation = function(s) return Obj("anim") end,
       IsMouseOver = function() return false end,
       -- one line is 14; a string wider than its set width wraps to more lines, like the game's
+      SetBackdrop = function(s, b) s._backdrop = b end,
       GetStringHeight = function(s)
         local w = s._w
         if not w or w <= 0 or s._wrap == false then return 14 end
@@ -1984,6 +1985,84 @@ do
   ns.HideAll()
 end
 print("SUMMARY FITS PASSED")
+
+-- The preview shows one example of every feature (Paula, Dec 13), with your own name and an
+-- alt's. If a feature is added, add it to the preview and here.
+do
+  local savedChars = ns.db.chars
+  ns.db.chars = {}                     -- (no other characters yet: the preview says Rime)
+  ns.ShowDemo()
+  local items = ns._CardItems()
+  local subs, names, heads, counts = {}, {}, {}, 0
+  for _, it in ipairs(items) do
+    if it.kind == "row" then subs[#subs + 1] = ns._SubLine(it.e); names[#names + 1] = it.e.recipe .. (it.e.only and ns.ONLY_ICON or "")
+    elseif it.kind == "soon" then heads[it.text] = true end
+  end
+  local all = table.concat(subs, "\n")
+  for _, want in ipairs({ " AH", "quest: Easy Strider Living", "trainer", "you're at your cap", "limited", "to go (needs 260)",
+      "at level ", "in The Deadmines", "for Rime", "mailed to Rime", "buy now and mail it to Rime", "buy from Elynna",
+      "on the AH", "or resell" }) do
+    assert(all:find(want, 1, true), "the preview shows: " .. want)
+  end
+  assert(table.concat(names, "|"):find(ns.ONLY_ICON, 1, true), "the preview shows the gem")
+  for _, h in ipairs({ "Available now", "Coming soon", "In a dungeon here", "For your other characters", "For a new character",
+      "Buy to resell on the auction house", "Later, for your other characters" }) do
+    assert(heads[h], "the preview has the section: " .. h)
+  end
+  for _, h in ipairs(ns._HeadCounts()) do if h.count then counts = counts + 1 end end
+  assert(counts >= 2, "the preview shows collection bars")
+  local pinned
+  for _, it in ipairs(items) do if it.kind == "row" and it.e.pinned then pinned = true end end
+  assert(pinned, "the preview has a pinned row")
+  -- compact: the preview arrives slim too, with both buttons
+  ns.db.compactCard = true
+  ns.ShowDemo()
+  assert(#ns._Tabs() == 2 and #ns._RowNames() == 0, "compact preview: the slim bar")
+  ns.db.compactCard = false
+  -- with a character of your own, the preview uses that name
+  ns.db.chars = { ["Shadow-Realm"] = { name = "Shadow" } }
+  ns.ShowDemo()
+  local saw
+  for _, it in ipairs(ns._CardItems()) do if it.kind == "row" and ns._SubLine(it.e):find("for Shadow", 1, true) then saw = true end end
+  assert(saw, "the preview uses your own other character's name")
+  ns.db.chars = savedChars
+  ns.HideAll()
+end
+print("PREVIEW SHOWS EVERYTHING PASSED")
+
+-- Two looks (Paula, Dec 13): modern (slim dark panel, gold line) and Forever (the game's dialog
+-- background and gold border), for every window of ours at once
+do
+  ns.ShowDemo()
+  ns.ShowWelcome()
+  ns.ShowBugReport()
+  -- (this copy's own windows: an earlier test loaded a second copy, whose frames hold the global names)
+  local card = ns._CardFrame()
+  local frames, count = {}, 0
+  for f in pairs(ns.styled) do frames[#frames + 1] = f; count = count + 1 end
+  assert(count >= 3, "card, welcome and bug report all take the style: " .. count)
+  for _, f in ipairs(frames) do
+    assert(f._backdrop and f._backdrop.edgeFile:find("WHITE8x8", 1, true), "modern by default")
+  end
+  assert(card.accent:IsShown(), "modern: the gold line on top")
+  ns.db.cardStyle = "forever"
+  ns.RestyleAll()
+  for _, f in ipairs(frames) do
+    assert(f._backdrop.edgeFile:find("DialogBox", 1, true) and f._backdrop.bgFile:find("DialogBox-Background", 1, true),
+      "Forever look")
+    assert(f.omtStyle == "forever", "marked")
+  end
+  assert(not card.accent:IsShown(), "Forever: no modern line on top of the gold border")
+  -- a new arrival keeps it
+  ns.ShowDemo()
+  assert(card._backdrop.edgeFile:find("DialogBox", 1, true), "stays Forever on the next card")
+  ns.db.cardStyle = "modern"
+  ns.RestyleAll()
+  assert(card._backdrop.edgeFile:find("WHITE8x8", 1, true) and card.accent:IsShown(), "back to modern")
+  ns.HideAll()
+  for _, f in ipairs(frames) do if f ~= card then f:Hide() end end
+end
+print("TWO LOOKS PASSED")
 
 -- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
 -- category's list when you open it. Mail rows have their own button.

@@ -50,15 +50,7 @@ local QUALITY_COLOR = {
     [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee",
 }
 
-local function Backdrop(frame, alpha)
-    frame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Buttons\\WHITE8x8",
-        edgeSize = 1,
-    })
-    frame:SetBackdropColor(0.05, 0.06, 0.08, alpha or 0.92)
-    frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
-end
+local function Backdrop(frame, alpha) ns.ApplyStyle(frame, alpha) end   -- (Core.lua: modern or Forever look)
 
 local function SavePosition(frame)
     local point, _, relativePoint, x, y = frame:GetPoint(1)
@@ -540,6 +532,7 @@ local function Build()
     card.accent:SetPoint("TOPLEFT", 1, -1)
     card.accent:SetPoint("TOPRIGHT", -1, -1)
     card.accent:SetHeight(2)
+    ns.ApplyStyle(card)                -- (again, now that the accent line exists)
 
     card.icon = card:CreateTexture(nil, "ARTWORK")
     card.icon:SetSize(26, 26)
@@ -810,7 +803,7 @@ function Layout()  -- (the local declared at the top)
     local headExtra = (card.subtitle:GetStringHeight() or 14) > 18 and 13 or 0
 
     -- Compact: the list below the bar is only the open category's (or nothing)
-    local compact = ns.db.compactCard and not currentList.demo
+    local compact = ns.db.compactCard and true or false
     local full = currentList
     local list = full
     for _, tab in ipairs(card.tabs) do tab:Hide() end
@@ -981,6 +974,7 @@ function Layout()  -- (the local declared at the top)
             end
             local known, total
             if char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
+            if e.demoCollection and ns.db.showCollection ~= false then known, total = e.demoCollection[1], e.demoCollection[2] end
             group:ShowCount(known, total, y - 2)
             if group.button.collection then group.button.collection.who, group.button.collection.prof = who, e.prof end
             if not item.noWay then
@@ -1198,34 +1192,83 @@ function ns.RefreshCard(force)
     if #currentList == 0 and pill:IsShown() then pill:Hide() end
 end
 
+-- The preview: one example of everything the card can say (Paula, Dec 13: "an example detail
+-- for each of our features"). Your own name and ranks where we can read them, and one of your
+-- other characters' names (Rime if there isn't one yet).
 function ns.ShowDemo()
     local mapID, _, _, zone = ns.Here()
-    -- use the character's own ranks and profession icons when we can read them
     local profs = ns.Professions and ns.Professions() or {}
-    local function P(name, fallbackRank, fallbackIcon)
-        local p = profs[name]
-        return (p and p.rank) or fallbackRank, (p and p.icon) or fallbackIcon
+    local function Rank(name, fallback) local p = profs[name] return (p and p.rank) or fallback end
+    local function Icon(name, fallback) local p = profs[name] return (p and p.icon) or fallback end
+    local me = (UnitName and UnitName("player")) or "Kaldares"
+    local alt = "Rime"
+    for key, char in pairs(ns.db.chars or {}) do
+        local n = char.name or key:match("^[^-]+")
+        if n and n ~= me then alt = n break end
     end
-    local enchRank, enchIcon = P("Enchanting", 190, "Interface\\Icons\\Trade_Engraving")
-    local faRank, faIcon = P("First Aid", 90, "Interface\\Icons\\Spell_Holy_SealOfSacrifice")
+    local level = (UnitLevel and tonumber(UnitLevel("player"))) or 12
+    local cook, aid = Rank("Cooking", 115), Rank("First Aid", 83)
+    local alch = Rank("Alchemy", 100)
+    local cookIcon = Icon("Cooking", "Interface\\Icons\\INV_Misc_Food_15")
+    local aidIcon = Icon("First Aid", "Interface\\Icons\\Spell_Holy_SealOfSacrifice")
+    local alchIcon = Icon("Alchemy", "Interface\\Icons\\Trade_Alchemy")
+    local scroll = "Interface\\Icons\\INV_Scroll_03"
+    local n = 0
+    local function E(t)
+        n = n + 1
+        t.ignoreKey, t.mapID = "demo" .. n, mapID
+        t.x, t.y = t.x or (0.48 + n * 0.004), t.y or 0.5
+        t.icon = t.icon or scroll
+        t.quality = t.quality or 1
+        return t
+    end
+    local altAlts = { { name = alt, rank = 192 } }
     local list = {
         demo = true,
-        { kind = "vendor", recipe = "Enchant Bracer - Lesser Strength", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
-          req = 140, ready = true, cost = ns.Money(646), exactPrice = true, quality = 2, icon = "Interface\\Icons\\INV_Scroll_05",
-          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo1", yellowAt = 165, grayAt = 185 },
-        { kind = "trainer", recipe = "Enchant Chest - Greater Intellect", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
-          req = 185, ready = true, cost = ns.Money(9000), exactPrice = true, quality = 1, icon = "Interface\\Icons\\Spell_Holy_GreaterHeal",
-          who = "Example Trainer", mapID = mapID, x = 0.52, y = 0.48, ignoreKey = "demo2", yellowAt = 205, grayAt = 225 },
-        { kind = "vendor", recipe = "Enchant Cloak - Minor Agility", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
-          req = 205, ready = false, cost = ns.Money(650), exactPrice = true, quality = 2, icon = "Interface\\Icons\\INV_Scroll_05",
-          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo3", yellowAt = 225, grayAt = 245 },
-        { kind = "vendor", recipe = "Heavy Silk Bandage", prof = "First Aid", rank = faRank, profIcon = faIcon,
-          req = 90, ready = true, cost = ns.Money(1000), exactPrice = true, quality = 1, icon = "Interface\\Icons\\INV_Misc_Bandage_15",
-          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo4", limited = true, yellowAt = 115, grayAt = 135 },
+        -- yours, now: a vendor recipe with a skill-up, a price and an auction margin; pinned
+        E{ kind = "vendor", recipe = "Succulent Pork Ribs", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 110,
+           ready = true, cost = ns.Money(360), exactPrice = true, margin = 370, pinned = true, yellowAt = 130, grayAt = 150,
+           who = "Kendor Kabonka", demoCollection = { 17, 100 } },
+        -- taught by a quest
+        E{ kind = "vendor", recipe = "Strider Stew", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 85, ready = true,
+           quest = "Easy Strider Living", questLevel = 9, who = "Alanndarian Nightsong", yellowAt = 110, grayAt = 130 },
+        -- a trainer, and one that raises your skill cap
+        E{ kind = "trainer", recipe = "Wool Bandage", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 80, ready = true,
+           cost = ns.Money(250), who = "Shaina Fuller", yellowAt = 105, grayAt = 125, demoCollection = { 3, 25 } },
+        E{ kind = "trainer", recipe = "Expert First Aid", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 75, ready = true,
+           capped = true, rankUp = 225, cost = ns.Money(10000), who = "Shaina Fuller" },
+        -- limited stock
+        E{ kind = "vendor", recipe = "Elixir of Wisdom", prof = "Alchemy", rank = alch, profIcon = alchIcon, req = 90, ready = true,
+           cost = ns.Money(225), exactPrice = true, limited = true, who = "Ulthir", yellowAt = 110, grayAt = 130,
+           demoCollection = { 28, 136 } },
+        -- coming soon: skill to go, the gem (only one vendor sells it), and your level
+        E{ kind = "vendor", recipe = "Superior Mana Potion", prof = "Alchemy", rank = alch, profIcon = alchIcon, req = 260,
+           reqSure = true, ready = false, only = "Ulthir", limited = true, cost = ns.Money(12000), exactPrice = true,
+           quality = 2, who = "Ulthir" },
+        E{ kind = "trainer", recipe = "Heavy Wool Bandage", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 80,
+           ready = false, levelAhead = level + 2, cost = ns.Money(500), who = "Shaina Fuller" },
+        -- in a dungeon here
+        E{ kind = "drop", recipe = "Recipe: Rumsey Rum", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 100,
+           ready = true, dungeon = "The Deadmines", who = "Defias Pirate" },
+        -- for your other characters: a mob drop, one in the mail, one for later
+        E{ kind = "drop", recipe = "Enchant Bracer - Minor Spirit", prof = "Enchanting", forAlt = alt, alts = altAlts,
+           rank = 192, req = 60, who = "Greymist Coastrunner", resale = 4500, demoCollection = { 47, 176 } },
+        E{ kind = "vendor", recipe = "Enchant Bracer - Deflection", prof = "Enchanting", forAlt = alt, alts = altAlts,
+           mailed = alt, rank = 192, req = 235, who = "Mythrin'dir" },
+        E{ kind = "vendor", recipe = "Lesser Wizard Oil", prof = "Enchanting", forAlt = alt, later = true, alts = altAlts,
+           rank = 192, req = 200, itemID = 1, bind = "equip", who = "Vaean" },
+        -- for a character you haven't made yet
+        E{ kind = "vendor", recipe = "Fine Leather Gloves", prof = "Leatherworking", forAlt = "new", newChar = true,
+           alts = {}, req = 75, who = "Telonis" },
+        -- to resell on the auction house
+        E{ kind = "vendor", recipe = "Blue Linen Robe", prof = "Tailoring", forAlt = "sale", sale = true, alts = {},
+           margin = 5341, cost = ns.Money(300), who = "Elynna" },
     }
-    -- keep the preview honest about "N to go"
-    for _, e in ipairs(list) do e.ready = e.req <= e.rank end
+    for _, e in ipairs(list) do if e.rank and e.req and e.ready ~= false and not e.forAlt then e.ready = e.req <= e.rank or e.capped end end
+    ns.db.opened = ns.db.opened or {}
+    ns.db.opened["later:Enchanting"] = true      -- (so the "later" example shows)
     ns.ShowCard(list, (zone or "Somewhere") .. " (preview)")
+    if not ns.db.compactCard then expanded, offset = true, 0; Layout() end   -- (all of it, scrolling)
 end
 
 -- For the tests (tests/harness.lua)

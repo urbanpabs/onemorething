@@ -164,9 +164,7 @@ local function Build()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
     frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-    frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    frame:SetBackdropColor(0.05, 0.06, 0.08, 0.97)
-    frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
+    ns.ApplyStyle(frame, 0.97)         -- (Core.lua: modern or Forever look)
     tinsert(UISpecialFrames, "OneMoreThingReport")   -- Escape closes it
 
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")

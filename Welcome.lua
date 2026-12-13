@@ -10,11 +10,7 @@ local WIDTH = 470
 local frame
 local items = {}
 
-local function Backdrop(f)
-    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    f:SetBackdropColor(0.05, 0.06, 0.08, 0.96)
-    f:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
-end
+local function Backdrop(f) ns.ApplyStyle(f, 0.96) end   -- (Core.lua: modern or Forever look)
 
 local function Item(index)
     local item = items[index]
@@ -49,10 +45,12 @@ local function Build()
     tinsert(UISpecialFrames, "OneMoreThingWelcome")   -- Escape closes it
 
     local accent = frame:CreateTexture(nil, "ARTWORK")
+    frame.accent = accent
     accent:SetColorTexture(0.85, 0.68, 0.25, 0.9)
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("TOPRIGHT", -1, -1)
     accent:SetHeight(2)
+    ns.ApplyStyle(frame, 0.96)
 
     local icon = frame:CreateTexture(nil, "ARTWORK")
     icon:SetSize(44, 44)

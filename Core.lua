@@ -43,6 +43,7 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
@@ -961,6 +962,43 @@ function ns.Collection(prof, char)
     if total == 0 then return nil end
     return known, total
 end
+-- Two looks for our windows (Paula, Dec 13: "a forever style and this sleeker modern style"):
+-- modern, the slim dark panel with a thin gold edge; forever, the game's own dark dialog
+-- background with its gold border. Every window of ours goes through here, so one setting
+-- changes them all. If this client lacks the gold border, the classic dialog border stands in.
+local GOLD_BORDER, PLAIN_BORDER = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", "Interface\\DialogFrame\\UI-DialogBox-Border"
+local borderFile
+local function ForeverBorder(frame)
+    if borderFile then return borderFile end
+    borderFile = GOLD_BORDER
+    local probe = frame.CreateTexture and frame:CreateTexture()
+    if probe then
+        local ok = probe:SetTexture(GOLD_BORDER)
+        if ok == false then borderFile = PLAIN_BORDER end
+        probe:Hide()
+    end
+    return borderFile
+end
+ns.styled = ns.styled or {}
+function ns.ApplyStyle(frame, alpha)
+    if not (frame and frame.SetBackdrop) then return end
+    ns.styled[frame] = alpha or 0.92
+    if db and db.cardStyle == "forever" then
+        frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = ForeverBorder(frame),
+            tile = true, tileSize = 32, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+        frame:SetBackdropColor(1, 1, 1, 1)
+        frame:SetBackdropBorderColor(1, 1, 1, 1)
+        if frame.accent then frame.accent:Hide() end
+    else
+        frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        frame:SetBackdropColor(0.05, 0.06, 0.08, alpha or 0.92)
+        frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
+        if frame.accent then frame.accent:Show() end
+    end
+    frame.omtStyle = db and db.cardStyle or "modern"
+end
+function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
+
 function ns.CharByKey(key) return key and db and db.chars and db.chars[key] end
 -- Which of your characters has this name (a mailed recipe remembers the name it went to)
 function ns.CharKeyByName(name)
