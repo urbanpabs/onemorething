@@ -42,6 +42,8 @@ local function Obj(kind)
       CreateAnimation = function(s) return Obj("anim") end,
       IsMouseOver = function() return false end,
       GetStringHeight = function() return 14 end,
+      -- about 6.5 points a letter at the card's font, color codes and textures left out
+      GetStringWidth = function(s) local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ") return #t * 6.5 end,
       RegisterEvent = function(s, e) local ev = rawget(s, "_events") or {}; rawset(s, "_events", ev); ev[e] = true end,
     }
     if special[k] then return special[k] end
@@ -1717,6 +1719,88 @@ do
   ns.db.altRecipes, ns.db.forNew, ns.db.forSale = savedAlts, savedNew, savedSale
 end
 print("ONLY ONE SELLER PASSED")
+
+-- Collection: "x of y" and a thin bar on each profession heading (Paula, Dec 13). Yours on
+-- your sections, the alt's on theirs, nothing for resale or a new character, and only once the
+-- profession's window has been read.
+do
+  local savedKnown, savedIDs, savedKP = ns.me.known, ns.me.knownIDs, ns.me.knownProf
+  ns._ResetCollection()
+  ns.me.known, ns.me.knownIDs, ns.me.knownProf = {}, {}, {}
+  assert(ns.Collection("Alchemy") == nil, "window not read: no count")
+  ns.me.knownProf = { Alchemy = true }
+  local k0, total = ns.Collection("Alchemy")
+  assert(k0 == 0 and total > 40, "read, nothing known: 0 of " .. tostring(total))
+  ns.me.known["healing potion"] = true                            -- a trainer recipe
+  ns.me.known["superior mana potion"] = true                       -- a vendor recipe
+  ns.me.known["not a real recipe"] = true                          -- never counted
+  local k1, t1 = ns.Collection("Alchemy")
+  assert(k1 == 2 and t1 == total, "two known: " .. tostring(k1))
+  assert(ns.Collection("Herbalism") == nil, "nothing to collect for a gathering profession")
+  -- known by its spell only (the name came out different): still counted
+  local spellID
+  for id, sp in pairs(ns.SEED.spells) do if ns.SEED.profs[sp[2]] == "Alchemy" and (sp[9] or 0) == 0 and sp[1]:lower() ~= "healing potion" then spellID = id break end end
+  ns.me.knownIDs[spellID] = true
+  assert(select(1, ns.Collection("Alchemy")) == 3, "known by spell ID")
+  -- other faction's vendor-only recipes don't count: the total is your side's
+  local function Totals()
+    ns._ResetCollection()
+    local out, saved = {}, ns.me.knownProf
+    ns.me.knownProf = setmetatable({}, { __index = function() return true end })
+    for _, p in ipairs(ns.SEED.profs) do out[p] = select(2, ns.Collection(p)) end
+    ns.me.knownProf = saved
+    return out
+  end
+  local alliance = Totals()
+  local savedFaction = UnitFactionGroup
+  UnitFactionGroup = function() return "Horde" end
+  local horde = Totals()
+  UnitFactionGroup = savedFaction
+  ns._ResetCollection()
+  local differ
+  for p, n in pairs(alliance) do if horde[p] ~= n then differ = p end end
+  print("COLLECTION totals differ by side for: " .. tostring(differ))
+  assert(differ, "per faction: each side counts its own vendors and quests")
+
+  -- on the card
+  local rime = { name = "Rime", known = { ["minor mana oil"] = true }, knownIDs = {}, knownProf = { Enchanting = true },
+    profs = { Enchanting = { rank = 192 } } }
+  ns.db.chars["Rime-Test"] = rime
+  local mine = { kind = "vendor", recipe = "Elixir of Wisdom", name = "Recipe: Elixir of Wisdom", prof = "Alchemy", rank = 100,
+    req = 90, ready = true, who = "Ulthir", mapID = 1457, x = 0.5, y = 0.5, ignoreKey = "c1" }
+  local alts = { kind = "vendor", recipe = "Lesser Wizard Oil", prof = "Enchanting", req = 200, forAlt = "Rime", later = true,
+    alts = { { name = "Rime", rank = 192, key = "Rime-Test" } }, rank = 192, who = "Vaean", mapID = 1457, x = 0.5, y = 0.5, ignoreKey = "c2" }
+  local sale = { kind = "vendor", recipe = "Blue Linen Robe", prof = "Tailoring", forAlt = "sale", sale = true, alts = {},
+    who = "Elynna", mapID = 1457, x = 0.5, y = 0.5, ignoreKey = "c3" }
+  ns.db.opened = { ["later:Enchanting"] = true }
+  ns._CardFrame()
+  ns.ShowCard({ mine, alts, sale }, "Darnassus")
+  local byProf = {}
+  for _, h in ipairs(ns._HeadCounts()) do byProf[(h.name or ""):match("^(%a+)")] = h end
+  assert(byProf.Alchemy and byProf.Alchemy.count == string.format("%d of %d", 3, total) and byProf.Alchemy.bar,
+    "your Alchemy: " .. tostring(byProf.Alchemy and byProf.Alchemy.count))
+  local _, enchTotal = ns.Collection("Enchanting", rime)
+  assert(byProf.Enchanting and byProf.Enchanting.count == "1 of " .. enchTotal, "Rime's Enchanting under her section: " .. tostring(byProf.Enchanting and byProf.Enchanting.count))
+  assert(byProf.Tailoring and not byProf.Tailoring.count, "no count for resale")
+  -- narrow card, long name: the count stays, the bar steps aside
+  local longName = { kind = "vendor", recipe = "Rugged Leather Pants", prof = "Leatherworking", rank = 150, req = 140, ready = true,
+    who = "Someone", mapID = 1457, x = 0.5, y = 0.5, ignoreKey = "c4" }
+  ns.me.knownProf.Leatherworking = true
+  ns.db.folded = { ["ready:Leatherworking"] = true }
+  ns.ShowCard({ longName }, "Darnassus")
+  local lw = ns._HeadCounts()[1]
+  assert(lw.count and not lw.bar, "Leatherworking folded on a narrow card: count without the bar")
+  ns.db.folded = {}
+  -- setting off: nothing
+  ns.db.showCollection = false
+  ns.ShowCard({ mine }, "Darnassus")
+  assert(not ns._HeadCounts()[1].count, "setting off")
+  ns.db.showCollection = true
+  ns.db.chars["Rime-Test"] = nil
+  ns.db.opened = {}
+  ns.me.known, ns.me.knownIDs, ns.me.knownProf = savedKnown, savedIDs, savedKP
+end
+print("COLLECTION PASSED")
 
 -- In the mail, anywhere (Paula, Dec 13: mailed Longjaw Mud Snapper to Rime in Dolanaar, and
 -- in Darnassus the card didn't say so): shown until Rime learns it, wherever you are

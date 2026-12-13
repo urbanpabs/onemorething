@@ -11,6 +11,7 @@ local MAX_WIDTH = 720
 local ROW_HEIGHT = 32
 local GROUP_HEIGHT = 26
 local MAX_ROWS = 12
+local BAR_WIDTH = 50     -- the collection bar on a profession heading
 
 local card, pill
 local rows, groups = {}, {}
@@ -287,6 +288,11 @@ local function GetGroup(index)
     text.button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.folded and "Click to show these recipes" or "Click to fold these away", 1, 1, 1)
+        local c = self.collection
+        if c then
+            GameTooltip:AddLine(string.format("%s %d of the %d %s recipes found so far.", c.who and (c.who .. " knows") or "You know",
+                c.known, c.total, c.prof or ""), 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:Show()
     end)
     text.button:SetScript("OnLeave", GameTooltip_Hide)
@@ -308,7 +314,38 @@ local function GetGroup(index)
         self.button:SetSize(W() - x - 40, GROUP_HEIGHT - 2)   -- leaves the waypoint button free
         self.button:Show()
     end
-    text.HideAll = function(self) self:Hide(); self.frame:Hide(); self.icon:Hide(); self.toggle:Hide(); self.button:Hide() end
+    -- How much of this profession is collected: a thin bar and "42 of 118", before the
+    -- heading's waypoint button (Paula, Dec 13: "the visual context is better")
+    text.count = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    text.count:SetJustifyH("RIGHT")
+    text.barBg = card:CreateTexture(nil, "ARTWORK")
+    text.barBg:SetSize(BAR_WIDTH, 4)
+    text.barBg:SetColorTexture(1, 1, 1, 0.12)
+    text.barFill = card:CreateTexture(nil, "OVERLAY")
+    text.barFill:SetHeight(4)
+    text.barFill:SetColorTexture(0.5, 0.75, 1, 0.9)
+    text.barFill:SetPoint("LEFT", text.barBg, "LEFT", 0, 0)
+    text.ShowCount = function(self, known, total, y)
+        if not (known and total and total > 0) then
+            self.count:Hide(); self.barBg:Hide(); self.barFill:Hide(); self.button.collection = nil
+            return
+        end
+        self.count:ClearAllPoints()
+        self.count:SetPoint("TOPRIGHT", card, "TOPRIGHT", -57, y - 6)
+        self.count:SetText(string.format("%d of %d", known, total))
+        self.count:Show()
+        self.barBg:ClearAllPoints()
+        self.barBg:SetPoint("RIGHT", self.count, "LEFT", -6, 0)
+        self.barFill:SetWidth(math.max(1, BAR_WIDTH * math.min(1, known / total)))
+        -- the bar only where it fits beside the profession's name (Leatherworking, folded, is long)
+        -- (the name starts 54 in: toggle, icon, gap)
+        local room = W() - 57 - (self.count:GetStringWidth() or 0) - 54 - (self:GetStringWidth() or 0)
+        local barFits = room >= BAR_WIDTH + 16
+        self.barBg:SetShown(barFits); self.barFill:SetShown(barFits)
+        self.button.collection = { known = known, total = total }
+    end
+    text.HideAll = function(self) self:Hide(); self.frame:Hide(); self.icon:Hide(); self.toggle:Hide(); self.button:Hide()
+        self.count:Hide(); self.barBg:Hide(); self.barFill:Hide() end
     groups[index] = text
     return text
 end
@@ -828,6 +865,19 @@ function Layout()  -- (the local declared at the top)
             if item.folded then label = label .. string.format("  |cff9d9d9d(%d)|r", #item.members) end
             group:SetText(label)
             group:Place(10, y - 2, ns.ProfIcon(e), item.foldKey, item.folded)
+            -- collection: yours, or the alt's under their sections; not for resale or a new character
+            local who, char
+            if e.forAlt and not e.newChar and not e.sale then
+                local alt = e.alts and e.alts[1]
+                char = alt and ns.CharByKey and ns.CharByKey(alt.key)
+                who = alt and alt.name
+            elseif not e.forAlt then
+                char = ns.me
+            end
+            local known, total
+            if char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
+            group:ShowCount(known, total, y - 2)
+            if group.button.collection then group.button.collection.who, group.button.collection.prof = who, e.prof end
             if not item.noWay then
                 headIndex = headIndex + 1
                 PlaceHeadWay(headIndex, y - 4, item.members, "Waypoints for these " .. (e.prof or "") .. " recipes")
@@ -1082,5 +1132,6 @@ function ns._ShownHeadings()
     return n
 end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
+function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() } end end return out end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

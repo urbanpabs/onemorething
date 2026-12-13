@@ -43,6 +43,7 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
     watchProfs = {},        -- professions none of your characters have, watched anyway
@@ -888,6 +889,73 @@ function ns.OnlySeller(itemID)
 end
 function ns._ResetOnlySeller() onlyIndex = nil end
 
+-- Collection: how many of a profession's recipes a character knows, of all the ones in our
+-- data for your side (Paula, Dec 13: "x of y for each category so folks would see how far
+-- they are along"). Only once that profession's window has been read, so it's never a guess.
+-- The total grows as the data does: the tooltip says "so far".
+local collectionSets, collectionFaction
+local function CollectionSets()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if collectionSets and collectionFaction == faction then return collectionSets end
+    collectionSets, collectionFaction = {}, faction
+    local S = ns.SEED
+    if not S then return collectionSets end
+    local function Add(prof, name, id)
+        if not (prof and name) then return end
+        local set = collectionSets[prof] or {}
+        collectionSets[prof] = set
+        local lower = name:lower()
+        set[lower] = set[lower] or {}
+        if id then set[lower][#set[lower] + 1] = id end
+    end
+    for spellID, spell in pairs(S.spells or {}) do
+        if (spell[9] or 0) == 0 and ns.SpellFactionOK(spellID) then
+            Add(S.profs[spell[2]], spell[1], spellID)
+            if spell[6] and spell[6] ~= 0 then Add(S.profs[spell[2]], spell[1], spell[6]) end
+        end
+    end
+    local function FromItem(itemID, profIndex, learnID)
+        local item = S.items[itemID]
+        local recipe = item and ns.RecipeFromItemName(item[1])
+        if recipe then Add(S.profs[profIndex], recipe, (learnID and learnID ~= 0) and learnID or nil) end
+    end
+    for _, v in pairs(S.vendors or {}) do
+        if FactionOK(v[2]) then for _, row in ipairs(v[4]) do FromItem(row[1], row[2], row[7]) end end
+    end
+    for _, d in pairs(S.drops or {}) do
+        for _, row in ipairs(d[4] or {}) do FromItem(row[1], row[2], row[5]) end
+    end
+    for _, q in pairs(S.quests or {}) do
+        if FactionOK(q[4]) then
+            for _, row in ipairs(q[6] or {}) do
+                local recipe = row[7] and ns.RecipeFromItemName(row[7]) or (row[1] ~= 0 and S.items[row[1]] and ns.RecipeFromItemName(S.items[row[1]][1]))
+                if recipe and row[1] ~= 0 then Add(S.profs[row[2]], recipe, (row[4] or 0) ~= 0 and row[4] or nil) end
+            end
+        end
+    end
+    return collectionSets
+end
+
+-- known, total; nil when the window hasn't been read or there's nothing to collect
+function ns.Collection(prof, char)
+    char = char or me
+    if not (prof and char and char.knownProf and char.knownProf[prof]) then return nil end
+    local set = CollectionSets()[prof]
+    if not set then return nil end
+    local known, total = 0, 0
+    local names, ids = char.known or {}, char.knownIDs or {}
+    for name, idList in pairs(set) do
+        total = total + 1
+        local has = names[name]
+        if not has then for _, id in ipairs(idList) do if ids[id] then has = true break end end end
+        if has then known = known + 1 end
+    end
+    if total == 0 then return nil end
+    return known, total
+end
+function ns.CharByKey(key) return key and db and db.chars and db.chars[key] end
+function ns._ResetCollection() collectionSets = nil end
+
 function ns.AltsLater(entry)
     if not (db and db.chars and entry and entry.prof) then return nil end
     local out
@@ -902,7 +970,7 @@ function ns.AltsLater(entry)
                     or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
                 if not knows then
                     out = out or {}
-                    out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class, rank = p.rank }
+                    out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class, rank = p.rank, key = key }
                 end
             end
         end
@@ -927,7 +995,7 @@ function ns.AltsFor(entry)
                 if not knows then
                     out = out or {}
                     out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class,
-                        rank = p.rank }
+                        rank = p.rank, key = key }
                 end
             end
         end

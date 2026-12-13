@@ -210,6 +210,9 @@ local function BuildPanel()
     controls.only = Checkbox(panel, "Mark recipes only one vendor sells",
         "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
         function() return db.markOnly end, function(v) db.markOnly = v end)
+    controls.collection = Checkbox(panel, "How much of each profession I've collected",
+        "On each profession heading: a thin bar and \"42 of 118\", out of the recipes found so far. Under your other characters' sections, it's theirs.",
+        function() return db.showCollection end, function(v) db.showCollection = v; if ns.RefreshCard then ns.RefreshCard() end end)
     controls.showSoon = Checkbox(panel, "Coming soon, up to",
         "Recipes that need a little more skill, with how many points to go.",
         function() return db.showSoon end, function(v) db.showSoon = v end)
@@ -223,7 +226,7 @@ local function BuildPanel()
     controls.soonSuffix:SetText("points ahead")
 
     local leftList = { when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.showSoon }
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.collection, controls.showSoon }
     Stack(leftList, panel, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
     ns.SettingsLayout.leftList = leftList   -- (tests: it has to end above the buttons too)
 
