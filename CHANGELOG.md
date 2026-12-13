@@ -1,13 +1,14 @@
 # One More Thing
 
-## Unreleased
+## v0.10.4
 
 - Outside cities, "nearby" is now about 120 yards, measured with the game's map sizes. On big zones the card could pop up out in the woods, a couple hundred yards from town.
 - Report a bug: says how "nearby" is measured on your map.
 - Journeyman Cooking shows from any level, and Journeyman Fishing waits for level 10, as the trainers really have it (the built-in data had them the other way round).
 - Share what you've seen (/omt export) now includes each trainer recipe's level requirement.
 - Dungeon drops: recipes that drop inside a dungeon show on the card anywhere in the zone its entrance is in, under "In a dungeon here", with a waypoint to the entrance (Blueprint: Spinning Wheel from the City of Dalaran, for one).
-- About 250 more recipe drops from mobs out in the world, and Forever's camping Blueprints, that the built-in data had missed. Drops whose chance isn't recorded yet say so.
+- Camping Blueprints: 21 of Forever's 26, from the dungeon bosses that drop them (Cookie's Feast from Cookie in the Deadmines, Tanning Rack from Razorclaw in Shadowfang Keep, Field Guide from Lady Anacondra in Wailing Caverns...), gathering professions included.
+- Hundreds more recipe drops the built-in data had missed, out in the world and from dungeon bosses. Drops whose chance isn't recorded yet say so.
 - When only the built-in data says a trainer recipe needs a higher level (no player has seen it), the card keeps the row and says "may need level N" instead of hiding it.
 
 ## v0.10.3

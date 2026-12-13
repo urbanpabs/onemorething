@@ -1490,6 +1490,24 @@ do
   ns.me.knownProf.Tailoring = savedRead
 end
 
+-- Camping Blueprints from dungeon bosses, classic and new dungeons alike, gathering ones too
+do
+  local S = ns.SEED
+  local function from(bpName)
+    for _, d in pairs(S.drops) do for _, r in ipairs(d[4]) do if S.items[r[1]][1] == bpName then return d end end end
+  end
+  local cookie = from("Blueprint: Cookie's Feast")
+  assert(cookie and cookie[1] == "Cookie" and cookie[5] == "The Deadmines" and cookie[3][1][1] == 1436, "Cookie's Feast: Cookie, the Deadmines, entrance in Westfall")
+  local master = from("Blueprint: Master Forge")
+  assert(master and master[5] == "Blackrock Depths", "Master Forge: Blackrock Depths (matched by name)")
+  local guide = from("Blueprint: Field Guide")
+  assert(guide and guide[5] == "Wailing Caverns", "Field Guide (Skinning): Wailing Caverns")
+  -- and no flood: a world drop with no recorded chance stays off dungeon entrances
+  local zeroRows = 0
+  for _, d in pairs(S.drops) do if d[5] then for _, r in ipairs(d[4]) do if r[4] == 0 then zeroRows = zeroRows + 1 end end end end
+  assert(zeroRows < 150, "dungeon rows without a recorded chance stay a short list: " .. zeroRows)
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do

@@ -149,9 +149,25 @@ end
 local drops, nd, ndi, ndungeon = {}, 0, 0, 0
 -- A mob inside a dungeon (Unstable Sentinel in the City of Dalaran, Dec 12: its Blueprint:
 -- Spinning Wheel never reached the card): placed at the dungeon's entrance, with its name
+-- Classic dungeon bosses (Cookie in the Deadmines) are recorded by where they stand on the
+-- dungeon's own map: find the dungeon whose map that is
+-- (Blackrock Depths' map has an area of its own with no entrance listed: matched by name)
+local dungeonByMap, dngByName = {}, {}
+for areaID, d in pairs(D.dng or {}) do if type(d[3]) == "table" then dngByName[d[1]] = dngByName[d[1]] or areaID end end
+for areaID, a in pairs(D.area or {}) do
+  if type(a) == "table" and a[2] and a[2] ~= 0 and a[2] ~= 1 then
+    local found = (D.dng and D.dng[areaID] and areaID) or dngByName[a[1]]
+    if found then dungeonByMap[a[2]] = found end
+  end
+end
 local function Dungeon(npc)
   local ind = D.ind and D.ind["c" .. npc]
-  local d = ind and D.dng and D.dng[ind[1]]
+  local areaID = ind and ind[1]
+  if not areaID then
+    local w = D.spw["c" .. npc]
+    areaID = w and w[1] and dungeonByMap[w[1][1]]
+  end
+  local d = areaID and D.dng and D.dng[areaID]
   if not (d and type(d[3]) == "table") then return nil end
   local spots = {}
   for i = 1, #d[3] - 2, 3 do spots[#spots + 1] = { d[3][i], d[3][i + 1] * 10, d[3][i + 2] * 10 } end
@@ -177,6 +193,11 @@ for key, list in pairs(D.drop) do
     for i = 1, #list do l[#l + 1] = list[i] end
   end
 end
+-- How many mobs drop each item: a boss's own drop has one to three; a world drop, dozens
+local sources = {}
+for _, list in pairs(dropLists) do
+  for i = 1, #list, 2 do sources[list[i]] = (sources[list[i]] or 0) + 1 end
+end
 for npc, list in pairs(dropLists) do
   local rows = {}
   local dungeonName, dungeonSpots = Dungeon(npc)
@@ -186,13 +207,17 @@ for npc, list in pairs(dropLists) do
     local junk = r and r[1] and (r[1]:find("Deprecated") or r[1]:find(" OLD$") or r[1]:find("^%[") or r[1]:find("UNUSED"))
     -- chance is in hundredths of a percent; in a dungeon an unrecorded chance (0) still counts
     -- (Forever's new drops often have none yet)
-    if r and r[5] == 9 and SUBCLASS[r[6]] and (chance >= 100 or (dungeonName and chance == 0)) and not junk then
+    -- (only a boss's own drop: a world drop with no chance recorded would flood the card)
+    -- (gathering professions' Blueprints have no subclass: their skill line says which)
+    local profName = r and (SUBCLASS[r[6]] or (r[6] == 0 and SKILLLINE[r[10]]))
+    if r and r[5] == 9 and profName and (chance >= 100 or (dungeonName and chance == 0 and (sources[it] or 0) <= 3))
+      and not junk then
       local learn = 0
       for _, eff in ipairs(D.ieff[it] or {}) do
         if eff[2] == 6 and eff[1] then learn = eff[1] end
       end
       local c = SLA[learn] or { 0, 0 }
-      rows[#rows + 1] = { it, PI[SUBCLASS[r[6]]], tonumber(r[11]) or 0, chance, learn, c[1], c[2] }
+      rows[#rows + 1] = { it, PI[profName], tonumber(r[11]) or 0, chance, learn, c[1], c[2] }
       items[it] = { r[1], r[2] or 1, r[8] or 0 }
     end
   end
@@ -207,7 +232,7 @@ for npc, list in pairs(dropLists) do
       nd = nd + 1; ndi = ndi + #rows
     end
   end
-  if #rows > 0 and not drops[npc] and dungeonName and n and (D.nfac[npc] or "") == "" then
+  if #rows > 0 and not drops[npc] and dungeonName and n then
     table.sort(rows, function(a, b) return a[1] < b[1] end)
     drops[npc] = { n[1], "", dungeonSpots, rows, dungeonName }
     nd = nd + 1; ndi = ndi + #rows; ndungeon = ndungeon + 1
