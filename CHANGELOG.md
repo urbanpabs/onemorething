@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.11
 
 - Recipes you mail to another character: the card says only what it has seen happen. Still in the mail, in their bags, in their bank, put up for auction (with what it's listed at), sold on the auction house (with what it sold for), back from an expired auction, sold to a vendor, or no longer with them ("in Rime's bank", "Rime put it up for auction at 1g 20s"). Auctions listed before this update show up once that character opens the auction house. If they don't have the profession, there's no "learn it" reminder and no guessing what they'll do with it.
 - Recipes for a character you haven't made yet: once you've bought one, the row says you have it in your bags or bank.
