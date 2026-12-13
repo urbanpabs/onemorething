@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.7
 
 - A recipe you mailed to an alt now shows wherever you are, under "For your other characters", until they learn it (it only showed near a vendor that sells it).
 - When a recipe fits more than one part of the card, it shows once, under the strongest reason: you, an alt now, an alt later, a new character, then resale. Worth reselling too? The row says so, like "or resell: make 84s".
