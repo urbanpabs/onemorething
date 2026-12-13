@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.3
 
 - Settings: the resale minimum ("at least") fits inside the page again, and the right column no longer runs into the buttons at the bottom when you pick professions for a new character.
 - Winter Veil vendors (Smokywood Pastures) only show on the card during Winter Veil (Dec 15 to Jan 2), not before it starts.
