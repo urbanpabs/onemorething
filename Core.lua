@@ -43,6 +43,7 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut

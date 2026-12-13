@@ -19,6 +19,8 @@ local currentList, currentZone = {}, nil
 local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
 local openGroups = {}                -- variant groups you've opened ("Leggings: 6 versions")
+local compactTab                     -- compact card: nil (just the bar), "recipes" or "mail"
+local TABS_HEIGHT = 44               -- the row of category buttons under the compact bar
 local Layout                        -- defined below; the card's buttons call it
 local lastItems, lastDrawn = {}, {}  -- what the last layout could show, and what it drew (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
@@ -600,6 +602,43 @@ local function Build()
     card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     card.hint:Hide()
 
+    -- Compact card (Paula, Dec 13, after Forever Fishing's bar): one slim bar on arrival, and a
+    -- button per category that opens just that list. Mail gets its own, so "waiting for Rime"
+    -- rows don't crowd the recipes.
+    card.tabs = {}
+    local TAB_DEFS = {
+        { key = "recipes", icon = "Interface\\Icons\\INV_Scroll_03", tip = "Recipes for you and your characters here" },
+        { key = "mail", icon = "Interface\\Icons\\INV_Letter_15", tip = "In the mail: waiting for your characters to learn them" },
+    }
+    for i, def in ipairs(TAB_DEFS) do
+        local tab = CreateFrame("Button", nil, card)
+        tab:SetSize(32, 32)
+        tab.key = def.key
+        tab:SetNormalTexture(def.icon)
+        tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        tab.border = tab:CreateTexture(nil, "OVERLAY")
+        tab.border:SetPoint("TOPLEFT", -2, 2)
+        tab.border:SetPoint("BOTTOMRIGHT", 2, -2)
+        tab.border:SetColorTexture(1, 0.82, 0, 0.35)
+        tab.border:Hide()
+        tab.count = tab:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        tab.count:SetPoint("BOTTOMRIGHT", 4, -2)
+        tab:SetScript("OnClick", function(self)
+            compactTab = (compactTab ~= self.key) and self.key or nil
+            expanded, offset = false, 0
+            Layout()
+        end)
+        tab:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(def.tip, 1, 1, 1, 1, true)
+            GameTooltip:AddLine(compactTab == self.key and "Click to close" or "Click to open", 0.8, 0.8, 0.8)
+            GameTooltip:Show()
+        end)
+        tab:SetScript("OnLeave", GameTooltip_Hide)
+        tab:Hide()
+        card.tabs[i] = tab
+    end
+
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
     -- (all one color, the blue of "for your other characters": Cookie, Dec 12)
@@ -738,17 +777,20 @@ function Layout()  -- (the local declared at the top)
     card.showAll:Hide()
 
     -- What the rows are for: you (ready or soon), a character of yours, a new character, to sell
-    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount, laterCount = 0, 0, 0, 0, 0, 0, 0
-    for _, e in ipairs(currentList) do
-        if e.sale then saleCount = saleCount + 1
-        elseif e.later then laterCount = laterCount + 1
-        elseif e.mailed then mailedCount = mailedCount + 1
-        elseif e.dungeon and not e.forAlt then dungeonCount = dungeonCount + 1
-        elseif e.newChar then newCount = newCount + 1
-        elseif e.forAlt then altCount = altCount + 1
-        elseif e.ready then readyCount = readyCount + 1 end
+    local function Counts(list)
+        local r, a, n, sa, d, m, l = 0, 0, 0, 0, 0, 0, 0
+        for _, e in ipairs(list) do
+            if e.sale then sa = sa + 1
+            elseif e.later then l = l + 1
+            elseif e.mailed then m = m + 1
+            elseif e.dungeon and not e.forAlt then d = d + 1
+            elseif e.newChar then n = n + 1
+            elseif e.forAlt then a = a + 1
+            elseif e.ready then r = r + 1 end
+        end
+        return r, a, n, sa, d, m, l, #list - r - a - n - sa - d - m - l
     end
-    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount - mailedCount - laterCount
+    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount, laterCount, soonCount = Counts(currentList)
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
@@ -758,6 +800,35 @@ function Layout()  -- (the local declared at the top)
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     if laterCount > 0 then summary = summary .. ", " .. laterCount .. " for later" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
+
+    -- Compact: the list below the bar is only the open category's (or nothing)
+    local compact = ns.db.compactCard and not currentList.demo
+    local full = currentList
+    local list = full
+    for _, tab in ipairs(card.tabs) do tab:Hide() end
+    if compact then
+        local recipes, mail = {}, {}
+        for _, e in ipairs(full) do
+            if e.mailed or e.kind == "mail" then mail[#mail + 1] = e else recipes[#recipes + 1] = e end
+        end
+        local byKey = { recipes = recipes, mail = mail }
+        if compactTab and #byKey[compactTab] == 0 then compactTab = nil end
+        list = compactTab and byKey[compactTab] or {}
+        local x = 14
+        for _, tab in ipairs(card.tabs) do
+            local n = #byKey[tab.key]
+            if n > 0 then
+                tab:ClearAllPoints()
+                tab:SetPoint("TOPLEFT", x, -50)
+                tab.count:SetText(tostring(n))
+                tab.border:SetShown(compactTab == tab.key)
+                tab:Show()
+                x = x + 42
+            end
+        end
+    end
+    local sReady, sAlt, sNew, sSale, sDungeon, sMailed, sLater, sSoon = Counts(list)
+    currentList = list   -- (the sections below read the shown list; put back at the end)
 
     for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
     for _, b in ipairs(heads) do b:Hide() end
@@ -813,14 +884,14 @@ function Layout()  -- (the local declared at the top)
         return section
     end
     -- "Available now" over the first part once other parts follow it (Cookie, Dec 12)
-    if readyCount > 0 and (soonCount + altCount + mailedCount + newCount + saleCount + dungeonCount + laterCount) > 0 then
+    if sReady > 0 and (sSoon + sAlt + sMailed + sNew + sSale + sDungeon + sLater) > 0 then
         local head = { kind = "soon", h = 32, text = "Available now", tip = "Waypoints for everything available now" }
         items[#items + 1] = head
         head.members = Collect(true, nil, true)
     else
         Collect(true)
     end
-    if soonCount > 0 then
+    if sSoon > 0 then
         local head = { kind = "soon", h = 32, text = "Coming soon", tip = "Waypoints for everything coming soon" }
         items[#items + 1] = head
         head.members = Collect(false, nil, true)
@@ -831,11 +902,12 @@ function Layout()  -- (the local declared at the top)
         items[#items + 1] = head
         head.members = Collect(nil, wantFor, true)
     end
-    Section(dungeonCount, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
-    Section(altCount + mailedCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
-    Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
-    Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
-    Section(laterCount, "Later, for your other characters", "Waypoints for what your other characters will need later", "later")
+    Section(sDungeon, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
+    Section(sAlt + sMailed, "For your other characters", "Waypoints for everything for your other characters", "alt")
+    Section(sNew, "For a new character", "Waypoints for everything for a new character", "new")
+    Section(sSale, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
+    Section(sLater, "Later, for your other characters", "Waypoints for what your other characters will need later", "later")
+    currentList = full
     local totalRows = #currentList
 
     -- What counts as something on the card: a row, or a folded heading (which stands for its
@@ -875,7 +947,7 @@ function Layout()  -- (the local declared at the top)
         while last > 1 and not Content(items[last]) do last = last - 1 end
     end
 
-    local y = -48
+    local y = compact and (-48 - TABS_HEIGHT) or -48
     local drawn = {}                  -- what this layout put on the card, top to bottom (for the tests)
     local rowIndex, groupIndex, shownRows = 0, 0, 0
     for i = first, math.min(last, #items) do
@@ -1011,9 +1083,13 @@ function Layout()  -- (the local declared at the top)
     end
 
     card.allButton:SetEnabled(#currentList > 0)
-    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or card.allButton
+    -- compact with nothing open: just the bar and its buttons, no footer
+    local slim = compact and not compactTab and #full > 0
+    card.allButton:SetShown(not slim)
+    card.doneButton:SetShown(not slim)
+    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or (slim and card.tabs[1]) or card.allButton
     if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
-    card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
+    card:SetHeight(slim and (-y + 8) or (-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0)))
     local others = altCount + newCount + saleCount + dungeonCount
     pill.summary = (readyCount == 0 and others > 0)
         and string.format("%d for later", others) or string.format("%d ready now", readyCount)
@@ -1054,6 +1130,7 @@ function ns.ShowCard(list, zone, opened)
     if opened and ns.Gamepad then ns.Gamepad.WantFocus(card) end
     currentList, currentZone = list or {}, zone
     expanded, offset = false, 0      -- a new arrival starts short and sweet
+    compactTab = nil                 -- (compact: just the bar)
     wipe(openGroups)
     Layout()
     PlaceAtSaved(card)
@@ -1157,5 +1234,6 @@ end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
 function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() } end end return out end
 function ns._PillFrame() return pill end
+function ns._Tabs() local out = {} for _, t in ipairs(card.tabs) do if t:IsShown() then out[#out + 1] = { key = t.key, count = t.count:GetText(), open = t.border:IsShown(), button = t } end end return out end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

@@ -1948,6 +1948,62 @@ do
 end
 print("PILL STAYS PASSED")
 
+-- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
+-- category's list when you open it. Mail rows have their own button.
+do
+  local function R(name, extra)
+    local e = { kind = "vendor", recipe = name, prof = "Cooking", rank = 80, req = 75, ready = true, who = "x",
+      mapID = 1439, x = 0.4, y = 0.4, ignoreKey = "cc:" .. name }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local list = { R("Strider Stew"), R("Crab Cake"),
+    R("Fillet of Frenzy", { forAlt = "Rime", mailed = "Rime", alts = { { name = "Rime" } } }),
+    R("Blue Linen Vest", { kind = "mail", forAlt = "Rime", mailed = "Rime", prof = "Tailoring", alts = { { name = "Rime" } } }) }
+  local saved = ns.db.compactCard
+  ns.db.compactCard = true
+  ns.ShowCard(list, "Darkshore")
+  local c = ns._CardFrame()
+  local tabs = ns._Tabs()
+  assert(#tabs == 2 and tabs[1].key == "recipes" and tabs[1].count == "2" and tabs[2].key == "mail" and tabs[2].count == "2",
+    "two buttons: 2 recipes, 2 in the mail")
+  assert(#ns._RowNames() == 0, "arrival: just the bar, no rows")
+  assert(not c.doneButton:IsShown() and not c.allButton:IsShown(), "the slim bar has no footer")
+  local slimHeight = c:GetHeight()
+  assert(slimHeight < 120, "slim: " .. slimHeight)
+  assert(c.subtitle:GetText():find("2 ready now", 1, true) and c.subtitle:GetText():find("2 in the mail", 1, true),
+    "the bar still sums up everything: " .. c.subtitle:GetText())
+  -- open recipes: only those two
+  tabs[1].button:GetScript("OnClick")(tabs[1].button)
+  local names = table.concat(ns._RowNames(), "|")
+  assert(names:find("Strider Stew") and names:find("Crab Cake") and not names:find("Fillet") and not names:find("Blue Linen"),
+    "recipes only: " .. names)
+  assert(ns._Tabs()[1].open and c.doneButton:IsShown(), "open: marked, footer back")
+  assert(c:GetHeight() > slimHeight, "grows to fit")
+  -- mail: only the mailed ones
+  ns._Tabs()[2].button:GetScript("OnClick")(ns._Tabs()[2].button)
+  names = table.concat(ns._RowNames(), "|")
+  assert(names:find("Fillet") and names:find("Blue Linen") and not names:find("Strider"), "mail only: " .. names)
+  -- the same button again closes it
+  ns._Tabs()[2].button:GetScript("OnClick")(ns._Tabs()[2].button)
+  assert(#ns._RowNames() == 0 and math.abs(c:GetHeight() - slimHeight) < 1, "closed again: back to the bar")
+  -- a category that empties closes itself; a new arrival starts slim
+  ns._Tabs()[1].button:GetScript("OnClick")(ns._Tabs()[1].button)
+  ns.ShowCard({ list[1] }, "Darkshore")
+  assert(#ns._Tabs() == 1 and #ns._RowNames() == 0, "new arrival: slim, only the button with something")
+  ns.ShowCard({ list[3] }, "Darkshore")
+  ns._Tabs()[1].button:GetScript("OnClick")(ns._Tabs()[1].button)
+  ns.RefreshCardList({ list[1] })
+  assert(not ns._Tabs()[1].open and #ns._RowNames() == 0, "mail emptied while open: closes itself")
+  -- off: the full card as before
+  ns.db.compactCard = false
+  ns.ShowCard(list, "Darkshore")
+  assert(#ns._Tabs() == 0 and #ns._RowNames() == 4, "setting off: full card")
+  ns.db.compactCard = saved
+  ns.HideAll()
+end
+print("COMPACT CARD PASSED")
+
 -- Scale the card: Ctrl + mouse wheel (issue #4, p1xel8ted), remembered; BlizzMove gets it too
 do
   ns.ShowCard({ { kind = "vendor", recipe = "Scale Test", prof = "Cooking", rank = 1, req = 1, ready = true, who = "x", ignoreKey = "scale" } }, "Here")
@@ -2102,6 +2158,24 @@ do
       end
     end
   end
+  -- the compact card: the same mixes with each category open (Dec 13)
+  ns.db.compactCard = true
+  for _, perSection in ipairs({ 1, 8 }) do
+    for mask = 1, 2 ^ #SECTIONS - 1, 7 do
+      local list = MakeList(mask, perSection)
+      wipe(ns.db.folded); wipe(ns.db.opened)
+      ns.ShowCard(list, "Stormwind City")
+      for _, tab in ipairs(ns._Tabs()) do
+        tab.button:GetScript("OnClick")(tab.button)
+        local where = string.format("compact %s, sections %d, %d each", tab.key, mask, perSection)
+        Check(where, false); layouts = layouts + 1
+        ns._ShowAll(true); Check(where .. ", showing all", true); ns._ShowAll(false); layouts = layouts + 1
+        tab.button:GetScript("OnClick")(tab.button)
+        assert(#ns._RowNames() == 0, where .. ": closed again")
+      end
+    end
+  end
+  ns.db.compactCard = false
   wipe(ns.db.folded)
   ns.HideAll()
   print("CARD SWEEP: " .. layouts .. " layouts checked")
