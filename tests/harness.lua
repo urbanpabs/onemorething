@@ -1615,6 +1615,40 @@ do
   ns.db.chars["Laterwing-Test"] = saved
 end
 
+-- At a skill cap you could raise, anywhere (Paula, Dec 13: hours of fishing at 75 without
+-- knowing Journeyman Fishing was waiting): one message per cap, and /omt cap sets the waypoint
+do
+  local savedProfs, savedPrint = ns.Professions, ns.Print
+  local said = {}
+  ns.Print = function(m) said[#said + 1] = m end
+  ns.Professions = function() return { Fishing = { rank = 75, max = 75 } } end
+  ns.db.capNoted = {}
+  ns.CapNudge()
+  assert(#said == 1 and said[1]:find("Fishing is capped at 75", 1, true) and said[1]:find("Journeyman Fishing", 1, true),
+    "says it once, with the rank: " .. tostring(said[1]))
+  assert(said[1]:find("/omt cap", 1, true), "and how to get a waypoint")
+  ns.CapNudge()
+  assert(#said == 1, "only once per cap")
+  local way
+  local savedWay = ns.Waypoint
+  ns.Waypoint = function(e) way = e end
+  ns.CapWaypoint()   -- (what /omt cap runs; the slash command belongs to a later-loaded copy in this harness)
+  assert(way and way.mapID and way.who, "/omt cap: a waypoint to the trainer")
+  ns.Waypoint = savedWay
+  -- not capped, or the setting off: nothing
+  said = {}
+  ns.db.capNoted = {}
+  ns.Professions = function() return { Fishing = { rank = 60, max = 75 } } end
+  ns.CapNudge()
+  assert(#said == 0, "not at the cap: nothing")
+  ns.db.trainRanks = false
+  ns.Professions = function() return { Fishing = { rank = 75, max = 75 } } end
+  ns.CapNudge()
+  assert(#said == 0, "setting off: nothing")
+  ns.db.trainRanks = true
+  ns.Professions, ns.Print = savedProfs, savedPrint
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do

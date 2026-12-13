@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- At a skill cap you could raise (Fishing 75 of 75, say), wherever you are, one message tells you which rank and which trainer, and /omt cap sets the waypoint. Once per cap; part of the "Trainers who can raise my skill cap" setting.
+
 ## v0.10.6
 
 - Two more data sources, both from other Forever addons (MIT): What's Training? by Sveng and AllTheThings. Thank you!

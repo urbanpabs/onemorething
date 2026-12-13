@@ -22,6 +22,7 @@ local DEFAULTS = {
     saleMin = 5000,     -- ...when you'd make at least this much (copper) after the 5% cut
     folded = {},        -- ["section:profession"] = true: profession headings you folded shut on the card
     opened = {},        -- ["later:profession"] = true: "Later" headings you opened (they start folded)
+    capNoted = {},      -- ["profession:cap"] = true: told you once that this cap can be raised
     profIcons = {},     -- [profession] = icon, as the game shows it, for rows of professions you don't have
     sent = {},          -- ["itemID:alt name"] = { recipe, from, at }: recipes you mailed to an alt
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
@@ -1499,6 +1500,64 @@ local function NpcStates(mapID, zone, px, py)
     return states, spots
 end
 
+-- At a skill cap you could raise, wherever you are (Paula, Dec 13: hours of fishing at 75 without
+-- knowing Journeyman Fishing was waiting at the trainer): the next rank and who teaches it
+local function NextRankFor(name, p)
+    local S = ns.SEED
+    if not (S and p and p.max and p.rank and p.rank >= p.max and p.max < 300) then return nil end
+    local level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or 60
+    local mapID = ns.Here and select(1, ns.Here())
+    local best, bestScore
+    for npcID, t in pairs(S.trainers) do
+        if FactionOK(t[2]) then
+            for _, spellID in ipairs(t[4]) do
+                local sp = S.spells[spellID]
+                if sp and S.profs[sp[2]] == name and sp[9] == p.max + 75 and (sp[5] or 0) <= level
+                    and ns.SpellFactionOK(spellID) then
+                    for _, spot in ipairs(t[3]) do
+                        -- here first, then a capital, then anywhere
+                        local score = (spot[1] == mapID and 3) or (S.cities and S.cities[spot[1]] and 2) or 1
+                        if not bestScore or score > bestScore then
+                            bestScore = score
+                            best = { recipe = sp[1], who = t[1], mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000,
+                                prof = name, cap = p.max }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+local function ZoneName(mapID)
+    local info = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, mapID))
+    return type(info) == "table" and Clean(info.name) or nil
+end
+function ns.CapNudge()
+    if not (db and db.trainRanks) then return end
+    db.capNoted = db.capNoted or {}
+    for name, p in pairs(ns.Professions()) do
+        local key = name .. ":" .. tostring(p.max)
+        if not db.capNoted[key] then
+            local nextRank = NextRankFor(name, p)
+            if nextRank then
+                db.capNoted[key] = true
+                ns.lastCap = nextRank
+                local zone = ZoneName(nextRank.mapID)
+                ns.Print(string.format("%s is capped at %d. %s is waiting at %s%s. Type /omt cap for a waypoint.",
+                    name, p.max, nextRank.recipe, nextRank.who, zone and (" in " .. zone) or ""))
+            end
+        end
+    end
+end
+function ns.CapWaypoint()
+    local target = ns.lastCap
+    if not target then
+        for name, p in pairs(ns.Professions()) do target = target or NextRankFor(name, p) end
+    end
+    if target then ns.Waypoint(target) else ns.Print("no skill caps to raise right now.") end
+end
+
 -- Has this character done this quest? (Then its recipe isn't offered again.)
 function ns.QuestDone(questID)
     local api = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
@@ -2023,7 +2082,7 @@ local function OnEvent(self, event, arg1)
         end
     elseif event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
         C_Timer.After(1, function()
-            ns.DetectKnown(); ns.SnapshotCharacter()
+            ns.DetectKnown(); ns.SnapshotCharacter(); ns.CapNudge()
             if ns.RefreshCard then ns.RefreshCard() end
         end)
     elseif event == "CHAT_MSG_LOOT" then
@@ -2042,6 +2101,7 @@ local function OnEvent(self, event, arg1)
             ns.DetectKnown()
             ns.SnapshotCharacter()
             C_Timer.After(5, function() ns.Guard("mailed recipes", ns.CheckSentToMe) end)
+            C_Timer.After(8, function() ns.Guard("skill caps", ns.CapNudge) end)
             if not db.onboarded and ns.ShowWelcome then
                 C_Timer.After(3, ns.ShowWelcome)
             elseif not db.padNudged and ns.Gamepad and ns.ShowWelcome then
@@ -2097,6 +2157,8 @@ local function Command(msg)
         else
             ns.Print("currently " .. db.collapseAfter .. " seconds (0 = never). Example: /omt collapse 40")
         end
+    elseif cmd == "cap" then
+        ns.CapWaypoint()
     elseif cmd == "export" then
         if ns.ShowDataExport then ns.ShowDataExport() end
     elseif cmd == "check" then
@@ -2183,6 +2245,7 @@ local function Command(msg)
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
+        ns.Print("  /omt cap - a waypoint to the trainer who can raise a skill you've capped")
         ns.Print("  /omt check - where the built-in data differs from what vendors and trainers showed you")
         ns.Print("  /omt export - everything vendors and trainers showed you, ready to copy and share")
         ns.Print("  /omt debug - what the last trainer or vendor scan saw")
