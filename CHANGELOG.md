@@ -5,7 +5,7 @@
 - A recipe you mailed to an alt now shows wherever you are, under "For your other characters", until they learn it (it only showed near a vendor that sells it).
 - When a recipe fits more than one part of the card, it shows once, under the strongest reason: you, an alt now, an alt later, a new character, then resale. Worth reselling too? The row says so, like "or resell: make 84s".
 - In "Later", a recipe that isn't soulbound says what you can do now: "buy now and mail it to Rime, Rime can learn it at 235". Soulbound ones still say what Rime needs.
-- At a skill cap you could raise (Fishing 75 of 75, say), wherever you are, one message tells you which rank and which trainer, and /omt cap sets the waypoint. Once per cap; part of the "Trainers who can raise my skill cap" setting.
+- At a skill cap you could raise (Fishing 75 of 75, say), wherever you are, the card opens once with the trainer who teaches the next rank. Click the row for a waypoint, and it stays on the card until you train it. Part of the "Trainers who can raise my skill cap" setting.
 
 ## v0.10.6
 

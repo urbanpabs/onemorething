@@ -1648,7 +1648,10 @@ do
   ns.CapNudge()
   assert(#said == 1 and said[1]:find("Fishing is capped at 75", 1, true) and said[1]:find("Journeyman Fishing", 1, true),
     "says it once, with the rank: " .. tostring(said[1]))
-  assert(said[1]:find("/omt cap", 1, true), "and how to get a waypoint")
+  assert(not said[1]:find("/omt", 1, true) and said[1]:find("on your card", 1, true), "nothing to type: it's on the card")
+  local capRow
+  for _, e in ipairs(ns.Errands(1416, "Alterac Mountains", 0.5, 0.5)) do if e.capped and e.recipe == "Journeyman Fishing" then capRow = e end end
+  assert(capRow and capRow.mapID and capRow.who, "the trainer's row on the card, anywhere, with a waypoint")
   ns.CapNudge()
   assert(#said == 1, "only once per cap")
   local way

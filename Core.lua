@@ -1276,6 +1276,21 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         list = kept
     end
 
+    -- At a cap you could raise: the trainer who teaches the next rank, wherever you are (Paula,
+    -- Dec 13: nothing to type; click the row for the waypoint). A trainer nearby wins the tie.
+    if db.trainRanks and db.includeTrainers then
+        for _, n in ipairs(ns.NextRanks()) do
+            if not db.ignored["cap" .. n.recipe] then
+                list[#list + 1] = {
+                    kind = "trainer", recipe = n.recipe, name = n.recipe, prof = n.prof, rank = n.rank, req = n.cap,
+                    ready = true, rankUp = n.cap + 75, who = n.who, mapID = n.mapID, x = n.x, y = n.y,
+                    ignoreKey = "cap" .. n.recipe, builtIn = true, npcKey = "cap" .. n.prof, capped = true,
+                    profIcon = ns.Professions()[n.prof] and ns.Professions()[n.prof].icon,
+                }
+            end
+        end
+    end
+
     -- In the mail: a recipe you sent an alt shows wherever you are until they learn it (Paula,
     -- Dec 13: mailed in Dolanaar, gone from the card in Darnassus)
     if db.altRecipes then
@@ -1566,6 +1581,15 @@ local function ZoneName(mapID)
     local info = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, mapID))
     return type(info) == "table" and Clean(info.name) or nil
 end
+function ns.NextRanks()
+    local out = {}
+    for name, p in pairs(ns.Professions()) do
+        local n = NextRankFor(name, p)
+        if n then n.rank = p.rank; out[#out + 1] = n end
+    end
+    return out
+end
+
 function ns.CapNudge()
     if not (db and db.trainRanks) then return end
     db.capNoted = db.capNoted or {}
@@ -1577,8 +1601,10 @@ function ns.CapNudge()
                 db.capNoted[key] = true
                 ns.lastCap = nextRank
                 local zone = ZoneName(nextRank.mapID)
-                ns.Print(string.format("%s is capped at %d. %s is waiting at %s%s. Type /omt cap for a waypoint.",
+                ns.Print(string.format("%s is capped at %d. %s is on your card: %s%s. Click it for a waypoint.",
                     name, p.max, nextRank.recipe, nextRank.who, zone and (" in " .. zone) or ""))
+                -- nothing to type: the card opens once, with the trainer's row to click
+                if ns.Check then ns.Check(true) end
             end
         end
     end
@@ -2278,7 +2304,6 @@ local function Command(msg)
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
-        ns.Print("  /omt cap - a waypoint to the trainer who can raise a skill you've capped")
         ns.Print("  /omt check - where the built-in data differs from what vendors and trainers showed you")
         ns.Print("  /omt export - everything vendors and trainers showed you, ready to copy and share")
         ns.Print("  /omt debug - what the last trainer or vendor scan saw")

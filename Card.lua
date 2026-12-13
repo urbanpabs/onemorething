@@ -363,6 +363,7 @@ local function SubLine(e)
     if e.limited then parts[#parts + 1] = "limited" end
     -- where it is in the trainer's window, whose sections can be folded shut (Blackmouth Oil)
     if e.section and e.kind == "trainer" then parts[#parts + 1] = "under " .. e.section end
+    if e.capped then parts[#parts + 1] = "|cff80ff80you're at your cap: this raises it|r" end
     -- the data says a higher level, but no player has seen it: worth a look, not a promise
     if e.levelUnsure then parts[#parts + 1] = "|cffffb347may need level " .. e.levelUnsure .. "|r" end
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
