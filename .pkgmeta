@@ -3,12 +3,13 @@ package-as: OneMoreThing
 # Related projects on CurseForge, set on every release (Paula, Dec 13: they only showed on the
 # first, hand-uploaded file). CurseForge project slugs, checked against their pages by Paula;
 # all optional, none bundled:
-#   polestar-guides  Polestar Guides by 0xFitz, project 1744437 (GPL)
+# Polestar Guides (project 1744437) is left out: CurseForge refuses it as a relation (Dec 13,
+# error 1018: "does not exist, is not accessible, or belongs to an unrelated root category").
+# It stays in the TOC's OptionalDeps, so it still loads first when installed.
 #   tomtom           TomTom by jnwhiteh, project 18808
 #   auctionator      Auctionator by plusmouse, project 6124
 #   blizzmove        BlizzMove by kiatra_, project 17809
 optional-dependencies:
-  - polestar-guides
   - tomtom
   - auctionator
   - blizzmove
