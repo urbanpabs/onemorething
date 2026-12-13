@@ -410,7 +410,10 @@ function ns.MailedLine(e)
     local who = e.mailed or "?"
     local learn = e.mailLearn ~= false
     local st = e.mailStatus
-    if st == "auctioned" then return "|cffffb347" .. who .. " put it up for auction" .. (learn and " instead of learning it" or "") .. "|r" end
+    local at = e.mailPrice and ns.Money and ns.Money(e.mailPrice)
+    if st == "soldAH" then return "|cff80ff80" .. who .. " sold it on the auction house" .. (at and (" for " .. at) or "") .. "|r" end
+    if st == "auctioned" then return "|cffffb347" .. who .. " put it up for auction" .. (at and (" at " .. at) or "")
+        .. (learn and " instead of learning it" or "") .. "|r" end
     if st == "vendored" then return "|cffffb347" .. who .. " sold it to a vendor|r" end
     if st == "gone" then return "|cffffb347" .. who .. " doesn't have it anymore|r" end
     local still = learn and ", not learned yet" or ""

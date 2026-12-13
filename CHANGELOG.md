@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Recipes you mail to another character: the card says only what it has seen happen. Still in the mail, in their bags, in their bank, put up for auction, sold to a vendor, or no longer with them ("in Rime's bank", "Rime put it up for auction instead of learning it"). If they don't have the profession, there's no "learn it" reminder and no guessing what they'll do with it. Auctioned, sold and gone rows clear after a day.
+- Recipes you mail to another character: the card says only what it has seen happen. Still in the mail, in their bags, in their bank, put up for auction (with what it's listed at), sold on the auction house (with what it sold for), back from an expired auction, sold to a vendor, or no longer with them ("in Rime's bank", "Rime put it up for auction at 1g 20s"). Auctions listed before this update show up once that character opens the auction house. If they don't have the profession, there's no "learn it" reminder and no guessing what they'll do with it.
 - Recipes for a character you haven't made yet: once you've bought one, the row says you have it in your bags or bank.
 - Preview the card shows an example of everything it can tell you: skill-ups, prices, auction margins, quests, trainers, a skill cap, limited stock, the gem, points and levels to go, dungeon drops, recipes for your other characters (in the mail, and for later), a character you haven't made yet, resale, and the collection bars. It uses your own name and one of your other characters'.
 - New option, Forever-style frame: the card and our other windows in the game's own look, its dark dialog background and gold border. Untick it for the slim modern panel.

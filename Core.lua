@@ -1124,7 +1124,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
         -- Already mailed to them: the row stays, saying it's on its way, until they learn it
         -- (Paula, Dec 12: it vanished, and she wanted to see it was sent until Rime picks it up)
-        local mailed, mailStatus, mailLearn
+        local mailed, mailStatus, mailLearn, mailPrice
         if entry.itemID then
             local still, sentTo = {}, {}
             for _, a in ipairs(alts) do
@@ -1133,7 +1133,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             if #still == 0 then
                 mailed = AltNames(sentTo)
                 local k = entry.itemID .. ":" .. sentTo[1].name:lower()
-                mailStatus, mailLearn = ns.SentStatus(k, db.sent[k])
+                mailStatus, mailLearn, mailPrice = ns.SentStatus(k, db.sent[k])
             else alts = still end
         end
         local bind = ns.BindType(entry.itemID)
@@ -1153,7 +1153,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
-            mailed = mailed, later = later, mailStatus = mailStatus, mailLearn = mailLearn,
+            mailed = mailed, later = later, mailStatus = mailStatus, mailLearn = mailLearn, mailPrice = mailPrice,
             only = db.markOnly and entry.kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
@@ -1485,6 +1485,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                     prof = info.prof or "In the mail", req = info.req, forAlt = sent.to, mailed = sent.to,
                     alts = { { name = sent.to, key = ns.CharKeyByName(sent.to) } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
                     mailStatus = select(1, ns.SentStatus(key, sent)), mailLearn = select(2, ns.SentStatus(key, sent)),
+                    mailPrice = select(3, ns.SentStatus(key, sent)),
                 }
                 here[itemID] = true
             end
@@ -2229,14 +2230,18 @@ end
 function ns.SentStatus(key, s)
     if not s then return nil end
     local learn = CanLearnSent(key, s)
-    if s.auctioned then return "auctioned", learn end
+    if s.soldAH then return "soldAH", learn, s.price end
+    if s.auctioned then return "auctioned", learn, s.price end
     if s.vendored then return "vendored", learn end
     if s.gone then return "gone", learn end
     return s.where, learn                                   -- "mail", "bags", "bank" or nil
 end
 local function SaidLongEnough(s)
-    local when = s and (s.auctioned or s.vendored or s.gone)
-    return when and time and (time() - when) > SAID_LONG_ENOUGH
+    if not (s and time) then return false end
+    -- listed: it stays while the auction might run (two days at most), then a day more
+    if s.auctioned and not s.soldAH then return (time() - s.auctioned) > 3 * SAID_LONG_ENOUGH end
+    local when = s.soldAH or s.vendored or s.gone
+    return when and (time() - when) > SAID_LONG_ENOUGH or false
 end
 ns.SentSaidLongEnough = SaidLongEnough
 
@@ -2259,29 +2264,87 @@ function ns.OnSellSlot()
     local ok, name = pcall(GetAuctionSellItemInfo)
     sellSlot = ok and Clean(name) or nil
 end
-function ns.OnAuctionPosted(itemID, name)
-    local recipe = name and ns.RecipeFromItemName and ns.RecipeFromItemName(name) or name
+-- (price: what it was listed at, buyout if there is one, else the starting bid; Paula, Dec 13:
+-- "say auction and what I listed it at")
+local function Matches(m, itemID, recipe)
+    return (itemID and m.id == itemID) or (recipe and m.s.recipe and m.s.recipe:lower() == recipe:lower())
+end
+local function RecipeOf(name) return name and ns.RecipeFromItemName and ns.RecipeFromItemName(name) or name end
+function ns.OnAuctionPosted(itemID, name, price, quiet)
+    local recipe = RecipeOf(name)
+    price = tonumber(Clean(price))
     for _, m in ipairs(MySent()) do
         local s = m.s
-        if not s.auctioned and ((itemID and m.id == itemID) or (recipe and s.recipe and s.recipe:lower() == recipe:lower())) then
-            s.auctioned = time and time() or 1
-            ns.Print(string.format("noted: %s is up for auction. %s will see that on the card.",
-                s.recipe or "it", s.from or "Your other character"))
+        if Matches(m, itemID, recipe) and not s.soldAH then
+            local first = not s.auctioned
+            s.auctioned = s.auctioned or (time and time() or 1)
+            if price and price > 0 then s.price = price end
+            s.gone, s.where = nil, nil
+            if first and not quiet then
+                ns.Print(string.format("noted: %s is up for auction%s. %s will see that on the card.", s.recipe or "it",
+                    s.price and (" at " .. (Money(s.price) or "")) or "", s.from or "Your other character"))
+            end
+        end
+    end
+end
+-- Sold on the auction house (the "Auction successful" mail), or back from an expired auction
+function ns.OnAuctionSold(itemID, name, price)
+    local recipe = RecipeOf(name)
+    for _, m in ipairs(MySent()) do
+        if Matches(m, itemID, recipe) and not m.s.soldAH then
+            m.s.auctioned = m.s.auctioned or (time and time() or 1)
+            m.s.soldAH = time and time() or 1
+            price = tonumber(Clean(price))
+            if price and price > 0 then m.s.price = price end
+            m.s.gone, m.s.where = nil, nil
+        end
+    end
+end
+function ns.OnAuctionExpired(itemID, name)
+    local recipe = RecipeOf(name)
+    for _, m in ipairs(MySent()) do
+        if Matches(m, itemID, recipe) and m.s.auctioned and not m.s.soldAH then
+            m.s.auctioned, m.s.price, m.s.where = nil, nil, "mail"
+        end
+    end
+end
+-- Your auctions, when the auction house shows them (catches ones listed before we watched)
+function ns.OnOwnedAuctions()
+    local AH = C_AuctionHouse
+    if AH and AH.GetNumOwnedAuctions and AH.GetOwnedAuctionInfo then
+        local okN, n = pcall(AH.GetNumOwnedAuctions)
+        for i = 1, (okN and Clean(n) or 0) do
+            local ok, a = pcall(AH.GetOwnedAuctionInfo, i)
+            if ok and type(a) == "table" and a.itemKey then
+                ns.OnAuctionPosted(Clean(a.itemKey.itemID), nil, Clean(a.buyoutAmount) or Clean(a.bidAmount), true)
+            end
+        end
+    elseif GetNumAuctionItems and GetAuctionItemInfo then
+        local okN, n = pcall(GetNumAuctionItems, "owner")
+        for i = 1, (okN and Clean(n) or 0) do
+            local ok, name, _, _, _, _, _, _, minBid, _, buyout = pcall(GetAuctionItemInfo, "owner", i)
+            if ok and name then ns.OnAuctionPosted(nil, Clean(name), (Clean(buyout) or 0) > 0 and buyout or minBid, true) end
         end
     end
 end
 function ns.HookAuctions()
     if not hooksecurefunc then return end
     if PostAuction then
-        hooksecurefunc("PostAuction", function() ns.Guard("auction", ns.OnAuctionPosted, nil, sellSlot) end)
+        -- PostAuction(minBid, buyout, runTime, stackSize, numStacks)
+        hooksecurefunc("PostAuction", function(minBid, buyout)
+            ns.Guard("auction", ns.OnAuctionPosted, nil, sellSlot, (tonumber(buyout) or 0) > 0 and buyout or minBid)
+        end)
     end
     local AH = C_AuctionHouse
-    local function FromLocation(location)
+    local function FromLocation(location, price)
         local ok, id = pcall(C_Item.GetItemID, location)
-        ns.OnAuctionPosted(ok and Clean(id) or nil, nil)
+        ns.OnAuctionPosted(ok and Clean(id) or nil, nil, price)
     end
-    if AH and AH.PostItem then hooksecurefunc(AH, "PostItem", function(location) ns.Guard("auction", FromLocation, location) end) end
-    if AH and AH.PostCommodity then hooksecurefunc(AH, "PostCommodity", function(location) ns.Guard("auction", FromLocation, location) end) end
+    -- PostItem(item, duration, quantity, bid, buyout); PostCommodity(item, duration, quantity, unitPrice)
+    if AH and AH.PostItem then hooksecurefunc(AH, "PostItem", function(location, _, _, bid, buyout)
+        ns.Guard("auction", FromLocation, location, (tonumber(buyout) or 0) > 0 and buyout or bid) end) end
+    if AH and AH.PostCommodity then hooksecurefunc(AH, "PostCommodity", function(location, _, _, unitPrice)
+        ns.Guard("auction", FromLocation, location, unitPrice) end) end
 end
 
 -- Sold to a vendor: it shows up on the vendor's buyback tab
@@ -2318,11 +2381,32 @@ function ns.ObserveSent(inMail)
         end
     end
 end
+local function SubjectItem(subject, format)
+    if type(subject) ~= "string" or type(format) ~= "string" then return nil end
+    local escaped = format:gsub("%%s", "\0"):gsub("([%(%)%.%+%-%*%?%[%]%^%$%%])", "%%%1"):gsub("%z", "(.+)")
+    local pattern = "^" .. escaped .. "$"
+    return subject:match(pattern)
+end
 function ns.OnInbox()
     if not GetInboxNumItems then return end
     local inMail = {}
     local okN, count = pcall(GetInboxNumItems)
     for i = 1, (okN and Clean(count) or 0) do
+        -- the auction house's own mail: sold (with the price on its invoice), or expired
+        local okH, _, _, _, subject = pcall(GetInboxHeaderInfo, i)
+        subject = okH and Clean(subject)
+        local soldName = SubjectItem(subject, AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s")
+        local expiredName = SubjectItem(subject, AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s")
+        if soldName then
+            local price
+            if GetInboxInvoiceInfo then
+                local okI, kind, _, _, bid, buyout = pcall(GetInboxInvoiceInfo, i)
+                if okI and Clean(kind) == "seller" then price = (Clean(buyout) or 0) > 0 and buyout or bid end
+            end
+            ns.OnAuctionSold(nil, soldName, price)
+        elseif expiredName then
+            ns.OnAuctionExpired(nil, expiredName)
+        end
         for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
             local ok, link = pcall(GetInboxItemLink, i, a)
             link = ok and Clean(link)
@@ -2345,7 +2429,7 @@ function ns.CheckSentToMe()
             if known or stale or SaidLongEnough(s) then db.sent[key] = nil
             else
                 local status, learn = ns.SentStatus(key, s)
-                if learn and status ~= "auctioned" and status ~= "vendored" and status ~= "gone" then
+                if learn and status ~= "auctioned" and status ~= "soldAH" and status ~= "vendored" and status ~= "gone" then
                     waiting[#waiting + 1] = s                -- (only ones they can learn)
                 end
             end
@@ -2459,7 +2543,7 @@ local function OnEvent(self, event, arg1)
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
             "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT",
             "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED", "NEW_AUCTION_UPDATE", "MAIL_INBOX_UPDATE",
-            "MERCHANT_UPDATE", "BANKFRAME_OPENED" }) do
+            "MERCHANT_UPDATE", "BANKFRAME_OPENED", "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED" }) do
             pcall(self.RegisterEvent, self, e)
         end
         ns.HookRecipeTooltips()
@@ -2515,6 +2599,8 @@ local function OnEvent(self, event, arg1)
         ns.Guard("buyback", ns.OnMerchantBuyback)
     elseif event == "BANKFRAME_OPENED" then
         ns.Guard("bank", ns.ObserveSent)
+    elseif event == "AUCTION_OWNED_LIST_UPDATE" or event == "OWNED_AUCTIONS_UPDATED" then
+        ns.Guard("your auctions", ns.OnOwnedAuctions)
     elseif event == "BAG_UPDATE_DELAYED" then
         ns.Guard("where it is", ns.ObserveSent)
         if ns.RefreshCard then ns.RefreshCard() end      -- "in your bags" on alt rows

@@ -2173,6 +2173,60 @@ do
   assert(bs.auctioned, "C_AuctionHouse.PostItem (new window): noted")
   ns.me.name = myName
   Has(bsID, "Rime put it up for auction"); assert(not Line(bsID):find("instead of learning", 1, true), "plans: just auctioned")
+  -- what it was listed at (Paula, Dec 13: "say auction and what I listed it at"): buyout,
+  -- else the starting bid, from either auction window
+  ns.me.name = "Rime"
+  bs.auctioned, bs.price, en.auctioned, en.price = nil, nil, nil, nil
+  PostAuction(5000, 12000, 1)
+  assert(en.price == 12000, "old window: the buyout")
+  C_AuctionHouse.PostItem({ bagID = 0, slotIndex = 1 }, 1, 1, 8000, 0)
+  assert(bs.price == 8000, "new window, no buyout: the bid")
+  ns.me.name = myName
+  Has(bsID, "Rime put it up for auction at " .. ns.Money(8000))
+  Has(enID, "Rime put it up for auction at " .. ns.Money(12000) .. " instead of learning it")
+  -- listed before we watched (Paula's Iron Shield Spike): her auctions, when the auction house shows them
+  ns.me.name = "Rime"
+  bs.auctioned, bs.price = nil, nil
+  C_AuctionHouse.GetNumOwnedAuctions = function() return 1 end
+  C_AuctionHouse.GetOwnedAuctionInfo = function() return { itemKey = { itemID = bsID }, buyoutAmount = 15000 } end
+  ns.OnOwnedAuctions()
+  assert(bs.auctioned and bs.price == 15000, "found among her auctions (new window)")
+  C_AuctionHouse.GetNumOwnedAuctions, C_AuctionHouse.GetOwnedAuctionInfo = nil, nil
+  local savedAH = C_AuctionHouse
+  C_AuctionHouse = nil
+  bs.auctioned, bs.price = nil, nil
+  GetNumAuctionItems = function() return 1 end
+  GetAuctionItemInfo = function() return ns.SEED.items[bsID][1], nil, 1, 1, true, 1, nil, 9000, 0, 0 end
+  ns.OnOwnedAuctions()
+  assert(bs.auctioned and bs.price == 9000, "found among her auctions (old window, no buyout: the bid)")
+  GetNumAuctionItems, GetAuctionItemInfo = nil, nil
+  C_AuctionHouse = savedAH
+  -- the auction house's mail: sold, with the price on its invoice
+  GetInboxNumItems = function() return 1 end
+  GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction successful: " .. ns.SEED.items[bsID][1] end
+  GetInboxInvoiceInfo = function() return "seller", ns.SEED.items[bsID][1], "Someone", 9000, 14000 end
+  GetInboxItemLink = function() return nil end
+  ns.OnInbox()
+  assert(bs.soldAH and bs.price == 14000, "sold: noted, with the price")
+  ns.me.name = myName
+  Has(bsID, "Rime sold it on the auction house for " .. ns.Money(14000))
+  -- expired: back in the mail, no longer "up for auction"
+  ns.me.name = "Rime"
+  en.auctioned, en.soldAH = 1, nil
+  GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction expired: " .. ns.SEED.items[enID][1] end
+  GetInboxItemLink = function(i, a) if a == 1 then return "|Hitem:" .. enID .. ":|h" end end
+  ns.OnInbox()
+  assert(not en.auctioned and en.where == "mail", "expired: back in her mail")
+  ns.me.name = myName
+  Has(enID, "mailed to Rime, waiting for them to learn it")
+  GetInboxHeaderInfo, GetInboxInvoiceInfo = nil, nil
+  -- a listing stays while the auction could run, then goes; a sale goes a day later
+  en.auctioned, en.where = time() - 2 * 86400, nil
+  assert(Line(enID), "listed two days ago: still on the card")
+  en.auctioned = time() - 4 * 86400
+  assert(not Line(enID), "listed four days ago: gone")
+  bs.soldAH = time() - 2 * 86400
+  assert(not Line(bsID), "sold two days ago: gone")
   hooksecurefunc, PostAuction, C_AuctionHouse = nil, nil, realAH
   ns.Print, GetSendMailItem, C_Item.GetItemCount, GetAuctionSellItemInfo, C_Item.GetItemID = realPrint, realSend, realItem, realSell, realGetID
   GetInboxNumItems, GetInboxItemLink, GetNumBuybackItems, GetBuybackItemLink = nil, nil, nil, nil
