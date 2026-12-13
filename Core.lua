@@ -1513,7 +1513,18 @@ function ns.SnapshotCharacter()
     me.faction = UnitFactionGroup and Clean(UnitFactionGroup("player")) or me.faction
     local profs = {}
     for name, p in pairs(ns.Professions()) do profs[name] = { rank = p.rank, max = p.max } end
-    if next(profs) then me.profs = profs end
+    if next(profs) then
+        -- A profession you dropped (Cookie, Dec 12): forget what you knew of it, so if you
+        -- take it up again its recipes show again instead of looking already known
+        for prof in pairs(me.knownProf) do
+            if not profs[prof] then
+                me.knownProf[prof] = nil
+                for name in pairs(me.known) do if SeedProfOf(name) == prof then me.known[name] = nil end end
+                for id in pairs(me.knownIDs) do if SeedProfOf(id) == prof then me.knownIDs[id] = nil end end
+            end
+        end
+        me.profs = profs
+    end
     me.seen = time and time() or me.seen
 end
 

@@ -38,3 +38,6 @@ Every bug a player or Paula finds in game should have been caught here. When one
 - **Text with fixed room has a budget.** Lines that must fit a fixed space (the settings credit line, `ns.CREDITS_MAX`) have a length the harness checks. When you lengthen on-screen text, check its budget or add one.
 - **What tests can't see.** Layout and truncation need Paula's screenshots. Ask for one after any visual change before shipping.
 - **"Still broken" after a release:** first check the version that's actually loaded: `/run print(C_AddOns.GetAddOnMetadata("OneMoreThing","Version"))`. CurseForge can lag behind.
+
+- **Sweep the combinations, check the rules.** One example test only proves the case you thought of. For the card and the settings page, the harness tries every combination (sections present, rows per section, which headings are folded, Show all and every scroll position; every setting that's ticked, open or installed, and 0 to 5 professions) and checks rules that must always hold: no heading without something under it, nothing lost when it all fits, a steady height while scrolling, every line inside its column, the right column above the buttons. A new card or settings feature adds its states to the sweep and its rules to the checks.
+- **Put the bug back.** After a fix, undo it once and watch the test fail, so you know the test can see it.

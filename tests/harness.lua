@@ -30,6 +30,7 @@ local function Obj(kind)
       SetHeight = function(s, h) s._h = h end,
       SetSize = function(s, w, h) s._w, s._h = w, h end,
       GetWidth = function(s) return s._w or 0 end,
+      GetHeight = function(s) return s._h or 0 end,
       SetWidth = function(s, w) s._w = w end,
       SetWordWrap = function(s, v) s._wrap = v end,
       GetHighlightTexture = function(s) return Obj("tex") end,
@@ -1382,6 +1383,160 @@ for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
   Auctionator = nil
 end
 print("OLD SAVED DATA PASSED")
+
+-- Dropping a profession (Cookie, Dec 12): what that character knew of it is forgotten, so
+-- if they pick it up again later, its recipes come back instead of looking known
+do
+  local profs = ns.Professions()
+  local some
+  for name in pairs(profs) do if name ~= "Enchanting" then some = name end end
+  assert(ns.me.knownProf.Enchanting, "enchanting window read earlier")
+  ns.MarkKnown("Enchant Bracer - Lesser Strength", true)
+  local knownEnchant = "enchant bracer - lesser strength"
+  assert(ns.me.known[knownEnchant], "an enchanting recipe known")
+  local saved = ns.Professions
+  ns.Professions = function() local out = {} for k, v in pairs(saved()) do if k ~= "Enchanting" then out[k] = v end end return out end
+  ns.SnapshotCharacter()
+  assert(not ns.me.knownProf.Enchanting, "dropped profession no longer counts as read")
+  assert(not ns.me.known[knownEnchant], "its known recipes are forgotten: " .. knownEnchant)
+  assert(not ns.me.profs.Enchanting, "and it's gone from this character's professions")
+  ns.Professions = saved
+  ns.SnapshotCharacter()
+  OnEvent(eventFrame, "TRADE_SKILL_SHOW"); RunTimers()   -- reading the window again teaches it back
+  assert(ns.me.knownProf.Enchanting, "learned again from the window")
+end
+
+-- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
+-- example, try every combination and check the rules that must always hold.
+do
+  local MAX_ROWS = 12
+  local c = _G.OneMoreThingCard
+  local SECTIONS = {
+    { prof = "Cooking", where = "ready", extra = {} },
+    { prof = "Enchanting", where = "ready", extra = {} },
+    { prof = "Tailoring", where = "soon", extra = { ready = false, req = 150 } },
+    { prof = "Fishing", where = "alt", extra = { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } } },
+    { prof = "Leatherworking", where = "new", extra = { forAlt = "new", newChar = true, alts = {} } },
+    { prof = "Alchemy", where = "sale", extra = { forAlt = "sale", sale = true, alts = {} } },
+  }
+  local function MakeList(mask, perSection)
+    local list, n = {}, 0
+    for i, sec in ipairs(SECTIONS) do
+      if mask % 2 ^ i >= 2 ^ (i - 1) then
+        for _ = 1, perSection do
+          n = n + 1
+          local e = { kind = "vendor", recipe = sec.prof .. " Recipe " .. n, prof = sec.prof, rank = 100, req = 50, ready = true,
+            who = "Someone", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "sweep" .. n, quality = 1 }
+          for k, v in pairs(sec.extra) do e[k] = v end
+          list[#list + 1] = e
+        end
+      end
+    end
+    return list
+  end
+  local function Check(where, expanded)
+    local D, height = ns._CardDrawn()
+    local I = ns._CardItems()
+    local rows, totalRows = 0, 0
+    for _, it in ipairs(I) do if it.kind == "row" then totalRows = totalRows + 1 end end
+    assert(#I == 0 or #D > 0, where .. ": the card has something on it")
+    for i, it in ipairs(D) do
+      if it.kind == "row" then rows = rows + 1 end
+      local nextIt = D[i + 1]
+      if it.kind == "group" then
+        if it.folded then
+          assert(not (nextIt and nextIt.kind == "row"), where .. ": a folded heading has no rows under it")
+        else
+          assert(nextIt and nextIt.kind == "row", where .. ": an open heading has a row under it (" .. tostring(it.e.prof) .. ")")
+        end
+      elseif it.kind == "soon" then
+        assert(nextIt and nextIt.kind == "group", where .. ": a section heading has a profession under it (" .. tostring(it.text) .. ")")
+      end
+    end
+    if not expanded then
+      assert(rows <= MAX_ROWS, where .. ": at most " .. MAX_ROWS .. " rows before Show all")
+      if totalRows <= MAX_ROWS then
+        local want, got = 0, 0
+        for _, it in ipairs(I) do if it.kind ~= "row" then want = want + 1 end end
+        for _, it in ipairs(D) do if it.kind ~= "row" then got = got + 1 end end
+        assert(want == got, string.format("%s: every heading drawn when everything fits (%d of %d)", where, got, want))
+      end
+    end
+    return height
+  end
+  local layouts = 0
+  for _, perSection in ipairs({ 1, 8 }) do
+    for mask = 1, 2 ^ #SECTIONS - 1 do
+      local list = MakeList(mask, perSection)
+      local present = {}
+      for i, sec in ipairs(SECTIONS) do if mask % 2 ^ i >= 2 ^ (i - 1) then present[#present + 1] = sec end end
+      for fold = 0, 2 ^ #present - 1 do
+        wipe(ns.db.folded)
+        for i, sec in ipairs(present) do if fold % 2 ^ i >= 2 ^ (i - 1) then ns.db.folded[sec.where .. ":" .. sec.prof] = true end end
+        ns.ShowCard(list, "Stormwind City")
+        local where = string.format("sections %d, %d each, folds %d", mask, perSection, fold)
+        Check(where, false); layouts = layouts + 1
+        ns._ShowAll(true)
+        local h0 = Check(where .. ", showing all", true)
+        local steadyNeeded = false
+        do local total = 0 for _, it in ipairs(ns._CardItems()) do total = total + it.h end steadyNeeded = total > 12 * 32 + 3 * 26 end
+        local lastFirst
+        for step = 1, 40 do
+          ns._Scroll(-1)
+          local D = ns._CardDrawn()
+          local top = D[1] and (D[1].kind .. tostring(D[1].e and (D[1].e.recipe or D[1].e.prof) or D[1].text) .. #D) or ""
+          if top == lastFirst then break end   -- reached the bottom
+          lastFirst = top
+          local h = Check(where .. ", scrolled " .. step, true); layouts = layouts + 1
+          if steadyNeeded then assert(h == h0, where .. ": the card keeps its height while scrolling") end
+        end
+        ns._ShowAll(false)
+      end
+    end
+  end
+  wipe(ns.db.folded)
+  ns.HideAll()
+  print("CARD SWEEP: " .. layouts .. " layouts checked")
+
+  -- Settings: every combination of what can be open, ticked or installed
+  local L = ns.SettingsLayout
+  local savedNew, savedSale, savedProfs = ns.db.forNew, ns.db.forSale, ns.Professions
+  local PROFS = { "Alchemy", "Herbalism", "Cooking", "First Aid", "Fishing" }
+  local checked = 0
+  for _, forNew in ipairs({ false, true }) do
+    for _, forSale in ipairs({ false, true }) do
+      for _, auctionator in ipairs({ false, true }) do
+        for _, open in ipairs({ "none", "picks", "more" }) do
+          for profCount = 0, #PROFS do
+            ns.db.forNew, ns.db.forSale = forNew, forSale
+            Auctionator = auctionator and { API = { v1 = {} } } or nil
+            ns.Professions = function()
+              local out = {}
+              for i = 1, profCount do out[PROFS[i]] = { rank = 100, max = 150 } end
+              return out
+            end
+            L.SetOpen(open == "picks", open == "more")
+            local h = 0
+            for i, ctl in ipairs(L.rightList) do
+              h = h + (ctl._h or 18) + (i > 1 and (type(ctl.gap) == "number" and ctl.gap or 1) or 0)
+              if type(ctl.label) == "table" and not ctl.minus then
+                assert(ctl.label._wrap == false and ctl.label._w <= L.rightWidth - (ctl.indent or 0) - 30,
+                  "settings text fits its column: " .. tostring(ctl.label._text))
+              end
+            end
+            local room = open == "more" and L.rightHeightAdv or L.rightHeight
+            assert(h <= room, string.format("settings right column %d tall, room %d (new %s, sale %s, Auctionator %s, %s open, %d professions)",
+              h, room, tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
+            checked = checked + 1
+          end
+        end
+      end
+    end
+  end
+  ns.db.forNew, ns.db.forSale, ns.Professions, Auctionator = savedNew, savedSale, savedProfs, nil
+  L.SetOpen(false, false)
+  print("SETTINGS SWEEP: " .. checked .. " combinations checked")
+end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do

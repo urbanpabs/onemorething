@@ -16,7 +16,7 @@ local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
 local openGroups = {}                -- variant groups you've opened ("Leggings: 6 versions")
 local Layout                        -- defined below; the card's buttons call it
-local lastItems = {}                 -- what the last layout put on the card (for the tests)
+local lastItems, lastDrawn = {}, {}  -- what the last layout could show, and what it drew (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
 
 -- The card's width right now (you can widen it)
@@ -732,7 +732,7 @@ function Layout()  -- (the local declared at the top)
             last = i
         end
         -- a profession heading never sits alone at the bottom
-        if last > first and not Content(items[last]) then last = last - 1 end
+        while last > first and not Content(items[last]) do last = last - 1 end
     else
         offset = 0
         local shown = 0
@@ -747,12 +747,14 @@ function Layout()  -- (the local declared at the top)
     end
 
     local y = -48
+    local drawn = {}                  -- what this layout put on the card, top to bottom (for the tests)
     local rowIndex, groupIndex, shownRows = 0, 0, 0
     for i = first, math.min(last, #items) do
         local item = items[i]
         local e = item.e
         if item.kind == "group" then
             groupIndex = groupIndex + 1
+            drawn[#drawn + 1] = item
             local group = GetGroup(groupIndex)
             local label = (e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0)
             if item.folded then label = label .. string.format("  |cff9d9d9d(%d)|r", #item.members) end
@@ -765,6 +767,7 @@ function Layout()  -- (the local declared at the top)
             y = y - GROUP_HEIGHT
         elseif item.kind == "soon" then
             sectionIndex = sectionIndex + 1
+            drawn[#drawn + 1] = item
             local sec = card.sections[math.min(sectionIndex, #card.sections)]
             y = y - 6
             sec.line:ClearAllPoints()
@@ -780,6 +783,7 @@ function Layout()  -- (the local declared at the top)
             y = y - 26
         else
             rowIndex = rowIndex + 1
+            drawn[#drawn + 1] = item
             shownRows = shownRows + 1
             local row = GetRow(rowIndex)
             local g = item.variants
@@ -874,7 +878,7 @@ function Layout()  -- (the local declared at the top)
     local waiting = readyCount > 0 and readyCount or others
     pill.count:SetText(waiting > 0 and tostring(waiting) or "")
     card.inLayout = nil
-    lastItems = items
+    lastItems, lastDrawn = items, drawn
 end
 
 local function StartCollapseTimer()
@@ -1000,6 +1004,8 @@ end
 -- For the tests (tests/harness.lua)
 ns._SubLine = SubLine
 function ns._CardItems() return lastItems end
+function ns._CardDrawn() return lastDrawn, card:GetHeight() end
+function ns._Scroll(delta) card:GetScript("OnMouseWheel")(card, delta) end
 function ns._ShowAll(on) expanded, offset = on and true or false, 0; Layout() end
 function ns._ShownHeadings()
     local n = 0

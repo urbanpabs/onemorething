@@ -12,6 +12,7 @@
 - Professions you don't have (an alt's, a new character's) show their own icon instead of a plain one.
 - "Show all" no longer changes height while you scroll.
 - Settings: text stays inside its column on one line, "needs Auctionator" has its own line, and your professions list steps aside while More options is open.
+- Dropping a profession: the addon forgets what you knew of it, so if you take it up again, its recipes show again.
 - Faction Banner: Alliance players are no longer offered the Horde version (the same trainer lists both).
 - Report a bug: says the link needs a free GitHub account, and that you can paste the report in a CurseForge comment instead.
 

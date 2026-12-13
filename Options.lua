@@ -491,6 +491,9 @@ local function BuildPanel()
     end
 
     ns.SettingsLayout.OpenPicks = function() watchOpen, advOpen = true, false; panel:Refresh() end   -- (tests)
+    ns.SettingsLayout.SetOpen = function(watch, adv) watchOpen, advOpen = watch, adv; panel:Refresh() end
+    -- with More options open, they take the bottom of the page from their top row up
+    ns.SettingsLayout.rightHeightAdv = PAGE_HEIGHT - (BAR_Y + 40 + 27 * 4 + 26) - 8 - TOP_ROOM
     panel:SetScript("OnShow", function(self) self:Refresh() end)
     ns.panel = panel
 
