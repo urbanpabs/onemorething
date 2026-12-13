@@ -875,7 +875,10 @@ function Layout()  -- (the local declared at the top)
                 char = ns.me
             end
             local known, total
-            if char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
+            if currentList.demo and e.demoCount then
+                -- the preview's own numbers (the setting still decides whether they show)
+                if ns.db.showCollection ~= false then known, total = e.demoCount[1], e.demoCount[2] end
+            elseif char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
             group:ShowCount(known, total, y - 2)
             if group.button.collection then group.button.collection.who, group.button.collection.prof = who, e.prof end
             if not item.noWay then
@@ -1089,9 +1092,22 @@ function ns.RefreshCard(force)
     if #currentList == 0 and pill:IsShown() then pill:Hide() end
 end
 
-function ns.ShowDemo()
+-- Preview: every kind of row the card can show, in a few scenes, so anyone can see (and
+-- screenshot) features their own characters don't meet the conditions for (Paula, Dec 13).
+-- Each press of "Preview the card" (or /omt demo) shows the next scene; /omt demo 3 jumps.
+-- Made-up rows: nothing here reads or changes what the addon knows.
+local demoScene = 0
+local DEMO_ICON = {
+    scroll = "Interface\\Icons\\INV_Scroll_05", scrollB = "Interface\\Icons\\INV_Scroll_03",
+    chest = "Interface\\Icons\\Spell_Holy_GreaterHeal", bandage = "Interface\\Icons\\INV_Misc_Bandage_15",
+    food = "Interface\\Icons\\INV_Misc_Food_15", banner = "Interface\\Icons\\INV_BannerPVP_02",
+    leather = "Interface\\Icons\\INV_Chest_Leather_01", cloth = "Interface\\Icons\\INV_Chest_Cloth_21",
+    potion = "Interface\\Icons\\INV_Potion_51", bot = "Interface\\Icons\\INV_Gizmo_08",
+    herb = "Interface\\Icons\\INV_Misc_Flower_02", fish = "Interface\\Icons\\Trade_Fishing",
+    mining = "Interface\\Icons\\Trade_Mining",
+}
+function ns.DemoScenes()
     local mapID, _, _, zone = ns.Here()
-    -- use the character's own ranks and profession icons when we can read them
     local profs = ns.Professions and ns.Professions() or {}
     local function P(name, fallbackRank, fallbackIcon)
         local p = profs[name]
@@ -1099,24 +1115,114 @@ function ns.ShowDemo()
     end
     local enchRank, enchIcon = P("Enchanting", 190, "Interface\\Icons\\Trade_Engraving")
     local faRank, faIcon = P("First Aid", 90, "Interface\\Icons\\Spell_Holy_SealOfSacrifice")
-    local list = {
-        demo = true,
-        { kind = "vendor", recipe = "Enchant Bracer - Lesser Strength", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
-          req = 140, ready = true, cost = ns.Money(646), exactPrice = true, quality = 2, icon = "Interface\\Icons\\INV_Scroll_05",
-          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo1", yellowAt = 165, grayAt = 185 },
-        { kind = "trainer", recipe = "Enchant Chest - Greater Intellect", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
-          req = 185, ready = true, cost = ns.Money(9000), exactPrice = true, quality = 1, icon = "Interface\\Icons\\Spell_Holy_GreaterHeal",
-          who = "Example Trainer", mapID = mapID, x = 0.52, y = 0.48, ignoreKey = "demo2", yellowAt = 205, grayAt = 225 },
-        { kind = "vendor", recipe = "Enchant Cloak - Minor Agility", prof = "Enchanting", rank = enchRank, profIcon = enchIcon,
-          req = 205, ready = false, cost = ns.Money(650), exactPrice = true, quality = 2, icon = "Interface\\Icons\\INV_Scroll_05",
-          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo3", yellowAt = 225, grayAt = 245 },
-        { kind = "vendor", recipe = "Heavy Silk Bandage", prof = "First Aid", rank = faRank, profIcon = faIcon,
-          req = 90, ready = true, cost = ns.Money(1000), exactPrice = true, quality = 1, icon = "Interface\\Icons\\INV_Misc_Bandage_15",
-          who = "Example Vendor", mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo4", limited = true, yellowAt = 115, grayAt = 135 },
+    local cookRank, cookIcon = P("Cooking", 130, "Interface\\Icons\\INV_Misc_Food_15")
+    -- one of your own alts' names when there is one, so the shot looks like yours
+    local alt = "Rime"
+    for key, char in pairs((ns.db and ns.db.chars) or {}) do
+        if key ~= ns.charKey and type(char) == "table" and type(char.name) == "string" and char.name ~= "" then alt = char.name break end
+    end
+    local n = 0
+    local function R(fields)
+        n = n + 1
+        local e = { kind = "vendor", quality = 1, exactPrice = true, who = "Example Vendor",
+            mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo" .. n }
+        for k, v in pairs(fields) do e[k] = v end
+        if e.req and e.rank and e.ready == nil and not e.forAlt then e.ready = e.req <= e.rank end
+        return e
+    end
+    local E = { prof = "Enchanting", rank = enchRank, profIcon = enchIcon, demoCount = { 42, 118 } }
+    local function Ench(t) for k, v in pairs(E) do if t[k] == nil then t[k] = v end end return R(t) end
+    local AltE = { { name = alt, rank = 120 } }
+    local scenes = {
+        { title = "In town", list = {
+            Ench({ recipe = "Enchant Bracer - Lesser Strength", req = 140, cost = ns.Money(646), quality = 2, icon = DEMO_ICON.scroll,
+                yellowAt = 165, grayAt = 185, only = "Example Vendor", limited = true, pinned = true }),
+            Ench({ kind = "trainer", recipe = "Enchant Chest - Greater Intellect", req = 185, cost = ns.Money(9000),
+                icon = DEMO_ICON.chest, who = "Example Trainer", yellowAt = 205, grayAt = 225, section = "Chest" }),
+            R({ recipe = "Heavy Silk Bandage", prof = "First Aid", rank = faRank, profIcon = faIcon, req = 90, cost = ns.Money(1000),
+                icon = DEMO_ICON.bandage, yellowAt = 115, grayAt = 135, demoCount = { 9, 16 } }),
+            Ench({ recipe = "Enchant Cloak - Minor Agility", req = enchRank + 9, ready = false, reqSure = true, cost = ns.Money(650),
+                quality = 2, icon = DEMO_ICON.scroll, yellowAt = enchRank + 30, grayAt = enchRank + 50 }),
+            Ench({ recipe = "Enchant Boots - Minor Speed", req = enchRank + 15, ready = false, cost = ns.Money(1200), exactPrice = false,
+                quality = 2, icon = DEMO_ICON.scroll, yellowAt = enchRank + 35, grayAt = enchRank + 55 }),
+            R({ kind = "trainer", recipe = "Journeyman Cooking", prof = "Cooking", rank = cookRank, profIcon = cookIcon, req = 0,
+                ready = false, levelAhead = (UnitLevel and tonumber(UnitLevel("player")) or 8) + 2, rankUp = 150, who = "Example Trainer",
+                icon = DEMO_ICON.food, cost = ns.Money(500), demoCount = { 23, 61 } }),
+            Ench({ recipe = "Enchant Shield - Lesser Protection", req = 155, ready = false, cost = ns.Money(1500), quality = 2,
+                icon = DEMO_ICON.scroll, blockedBy = "Requires Timbermaw Hold - Friendly" }),
+        } },
+        { title = "Your other characters", list = {
+            Ench({ recipe = "Enchant Bracer - Minor Agility", req = 80, rank = 120, forAlt = alt, alts = AltE, cost = ns.Money(500),
+                quality = 2, icon = DEMO_ICON.scroll, yellowAt = 100, grayAt = 120, bind = "use", demoCount = { 31, 118 } }),
+            Ench({ recipe = "Enchant Cloak - Lesser Protection", req = 115, rank = 120, forAlt = alt, alts = AltE, inBags = true,
+                quality = 2, icon = DEMO_ICON.scroll, yellowAt = 135, grayAt = 155, bind = "use", demoCount = { 31, 118 } }),
+            Ench({ recipe = "Enchant Gloves - Mining", req = 120, rank = 120, forAlt = alt, alts = AltE, cost = ns.Money(1100),
+                quality = 2, icon = DEMO_ICON.scroll, bind = "pickup", blockedBy = "soulbound, " .. alt .. " must buy it",
+                demoCount = { 31, 118 } }),
+            Ench({ kind = "mail", recipe = "Enchant Boots - Minor Stamina", req = 125, forAlt = alt, mailed = alt,
+                alts = { { name = alt } }, prof = "In the mail", icon = DEMO_ICON.scroll, mapID = false, demoCount = false }),
+            Ench({ recipe = "Enchant Bracer - Greater Stamina", req = 265, rank = 120, forAlt = alt, alts = AltE, later = true,
+                itemID = 1, bind = "equip", cost = ns.Money(4000), quality = 2, icon = DEMO_ICON.scroll, demoCount = { 31, 118 } }),
+            Ench({ recipe = "Enchant Weapon - Superior Striking", req = 300, rank = 120, forAlt = alt, alts = AltE, later = true,
+                bind = "pickup", cost = ns.Money(9000), quality = 3, icon = DEMO_ICON.scroll, demoCount = { 31, 118 } }),
+        } },
+        { title = "Out in the world", list = {
+            Ench({ kind = "drop", recipe = "Enchant Bracer - Minor Spirit", req = 60, cost = ns.ChanceText(333), quality = 2,
+                icon = DEMO_ICON.scroll, who = "Greymist Coastrunner", yellowAt = 105, grayAt = 145 }),
+            R({ kind = "drop", recipe = "Cookie's Feast", prof = "Cooking", rank = cookRank, profIcon = cookIcon, req = 75,
+                cost = ns.ChanceText(0), dungeon = "The Deadmines", who = "Cookie", icon = DEMO_ICON.food, quality = 2,
+                yellowAt = 100, grayAt = 125 }),
+            R({ kind = "quest", recipe = "First Aid Kit", prof = "First Aid", rank = faRank, profIcon = faIcon, req = 1,
+                quest = "Camping 101: First Aid", questLevel = 4, who = "Example Quest Giver", icon = DEMO_ICON.bandage,
+                yellowAt = 20, grayAt = 20, demoCount = { 9, 16 } }),
+            R({ kind = "trainer", recipe = "Expert Cook", prof = "Cooking", rank = 150, profIcon = cookIcon, req = 150, ready = true,
+                rankUp = 225, capped = true, who = "Example Trainer", icon = DEMO_ICON.food, demoCount = { 23, 61 } }),
+            R({ kind = "trainer", recipe = "Herb Gathering", prof = "Herbalism", rank = 1, req = 0, ready = true, rankUp = 75,
+                untrained = true, who = "Example Trainer", icon = DEMO_ICON.herb, cost = ns.Money(10) }),
+            R({ kind = "trainer", recipe = "Fishing", prof = "Fishing", rank = 0, req = 0, ready = true, rankUp = 75,
+                learnProf = true, who = "Example Trainer", icon = DEMO_ICON.fish, cost = ns.Money(10) }),
+            R({ kind = "trainer", recipe = "Journeyman Miner", prof = "Mining", rank = 50, req = 50, ready = true, rankUp = 150,
+                levelUnsure = 10, who = "Example Trainer", icon = DEMO_ICON.mining, cost = ns.Money(500) }),
+        } },
+        { title = "Resale and a new character", list = {
+            Ench({ recipe = "Enchant 2H Weapon - Lesser Intellect", req = 100, cost = ns.Money(500), quality = 2, icon = DEMO_ICON.scroll,
+                yellowAt = 130, grayAt = 150, resale = 8400 }),
+            R({ recipe = "Pattern: Red Linen Vest", prof = "Tailoring", req = 55, forAlt = "sale", alts = {}, sale = true,
+                margin = 2150, cost = ns.Money(200), icon = DEMO_ICON.cloth, quality = 2 }),
+            R({ recipe = "Recipe: Elixir of Wisdom", prof = "Alchemy", req = 90, forAlt = "sale", alts = {}, sale = true,
+                margin = 1240, cost = ns.Money(225), icon = DEMO_ICON.potion, quality = 2, limited = true }),
+            R({ recipe = "Pattern: Embossed Leather Gloves", prof = "Leatherworking", req = 55, forAlt = "new", alts = {}, newChar = true,
+                cost = ns.Money(450), icon = DEMO_ICON.leather, quality = 2 }),
+            R({ recipe = "Pattern: Fine Leather Belt", prof = "Leatherworking", req = 80, forAlt = "new", alts = {}, newChar = true,
+                cost = ns.Money(800), icon = DEMO_ICON.leather, quality = 2, only = "Example Vendor" }),
+        } },
+        { title = "Three versions and a tip", list = {
+            R({ kind = "trainer", recipe = "Horde Faction Banner", prof = "Tailoring", rank = 40, req = 9, icon = DEMO_ICON.banner,
+                who = "Example Trainer", yellowAt = 20, grayAt = 20, demoCount = { 18, 92 } }),
+            R({ kind = "trainer", recipe = "Alliance Faction Banner", prof = "Tailoring", rank = 40, req = 9, icon = DEMO_ICON.banner,
+                who = "Example Trainer", yellowAt = 20, grayAt = 20, demoCount = { 18, 92 } }),
+            R({ kind = "trainer", recipe = "Neutral Faction Banner", prof = "Tailoring", rank = 40, req = 9, icon = DEMO_ICON.banner,
+                who = "Example Trainer", yellowAt = 20, grayAt = 20, demoCount = { 18, 92 } }),
+            R({ kind = "trainer", recipe = "Sneed's Repair Bot", prof = "Engineering", rank = 140, req = 140, icon = DEMO_ICON.bot,
+                who = "Example Trainer", quality = 3, yellowAt = 150, grayAt = 160, demoCount = { 5, 77 } }),
+        }, unread = { "Alchemy" } },
     }
-    -- keep the preview honest about "N to go"
-    for _, e in ipairs(list) do e.ready = e.req <= e.rank end
-    ns.ShowCard(list, (zone or "Somewhere") .. " (preview)")
+    for _, sc in ipairs(scenes) do
+        sc.list.demo = true
+        sc.list.unread = sc.unread
+        for _, e in ipairs(sc.list) do if e.mapID == false then e.mapID = nil end end
+    end
+    return scenes, zone
+end
+
+function ns.ShowDemo(which)
+    local scenes, zone = ns.DemoScenes()
+    which = tonumber(which)
+    if which and which >= 1 and which <= #scenes then demoScene = math.floor(which)
+    else demoScene = demoScene % #scenes + 1 end
+    local sc = scenes[demoScene]
+    ns.ShowCard(sc.list, string.format("Preview %d of %d: %s", demoScene, #scenes, sc.title), nil)
+    return demoScene, #scenes
 end
 
 -- For the tests (tests/harness.lua)

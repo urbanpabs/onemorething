@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- "Preview the card" in the settings now shows everything the card can do, in five examples: in town, your other characters, out in the world, resale and a new character, and grouped versions. Each click shows the next one, so you can see features your characters haven't run into yet.
+
 ## v0.10.10
 
 - Mob drops on the card are right now. The built-in data was reading part of its drop list backwards, so about 400 drops it showed were made up (Felpaw Wolves "dropping" Enchanting formulas, say) and about 380 real ones were missing. Those are now fixed. Recipes that drop at under 1% from dozens of mobs, like Recipe: Cooked Crab Claw, still stay off the card (thanks, Paula).

@@ -296,7 +296,7 @@ print("SW with low filter 40: " .. #filtered .. " rows; first: " .. (filtered[1]
 -- learned via spell ID even when names differ
 ns.me.knownIDs[7428] = true
 print("LOW FILTER + ID TESTS PASSED")
-SlashCmdList.ONEMORETHING("demo")
+SlashCmdList.ONEMORETHING("demo 1")
 local c = _G.OneMoreThingCard
 assert(c.sections[1].header._shown and c.sections[1].header._text == "Available now", "available header over the first part")
 assert(c.sections[2].header._shown and c.sections[2].header._text == "Coming soon", "soon header")
@@ -2014,6 +2014,70 @@ do
         ns._ShowAll(false)
       end
     end
+  end
+  -- The preview's scenes (Paula, Dec 13: screenshots of features her characters don't meet the
+  -- conditions for): each one keeps the same rules, folded or not, showing all or not
+  do
+    local function Snapshot(t) local out = {} for k, v in pairs(t or {}) do out[k] = v end return out end
+    local beforeIgnored, beforePins = Snapshot(ns.db.ignored), Snapshot(ns.db.pins)
+    local scenes = ns.DemoScenes()
+    local want = {
+      { "Available now", "Coming soon" },
+      { "For your other characters", "Later, for your other characters" },
+      { "Available now", "In a dungeon here" },
+      { "Available now", "For a new character", "Buy to resell on the auction house" },
+      {},
+    }
+    assert(#scenes == #want, "five preview scenes")
+    for i = 1, #scenes do
+      for _, opened in ipairs({ false, true }) do
+        wipe(ns.db.folded); wipe(ns.db.opened)
+        if opened then ns.db.opened["later:Enchanting"] = true end
+        local shown, total = ns.ShowDemo(i)
+        assert(shown == i and total == #scenes, "preview scene " .. i)
+        local where = "preview " .. i .. (opened and ", later open" or "")
+        Check(where, false); layouts = layouts + 1
+        local heads = {}
+        for _, it in ipairs(ns._CardDrawn()) do if it.kind == "soon" then heads[it.text] = true end end
+        for _, h in ipairs(want[i]) do assert(heads[h], where .. ": shows " .. h) end
+        for _, it in ipairs(ns._CardItems()) do
+          if it.kind == "row" then
+            local sub = ns._SubLine(it.e)
+            assert(not sub:find("^%?") and not sub:find("%?  ·"), where .. ": every row says who (" .. tostring(it.e.recipe) .. "): " .. sub)
+          end
+        end
+        ns._ShowAll(true); Check(where .. ", showing all", true); layouts = layouts + 1; ns._ShowAll(false)
+      end
+    end
+    -- what each scene is for
+    ns.ShowDemo(1)
+    local bars = 0
+    for _, h in ipairs(ns._HeadCounts()) do if h.bar then bars = bars + 1 end end
+    assert(bars >= 2, "the preview shows the collection bars: " .. bars)
+    -- its own numbers, the same for everyone (not the character's, which may have none)
+    local counts = {}
+    for _, h in ipairs(ns._HeadCounts()) do if h.count then counts[#counts + 1] = h.count end end
+    assert(table.concat(counts, ","):find("42 of 118", 1, true), "the preview's own count: " .. table.concat(counts, ","))
+    ns.db.showCollection = false; ns.RefreshCardList()
+    bars = 0 for _, h in ipairs(ns._HeadCounts()) do if h.bar then bars = bars + 1 end end
+    assert(bars == 0, "and follows the setting that hides them")
+    ns.db.showCollection = nil
+    local function rowText(pattern)
+      for _, nm in ipairs(ns._RowNames()) do if nm:find(pattern) then return nm end end
+    end
+    local gem
+    for _, nm in ipairs(ns._RowNames()) do if nm:find(ns.ONLY_ICON, 1, true) then gem = true end end
+    assert(gem, "scene 1: the gem for a recipe only one vendor sells")
+    ns.ShowDemo(5)
+    assert(rowText("3 versions"), "scene 5: three versions grouped on one row")
+    assert(_G.OneMoreThingCard.hint._shown, "scene 5: the tip to open a profession window")
+    -- pressing again goes round
+    local back = ns.ShowDemo()
+    assert(back == 1, "after the last scene, back to the first")
+    -- made-up rows only: nothing saved changed
+    for k in pairs(ns.db.ignored) do assert(beforeIgnored[k], "the preview didn't hide anything") end
+    for k in pairs(ns.db.pins) do assert(beforePins[k], "the preview didn't star anything") end
+    print("PREVIEW SCENES PASSED")
   end
   wipe(ns.db.folded)
   ns.HideAll()

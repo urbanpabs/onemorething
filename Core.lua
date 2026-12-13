@@ -2413,8 +2413,8 @@ local function Command(msg)
         wipe(db.vendors); wipe(db.trainers); wipe(db.ignored); db.pos = nil
         ns.Print("forgot the vendors and trainers you opened. (Known recipes and the built-in list are kept.)")
         if ns.HideAll then ns.HideAll() end
-    elseif cmd == "demo" then
-        ns.ShowDemo()
+    elseif cmd == "demo" or cmd == "preview" then
+        ns.ShowDemo(rest)
     elseif cmd == "welcome" then
         ns.ShowWelcome()
     elseif cmd == "config" or cmd == "settings" or cmd == "options" then
@@ -2434,7 +2434,7 @@ local function Command(msg)
         ns.Print("  /omt collapse <seconds> - when the card shrinks to a pill (0 = never)")
         ns.Print("  /omt list - what I remember")
         ns.Print("  /omt unhide - bring back recipes you hid")
-        ns.Print("  /omt demo - preview the card")
+        ns.Print("  /omt demo - preview the card (again for the next example, /omt demo 3 for the third)")
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")

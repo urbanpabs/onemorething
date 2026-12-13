@@ -8,22 +8,45 @@ Get it on [CurseForge](https://www.curseforge.com/projects/1864723).
 ![The card in town, with a recipe's skill-up tooltip](docs/screenshots/card.jpg)
 
 A quiet reminder for profession recipes. When you arrive somewhere (walking, flying, a
-portal, a teleport or your hearthstone) near a vendor or trainer with recipes for you, a
-small card lists the recipes sold or taught there that you don't know yet, grouped by
-profession. No resting and nothing to type: you just play. Click a row (or its map button) for a waypoint. TomTom is used if installed,
-otherwise the game's own map pin.
+portal, a teleport or your hearthstone) near a vendor, trainer or mob with recipes for you, a
+small card lists what you can pick up there that you don't know yet, grouped by profession.
+No resting and nothing to type: you just play. Click a row (or its map button) for a waypoint.
+Polestar Guides or TomTom are used if installed, otherwise the game's own map pin.
+
+## What it tells you about
+- **Vendors and trainers** where you are: recipes ready to learn now, and ones a few skill
+  points ahead ("9 to go").
+- **Mobs nearby that drop recipes**, with the drop chance (only drops of 1% or better, so it
+  stays calm), and **dungeon drops** anywhere in the zone the entrance is in.
+- **Quests that teach recipes**, near whoever starts them, like Forever's "Camping 101".
+- **Trainers who can raise your skill cap** when you're at it, and Cooking, First Aid and
+  Fishing if you don't have them yet.
+- **Your other characters:** recipes your alts can learn now, ones they'll need later, and the
+  ones you've mailed them until they learn them. Soulbound ones say who has to buy them.
+- **A new character:** pick the professions your next character will have.
+- **Resale** (with Auctionator): vendor recipes worth buying to sell on the auction house,
+  after the cut.
+- **A small gem** on recipes only one vendor on your side sells, in limited stock.
+- **How much of each profession you've collected**, on each heading ("42 of 118").
+- **Holiday vendors** only while they're in town (Winter Veil, the Darkmoon Faire).
+
+Each recipe shows once, under its strongest reason. Every one of these can be turned off in
+the settings. To see them all, press **Preview the card** in the settings: each press shows
+another example.
 
 ## Where the list comes from
-1. **Built in:** every recipe vendor and profession trainer from ForeverDB (Forever's own game
-   files, QuestieDB, the MaNGOS databases and players' recordings), placed on Forever's maps.
-   Works on your first visit to any town. Prices players saw at a Forever vendor show exactly;
-   list prices from the game files are marked "~" until you open that vendor yourself.
+1. **Built in:** every recipe vendor, trainer and drop from ForeverDB (Forever's own game
+   files, QuestieDB, the MaNGOS databases and players' recordings), placed on Forever's maps,
+   plus trainer skills from ForeverDB.net and levels from What's Training?. Works on your first
+   visit to any town. Prices players saw at a Forever vendor show exactly; list prices from the
+   game files are marked "~" until you open that vendor yourself. When the data isn't sure,
+   the card says so ("~", "may need level 10").
 2. **What you see yourself:** each vendor or trainer you open is recorded and wins over the
    built-in entry, so anything Forever changed is corrected as you play.
 
 It asks the game which recipes you already know. If your client doesn't answer that, open
 each profession window once; until then it leaves that profession out and says so.
-A getting-started window appears on first login (`/omt welcome` to see it again).
+A getting-started window appears on first login.
 
 <img src="docs/screenshots/welcome.jpg" alt="Getting-started window" width="480">
 
@@ -35,7 +58,7 @@ Star a recipe (the star on its row) to keep it at the top on all your characters
 show the first dozen; "Show all" opens the rest, and the mouse wheel scrolls them.
 
 In cities the whole city counts as "here". Elsewhere (a small town, or a lone vendor out in the
-wild) only vendors and trainers within about a town's width are listed. Each vendor or trainer
+wild) only vendors and trainers within about 120 yards are listed. Each vendor or trainer
 pops the card up once; it can again after you've gone well away from it.
 
 ## The card
@@ -43,13 +66,14 @@ pops the card up once; it can again after you've gone well away from it.
 
 - Each row shows whether the recipe would still give you **skill-ups** (orange, yellow, green or gray),
   from Forever's own SkillLineAbility table.
-- **Ready now** lists what you can learn today. **Coming soon** lists recipes a few points
+- **Available now** lists what you can learn today. **Coming soon** lists recipes a few points
   ahead, with how far to go, like "9 to go (needs 200)".
 - **Waypoints to all** sets one waypoint per vendor or trainer.
 - **Later** shrinks the card to a small pill; it also shrinks on its own after 25 seconds,
   and when combat starts. Click the pill to open it again, right-click to be done.
 - **X** on a row: don't remind me about that one again.
-- Drag the card (or pill) to move it.
+- Drag the card (or pill) to move it. Ctrl + mouse wheel makes it bigger or smaller
+  (BlizzMove works too). Controllers work through the game's Gamepad UI.
 
 ## Settings
 ![Settings page](docs/screenshots/settings.jpg)
@@ -68,7 +92,7 @@ to look, and whether to show the minimap button.
 - `/omt collapse <seconds>` when the card shrinks (0 = never)
 - `/omt list` what it remembers
 - `/omt unhide` bring back hidden recipes
-- `/omt demo` preview the card
+- `/omt demo` preview the card (again for the next example, `/omt demo 3` for the third)
 - `/omt welcome` the getting-started window
 - `/omt reset` forget all vendors and trainers
 
@@ -84,13 +108,16 @@ ForeverDB's sources and their licenses. `tools/make_data.lua` rebuilds Data.lua 
 ForeverDB download, plus (optionally) Forever's new trainer recipes from RecipeFinder's data.
 
 ## Credits
+Optional, never bundled: Polestar Guides by 0xFitz, TomTom, Auctionator and BlizzMove.
 Minimap button through LibDataBroker-1.1, LibDBIcon-1.0, CallbackHandler-1.0 and LibStub
 (embedded libraries keep their own licenses). Built-in vendor and trainer data from the
-ForeverDB addon by Fatedfr. Forever's new trainer recipes: Data from ForeverDB.net
-(https://foreverdb.net), via RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder, GPL-3.0).
+ForeverDB addon by Fatedfr (GPL-3.0). Trainer skills and Forever's new trainer recipes: [Data from
+ForeverDB.net](https://foreverdb.net), partly via RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder, GPL-3.0).
+Forever's level requirements, quests and boss drops from What's Training? by Sveng (MIT), and
+AllTheThings (MIT) as a second witness. Corrections from players' own exports (`/omt export`).
 
 ## Development
 - `lua tests/harness.lua` runs the test suite against a mock WoW client (Lua 5.1).
 - `tools/make_data.lua` rebuilds `Data.lua` from ForeverDB (see the usage note at the top of the file).
-- Releases are built by the BigWigs packager when a `v*` tag is pushed. See RELEASING.md.
+- Releases: pushing a new `## Version` to `main` releases it. See RELEASING.md.
 - Notes for AI agents working on this repo: AGENTS.md.
