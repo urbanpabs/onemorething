@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.8
 
 - Each profession heading on the card shows how much you've collected: a thin bar and "42 of 118", out of the recipes found so far. Under your other characters' sections it's theirs, so Rime's Enchanting shows Rime's count. Hover the heading for the details. Turn it off in settings: "How much of each profession I've collected".
 - A small gem marks recipes that only one vendor on your side sells, in limited stock. They show even before you have the skill ("160 to go"), so you can buy them while you're there. Hover for which vendor. You can turn it off in settings: "Mark recipes only one vendor sells".
