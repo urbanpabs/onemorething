@@ -1177,6 +1177,18 @@ do
   assert(ns.db.sent[id .. ":brightwing"], "remembered")
   assert(said and said:find("on its way to Brightwing", 1, true), "said so: " .. tostring(said))
   assert(not AltRow(id), "no longer on the card")
+  -- Forever's first and last names (Paula, Dec 12: mailed to "Rime Amperwhistle", the addon
+  -- knows her as "Rime", and nothing was noted)
+  ns.db.sent[id .. ":brightwing"] = nil
+  said = nil
+  ns.OnSendMail("Brightwing Dawnsong"); ns.OnMailSent()
+  assert(ns.db.sent[id .. ":brightwing"], "full name: remembered for Brightwing")
+  assert(said and said:find("on its way to Brightwing", 1, true), "full name: said so")
+  ns.db.sent[id .. ":brightwing"] = nil
+  ns.OnSendMail("brightwing dawnsong-Testrealm"); ns.OnMailSent()
+  assert(ns.db.sent[id .. ":brightwing"], "full name with realm, any case: remembered")
+  ns.OnSendMail("Brightwingson Other"); ns.OnMailSent()
+  assert(not ns.db.sent[id .. ":brightwingson"], "a name that only starts the same isn't her")
   -- mail to a stranger is none of our business
   ns.OnSendMail("Somebody"); ns.OnMailSent()
   assert(not ns.db.sent[id .. ":somebody"], "only your own characters")

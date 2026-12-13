@@ -1753,10 +1753,14 @@ function ns.OnSendMail(recipient)
     outgoing = nil
     recipient = Clean(recipient)
     if type(recipient) ~= "string" or not (db and db.chars) then return end
-    local to = recipient:match("^([^-]+)") or recipient
+    -- Forever names have a first and a last name ("Rime Amperwhistle"), and the game gives an
+    -- addon only the first ("Rime"): match either, with or without the realm, in any case
+    local to = (recipient:match("^([^-]+)") or recipient):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local first = to:match("^(%S+)") or to
     local isMine
     for _, char in pairs(db.chars) do
-        if type(char) == "table" and char.name and char.name:lower() == to:lower() then isMine = char.name end
+        local name = type(char) == "table" and type(char.name) == "string" and char.name:lower()
+        if name and (name == to or name == first) then isMine = char.name end
     end
     if not isMine then return end
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do

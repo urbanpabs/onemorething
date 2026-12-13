@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Mailing a recipe to your alt by their full Forever name ("Rime Amperwhistle") is now noticed, so the card stops asking. It only matched the first name before.
+
 ## v0.10.4
 
 - Outside cities, "nearby" is now about 120 yards, measured with the game's map sizes. On big zones the card could pop up out in the woods, a couple hundred yards from town.
