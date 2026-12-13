@@ -52,6 +52,90 @@ local PI = {} for i, p in ipairs(PROFS) do PI[p] = i end
 local SUBCLASS = { [1]="Leatherworking", [2]="Tailoring", [3]="Engineering", [4]="Blacksmithing", [5]="Cooking", [6]="Alchemy", [7]="First Aid", [8]="Enchanting", [9]="Fishing" }
 local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering", [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining", [182]="Herbalism", [393]="Skinning" }
 
+-- What's Training? by Sveng (MIT, data/sources/whatstraining): Forever's own recipe data
+-- ("Camelot" is Forever's name in the game files). Its profession ranks carry Forever's real
+-- level requirements (Journeyman Cook: none; Journeyman Fishing: 10, as players saw), and its
+-- sources list vendors, trainers, the quests that teach recipes and the bosses that drop them.
+local WT = { recipes = {}, sources = {}, srcOf = {}, level = {}, teach = {}, prof = {}, skill = {} }
+do
+  local dirWT = os.getenv("WT_DATA") or "data/sources/whatstraining"
+  local wtns = { Recipes = {}, L = setmetatable({}, { __index = function(_, k) return k end }) }   -- (its translations aren't needed)
+  local any = false
+  for _, prof in ipairs({ "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "FirstAid", "Fishing",
+      "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring" }) do
+    local c = loadfile(dirWT .. "/recipes/" .. prof .. ".lua")
+    if c then setfenv(c, setmetatable({}, { __index = _G })); c(nil, wtns); any = true end
+  end
+  for line, list in pairs(wtns.Recipes) do
+    local profName = SKILLLINE[line]
+    for _, r in ipairs(list) do
+      if r.spell then
+        WT.prof[r.spell], WT.skill[r.spell] = profName, r.skill
+        if r.rank and r.level then WT.level[r.spell] = r.level end
+        if r.teach then WT.teach[r.spell] = r.teach end
+      end
+    end
+  end
+  local wenv = setmetatable({}, { __index = _G })
+  local c = loadfile(dirWT .. "/sources/Data.lua")
+  if c then
+    setfenv(c, wenv); c()
+    local data = wenv.WhatsTraining_RecipeSourcesData
+    for _, prof in ipairs({ "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "FirstAid", "Fishing",
+        "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring" }) do
+      local cp = loadfile(dirWT .. "/sources/" .. prof .. ".lua")
+      if cp then setfenv(cp, wenv); cp() end
+    end
+    WT.sources, WT.srcOf = data.sources or {}, data.recipes or {}
+  end
+  local n = 0 for _ in pairs(WT.srcOf) do n = n + 1 end
+  print("What's Training: recipes", any and "loaded" or "MISSING", "recipe sources", n)
+end
+
+-- AllTheThings (MIT, data/sources/att, its Forever "Camelot" database): which NPC sells or drops
+-- which recipe, as one more witness. Not used for levels: it carries Classic's (Journeyman Cook
+-- at 10, where Forever has none).
+local ATT = {}
+do
+  local dirATT = os.getenv("ATT_DATA") or "data/sources/att"
+  local handlers = {}
+  local function node(kind) return function(id, ...)
+    local props
+    if type(id) == "table" then props, id = id, nil end
+    for i = 1, select("#", ...) do local a = select(i, ...); if type(a) == "table" then props = a end end
+    return { k = kind, id = id, p = props or {} } end end
+  local U = setmetatable({}, { __index = function(_, key)
+    if key == "AddEventHandler" then return function(_, fn) handlers[#handlers + 1] = fn end end
+    if type(key) == "string" and key:find("^Create") then return node(key:sub(7)) end
+    return setmetatable({}, { __index = function() return 0 end, __call = function() return {} end })
+  end })
+  local cats, files = {}, 0
+  for _, f in ipairs({ "Instances", "Professions", "WorldDrops", "Zones", "Holidays" }) do
+    local fh = io.open(dirATT .. "/" .. f .. ".lua", "rb")
+    if fh then
+      local src = fh:read("*a"); fh:close()
+      src = src:gsub("^\239\187\191", "")   -- (a byte-order mark Lua 5.1 can't read)
+      local c = loadstring(src, f)
+      if c then handlers = {}; c("AllTheThings", U); for _, fn in ipairs(handlers) do pcall(fn, cats) end; files = files + 1 end
+    end
+  end
+  local n = 0
+  local function walk(t, npc)
+    if type(t) ~= "table" then return end
+    if t.k == "NPC" and type(t.id) == "number" and t.id > 0 then npc = t.id end
+    local itemID = (t.k == "Item" and type(t.id) == "number" and t.id) or (t.k == "Recipe" and t.p and type(t.p.itemID) == "number" and t.p.itemID)
+    if itemID then
+      if npc and not ATT[npc .. ":" .. itemID] then ATT[npc .. ":" .. itemID] = true; n = n + 1 end
+      for _, cr in ipairs(t.p and t.p.crs or {}) do if not ATT[cr .. ":" .. itemID] then ATT[cr .. ":" .. itemID] = true; n = n + 1 end end
+    end
+    if t.p and t.p.g then for _, ch in ipairs(t.p.g) do walk(ch, npc) end end
+    if t.p then for _, ch in ipairs(t.p) do walk(ch, npc) end end   -- (some headers list children directly)
+    if not t.k then for _, ch in pairs(t) do walk(ch, npc) end end
+  end
+  walk(cats, nil)
+  print("AllTheThings: files", files, "npc:item pairs", n)
+end
+
 -- world -> map conversion from Forever's own map bounds (checked: 87% of known spots within 1.5%)
 local bounds, cities = {}, {}
 for _, r in pairs(D.umaa) do
@@ -239,6 +323,44 @@ for npc, list in pairs(dropLists) do
   end
 end
 
+-- What's Training's boss drops: a recipe a dungeon boss drops, placed at the dungeon's entrance
+-- (it has the five camping Blueprints ForeverDB couldn't place)
+local wtBoss = 0
+for spell, src in pairs(WT.srcOf) do
+  local item, profName = WT.teach[spell], WT.prof[spell]
+  local r = item and D.item[item]
+  -- only a boss's own drop (three bosses or fewer): world drops list dozens and would flood the card
+  local bossCount = 0
+  for _, drop in ipairs(src.drops or {}) do if drop.category == "boss" then bossCount = bossCount + #(drop.sources or {}) end end
+  for _, drop in ipairs(bossCount <= 3 and src.drops or {}) do
+    local d = drop.category == "boss" and D.dng and D.dng[drop.area]
+    if r and profName and d and type(d[3]) == "table" then
+      local spots = {}
+      for i = 1, #d[3] - 2, 3 do spots[#spots + 1] = { d[3][i], d[3][i + 1] * 10, d[3][i + 2] * 10 } end
+      for _, idx in ipairs(drop.sources or {}) do
+        local who = WT.sources[idx]
+        if who and who.kind == "npc" and who.id then
+          local entry = drops[who.id]
+          if not entry then
+            entry = { who.name or (D.npc[who.id] and D.npc[who.id][1]) or "?", "", spots, {}, d[1] }
+            drops[who.id] = entry
+            nd = nd + 1
+          end
+          local has = false
+          for _, row in ipairs(entry[4]) do if row[1] == item then has = true end end
+          if not has then
+            local c = SLA[spell] or { 0, 0 }
+            entry[4][#entry[4] + 1] = { item, PI[profName], WT.skill[spell] or tonumber(r[11]) or 0, 0, spell, c[1], c[2] }
+            items[item] = items[item] or { r[1], r[2] or 1, r[8] or 0 }
+            ndi = ndi + 1; wtBoss = wtBoss + 1
+          end
+        end
+      end
+    end
+  end
+end
+print("What's Training: boss drops added", wtBoss)
+
 -- trainers
 local trainers, spells, nt, nts = {}, {}, 0, 0
 -- Profession ranks (Apprentice X, Journeyman X...) are kept too, with the skill cap each one
@@ -421,6 +543,16 @@ if netDir then
   -- nearly all the recipes players couldn't find came from (Dec 12, 2026).
   local netSells, opened, oneWitness = {}, {}, 0
   for item, list in pairs(net.sold or {}) do for i = 1, #list, 4 do netSells[list[i] .. ":" .. item] = true end end
+  -- AllTheThings is a witness too
+  for key in pairs(ATT) do netSells[key] = true end
+  -- What's Training is a witness too: a vendor it lists for a recipe counts
+  for spell, src in pairs(WT.srcOf) do
+    local item = WT.teach[spell]
+    for _, idx in ipairs(src.vendors or {}) do
+      local v = WT.sources[idx]
+      if item and v and v.id then netSells[v.id .. ":" .. item] = true end
+    end
+  end
   for key in pairs(seenSold) do opened[tonumber(key:match("^(%d+):"))] = true end
   for npc, v in pairs(vendors) do
     if not opened[npc] and not seenEmpty[npc] then
@@ -458,6 +590,21 @@ if netDir then
   print("ForeverDB.net: holiday vendors marked (Winter Veil only)", seasonal)
   print("ForeverDB.net: trainer skills taken from it", skillFromNet, "skills from where they turn yellow", skillFromYellow,
     "vendor recipes it marks as not in Forever, dropped", dropped)
+end
+
+-- What's Training's levels for profession ranks: Forever's own (ForeverDB carries Classic's).
+-- Where both agree, the level is confirmed; where they differ, What's Training wins, and the
+-- card says "may need level N" until a player confirms it.
+do
+  local changed, agreed = 0, 0
+  for key, sp in pairs(spells) do
+    local wl = WT.level[sp[6]] or WT.level[key]
+    if wl then
+      if sp[5] == wl then levelSure[key] = true; agreed = agreed + 1
+      else sp[5] = wl; changed = changed + 1 end
+    end
+  end
+  print("What's Training: rank levels changed", changed, "confirmed", agreed)
 end
 
 -- What players really saw (data/seen/*.txt, from /omt export): the game itself is the final word.
@@ -602,6 +749,51 @@ keys = {} for k in pairs(trainers) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local t = trainers[k] w("[" .. k .. "]={" .. q(t[1]) .. "," .. q(t[2]) .. "," .. spots(t[3]) .. ",{" .. table.concat(t[4], ",") .. "}},") end
 w("}")
 w("-- [npcID] = { name, faction, spots, recipes that drop { {itemID, prof, skill, chance in hundredths of a percent, recipe spellID taught, yellow from, gray from} } }")
+-- Quests that teach a recipe or reward one, from What's Training: shown near whoever starts them
+local quests, nq = {}, 0
+for spell, src in pairs(WT.srcOf) do
+  local profName = WT.prof[spell]
+  local item = WT.teach[spell]
+  local r = item and D.item[item]
+  local name = (r and r[1]) or (F.spell and F.spell[spell] and F.spell[spell].n) or (D.tspell and D.tspell[spell] and D.tspell[spell].n)
+  for _, qd in ipairs(profName and name and src.quests or {}) do
+    for _, alt in ipairs(qd.alternatives or {}) do
+      local qid = alt.id
+      local spots, giver = {}, nil
+      for _, idx in ipairs(alt.starts or {}) do
+        local st = WT.sources[idx]
+        if st and not giver then giver = st end
+        for _, place in ipairs(st and st.places or {}) do
+          local p = place.pins
+          if p and p[1] and p[2] and place.map then spots[#spots + 1] = { place.map, math.floor(p[1] * 100 + 0.5), math.floor(p[2] * 100 + 0.5) } end
+        end
+      end
+      if qid and giver and #spots > 0 then
+        local side = alt.sides and #alt.sides == 1 and (alt.sides[1] == "Alliance" and "A" or alt.sides[1] == "Horde" and "H") or ""
+        local q = quests[qid]
+        if not q then
+          q = { qd.name or "?", qd.level or 0, giver.name or "?", side, spots, {} }
+          quests[qid] = q
+          nq = nq + 1
+        end
+        local c = SLA[spell] or { 0, 0 }
+        q[6][#q[6] + 1] = { item or 0, PI[profName], WT.skill[spell] or 0, spell, c[1], c[2], name }
+        if item and r then items[item] = items[item] or { r[1], r[2] or 1, r[8] or 0 } end
+      end
+    end
+  end
+end
+print("What's Training: quests that teach recipes", nq)
+w("-- [questID] = { quest name, quest level, who starts it, faction, spots, recipes { {itemID (0: taught directly), prof, skill, recipe spellID, yellow, gray, name} } }")
+w("S.quests = {")
+keys = {} for k in pairs(quests) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do
+  local v = quests[k]
+  local rows = {}
+  for _, r in ipairs(v[6]) do rows[#rows+1] = "{" .. r[1] .. "," .. r[2] .. "," .. r[3] .. "," .. r[4] .. "," .. r[5] .. "," .. r[6] .. "," .. q(r[7]) .. "}" end
+  w("[" .. k .. "]={" .. q(v[1]) .. "," .. v[2] .. "," .. q(v[3]) .. "," .. q(v[4]) .. "," .. spots(v[5]) .. ",{" .. table.concat(rows, ",") .. "}},")
+end
+w("}")
 w("-- [npcID] = { name, faction, spots, recipes { {itemID, prof, skill, chance in hundredths of a percent (0: not recorded), recipe spellID, yellow, gray} }, dungeon (its spots are the entrance) }")
 w("S.drops = {")
 keys = {} for k in pairs(drops) do keys[#keys+1] = k end table.sort(keys)

@@ -344,6 +344,8 @@ local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     -- a dungeon's drop: say which dungeon (the waypoint goes to its entrance)
     if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
+    -- taught by a quest: say which (and its level)
+    if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
     if e.margin and ns.Money then
         parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " AH|r"
     end
@@ -370,6 +372,10 @@ local function SubLine(e)
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
+    elseif e.levelAhead then
+        -- waiting on your level, not your skill
+        local gap = e.levelAhead - ((UnitLevel and tonumber(UnitLevel("player"))) or e.levelAhead)
+        line = string.format("|cffffb347at level %d%s|r  ·  ", e.levelAhead, gap > 0 and string.format(" (%d to go)", gap) or "") .. line
     elseif not e.ready and e.req and e.rank then
         local gap = e.req - e.rank
         -- "~" when no player has seen this skill and the sources disagree

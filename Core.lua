@@ -896,10 +896,14 @@ ns.AltNames = AltNames
 -- player saw it), but only the data's guess keeps the row with "may need level N"
 -- (Journeyman Cook was hidden over a wrong level 10, Dec 12). Returns false to hide,
 -- the level to say "may need", or nil when the level is no obstacle.
-local function LevelUnsure(entry, level, builtIn)
-    if not (entry.level and entry.level > 0 and type(level) == "number" and entry.level > level) then return nil end
-    if builtIn and not entry.levelSure then return entry.level end
-    return false
+-- Two levels ahead of a requirement, the row shows as coming soon, "at level 10" (Cookie,
+-- Dec 12: Journeyman Fishing at level 8 or 9). Returns: hide, unsure level, level ahead.
+local LEVEL_AHEAD = 2
+local function LevelGate(entry, level, builtIn)
+    if not (entry.level and entry.level > 0 and type(level) == "number" and entry.level > level) then return false end
+    if builtIn and not entry.levelSure then return false, entry.level end
+    if entry.level - level <= LEVEL_AHEAD then return false, nil, entry.level end
+    return true
 end
 
 -- cx, cy (optional): a second center, the NPC that just came into range, so a whole
@@ -1015,15 +1019,16 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             if cap ~= 75 or not ns.SECONDARY[profName] then return end
             learning = true
         end
-        local levelUnsure = LevelUnsure(entry, level, builtIn)
-        if levelUnsure == false then return end
+        local hideForLevel, levelUnsure, levelAhead = LevelGate(entry, level, builtIn)
+        if hideForLevel then return end
         local rank, req = prof and prof.rank or 0, untrained and 0 or entry.req or 0
         local starred = db.pins[ignoreKey]
         if not starred and req > rank + (db.showSoon and db.soonWindow or 0) then return end
         list[#list + 1] = {
             kind = "trainer", recipe = entry.recipe, name = entry.recipe, prof = profName,
-            rank = rank, profIcon = prof and prof.icon, req = req, ready = req <= rank,
+            rank = rank, profIcon = prof and prof.icon, req = req, ready = req <= rank and not levelAhead,
             rankUp = cap, learnProf = learning or nil, untrained = untrained or nil, levelUnsure = levelUnsure,
+            levelAhead = levelAhead,
             cost = entry.cost, icon = entry.icon, who = place.name, mapID = place.mapID, x = place.x, y = place.y,
             ignoreKey = ignoreKey, builtIn = builtIn, npcKey = place.key, exactPrice = not builtIn or nil,
             learnID = entry.learnID, pinned = starred or nil,
@@ -1063,14 +1068,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local starred = db.pins[ignoreKey]
         if not starred and req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
         if not starred and (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
-        local levelUnsure = LevelUnsure(entry, level, builtIn)
-        if levelUnsure == false then return end
+        local hideForLevel, levelUnsure, levelAhead = LevelGate(entry, level, builtIn)
+        if hideForLevel then return end
         local blockedBy = ns.MissingRequirement(entry)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
-            ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy, levelUnsure = levelUnsure,
-            dungeon = entry.dungeon,
+            ready = req <= prof.rank and not blockedBy and not levelAhead, blockedBy = blockedBy, levelUnsure = levelUnsure,
+            levelAhead = levelAhead,
+            dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel,
             bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
@@ -1132,6 +1138,27 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                                 repFaction = (row[12] or 0) ~= 0 and row[12] or nil, repRank = row[13],
                             }, place, "vendor", "i" .. row[1], true)
                         end
+                    end
+                end
+            end
+        end
+        -- Quests that teach a recipe, near whoever starts them (Camping 101 in every starting
+        -- area); not once you've done the quest
+        for questID, qd in pairs(S.quests or {}) do
+            if FactionOK(qd[4]) and not ns.QuestDone(questID) then
+                local x, y = NearestSeedSpot(qd[5], mapID, px, py)
+                if x and Here(mapID, x, y) then
+                    local place = { name = qd[3], mapID = mapID, x = x, y = y, key = "quest" .. questID }
+                    for _, row in ipairs(qd[6]) do
+                        local item = row[1] ~= 0 and S.items[row[1]] or nil
+                        Consider({
+                            itemID = item and row[1] or nil, name = row[7],
+                            recipe = item and ns.RecipeFromItemName(item[1]) or row[7],
+                            prof = S.profs[row[2]], req = row[3], learnID = row[4],
+                            yellowAt = row[5], grayAt = row[6], quality = item and item[2] or 1,
+                            icon = item and item[3] ~= 0 and item[3] or nil,
+                            quest = qd[1], questLevel = qd[2],
+                        }, place, "quest", "q" .. row[4], true)
                     end
                 end
             end
@@ -1402,6 +1429,13 @@ local function SeedSpots(mapID)
                 table.insert(seedByMap[m], { key = "drop" .. npcID, faction = "", x = spot[2] / 10000, y = spot[3] / 10000 })
             end
         end
+        for questID, qd in pairs(S.quests or {}) do
+            for _, spot in ipairs(qd[5]) do
+                local m = spot[1]
+                seedByMap[m] = seedByMap[m] or {}
+                table.insert(seedByMap[m], { key = "quest" .. questID, faction = qd[4], x = spot[2] / 10000, y = spot[3] / 10000 })
+            end
+        end
     end
     return seedByMap[mapID] or {}
 end
@@ -1431,6 +1465,14 @@ local function NpcStates(mapID, zone, px, py)
         end
     end
     return states, spots
+end
+
+-- Has this character done this quest? (Then its recipe isn't offered again.)
+function ns.QuestDone(questID)
+    local api = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    if not api then return false end
+    local ok, done = pcall(api, questID)
+    return ok and Clean(done) == true
 end
 
 -- Does this row deserve popping the card up by itself? (Mailed ones are waiting on your alt.)

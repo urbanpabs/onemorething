@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Two more data sources, both from other Forever addons (MIT): What's Training? by Sveng and AllTheThings. Thank you!
+- Quests that teach recipes show near whoever starts them, with the quest's name and level, like Forever's "Camping 101" in every starting area (Mana Well, Incense Candle, Fish Bowl...), until you've done the quest.
+- 23 of the 26 camping Blueprints now, with Sneed's Repair Bot and more.
+- Profession rank level requirements come from Forever's own data, so Journeyman training waits for the right level everywhere, not just where players reported it.
+- Two levels before you can train something, it shows under Coming soon as "at level 10" (thanks, Cookie).
+- 26 vendor recipes the built-in data had been leaving out, now that a second source confirms them.
 - A recipe you mailed to an alt stays on the card, dimmed, as "mailed to Rime, waiting for them to learn it", until they learn it. It no longer pops the card up by itself.
 
 ## v0.10.5

@@ -1,0 +1,24 @@
+local _, ns = ...
+ns.Recipes = ns.Recipes or {}
+ns.Recipes[186] = {
+    { spell = 1230161, creates = 279960, source = { "quest", "trainer" }, cost = 100, skill = 20 },
+    { spell = 2657, skill = 25, creates = 2840, autoLearned = true },
+    { spell = 2576, skill = 50, rank = "Journeyman", source = { "trainer" }, cost = 500, level = 0 },
+    { spell = 2659, skill = 65, creates = 2841, count = 2, source = { "trainer" }, cost = 200 },
+    { spell = 3304, skill = 65, creates = 3576, source = { "trainer" }, cost = 50 },
+    { spell = 2658, skill = 75, creates = 2842, source = { "trainer" }, cost = 200 },
+    { spell = 3307, skill = 125, creates = 3575, source = { "trainer" }, cost = 500 },
+    { spell = 3564, skill = 125, rank = "Expert", source = { "trainer" }, cost = 5000, level = 0 },
+    { spell = 1262975, skill = 140, creates = 279948, teach = 273097, source = { "drop" }, bound = false },
+    { spell = 3308, skill = 155, creates = 3577, source = { "trainer" }, cost = 2500 },
+    { spell = 3569, skill = 165, creates = 3859, source = { "trainer" }, cost = 2500 },
+    { spell = 10097, skill = 175, creates = 3860, source = { "trainer" }, cost = 5000 },
+    { spell = 10248, skill = 200, rank = "Artisan", source = { "trainer" }, cost = 50000, level = 0 },
+    { spell = 10098, skill = 230, creates = 6037, source = { "trainer" }, cost = 10000 },
+    { spell = 14891, skill = 230, creates = 11371 },
+    { spell = 16153, skill = 250, creates = 12359, source = { "trainer" }, cost = 20000 },
+    { spell = 1249637, skill = 275, creates = 249726, source = { "trainer" }, cost = 50000 },
+    { spell = 1263071, skill = 300, creates = 279952, teach = 273122, source = { "drop" }, bound = false },
+    { spell = 1306126, skill = 300, creates = 251291, source = { "trainer" }, cost = 50000 },
+    { spell = 22967, skill = 310, creates = 17771 },
+}

@@ -452,6 +452,8 @@ do
 end
 -- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
 assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))
+assert(#ns.CREDITS2 <= ns.CREDITS_MAX, string.format("second credit line too long: %d of %d", #ns.CREDITS2, ns.CREDITS_MAX))
+assert(ns.CREDITS2:find("What's Training", 1, true) and ns.CREDITS2:find("AllTheThings", 1, true), "credits What's Training and AllTheThings")
 assert(ns.CREDITS:find("Data from ForeverDB.net", 1, true) and ns.CREDITS:find("foreverdb.net", 1, true), "ForeverDB.net's required credit stays")
 
 -- 0.4.0: auto-detect and welcome
@@ -1523,6 +1525,69 @@ do
   local zeroRows = 0
   for _, d in pairs(S.drops) do if d[5] then for _, r in ipairs(d[4]) do if r[4] == 0 then zeroRows = zeroRows + 1 end end end end
   assert(zeroRows < 150, "dungeon rows without a recorded chance stay a short list: " .. zeroRows)
+end
+
+-- Quests that teach recipes (What's Training's data): in Dolanaar, Lyreena Duskblade's
+-- "Camping 101: First Aid" teaches the First Aid Kit, shown near her with the quest's name
+do
+  local savedLow, savedRead = ns.db.lowWindow, ns.me.knownProf["First Aid"]
+  ns.db.lowWindow = -1; ns.me.knownProf["First Aid"] = true
+  local kit
+  for _, e in ipairs(ns.Errands(1438, "Teldrassil", 0.5758, 0.5664)) do
+    if e.kind == "quest" and e.quest == "Camping 101: First Aid" then kit = e end
+  end
+  assert(kit and kit.recipe == "First Aid Kit" and kit.who == "Lyreena Duskblade", "Camping 101: First Aid near Lyreena")
+  assert(ns._SubLine(kit):find("quest: Camping 101: First Aid", 1, true), "says which quest: " .. ns._SubLine(kit))
+  -- done the quest already: not offered again
+  local savedQL = C_QuestLog
+  C_QuestLog = { IsQuestFlaggedCompleted = function(id) return id == 97942 end }
+  local again
+  for _, e in ipairs(ns.Errands(1438, "Teldrassil", 0.5758, 0.5664)) do if e.quest == "Camping 101: First Aid" then again = e end end
+  assert(not again, "a quest you've done isn't offered")
+  C_QuestLog = savedQL
+  ns.db.lowWindow, ns.me.knownProf["First Aid"] = savedLow, savedRead
+end
+
+-- Two levels before a confirmed level requirement, it shows as coming soon (Cookie, Dec 12:
+-- Journeyman Fishing at level 8 or 9 should say "at level 10")
+do
+  local row
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.kind == "trainer" and e.builtIn and e.ready then row = e break end end
+  local id
+  for k, sp in pairs(ns.SEED.spells) do if sp[1] == row.recipe then id = k end end
+  local savedLevel, savedSure, savedUL = ns.SEED.spells[id][5], ns.SEED.levelSure[id], UnitLevel
+  ns.SEED.levelSure[id] = 1
+  local function find() for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.recipe == row.recipe and e.kind == "trainer" then return e end end end
+  local myLevel = tonumber(UnitLevel("player"))
+  ns.SEED.spells[id][5] = myLevel + 2
+  local e = find()
+  assert(e and not e.ready and e.levelAhead == myLevel + 2, "two levels ahead: coming soon")
+  assert(ns._SubLine(e):find("at level " .. (myLevel + 2) .. " (2 to go)", 1, true), "says the level: " .. ns._SubLine(e))
+  assert(not ns.WorthPopping(e) or ns.db.autoShowSoon, "doesn't pop the card up as if it were ready")
+  ns.SEED.spells[id][5] = myLevel + 3
+  assert(not find(), "three levels ahead: not yet")
+  ns.SEED.spells[id][5], ns.SEED.levelSure[id] = savedLevel, savedSure
+end
+
+-- More sources (Dec 12): What's Training's Forever levels, boss drops and quests; AllTheThings
+-- as a second witness for vendors
+do
+  local S = ns.SEED
+  -- the levels What's Training has right where ForeverDB and AllTheThings have Classic's
+  assert(S.spells[3412][5] == 0 and S.spells[7734][5] == 10, "Journeyman Cook none, Journeyman Fishing 10")
+  local bp = {}
+  for _, d in pairs(S.drops) do for _, r in ipairs(d[4]) do local nm = S.items[r[1]][1]; if nm:find("^Blueprint") then bp[nm] = d[1] end end end
+  local n = 0 for _ in pairs(bp) do n = n + 1 end
+  assert(n >= 23, "camping Blueprints placed: " .. n)
+  assert(bp["Blueprint: Repair Bot"] == "Sneed", "Repair Bot from Sneed (What's Training)")
+  -- a vendor recipe only one of the first two sources listed, kept because AllTheThings lists it too
+  local mishta
+  for npc, v in pairs(S.vendors) do if v[1] == "Mishta" then for _, r in ipairs(v[4]) do if S.items[r[1]][1] == "Pattern: Sylvan Vest" then mishta = true end end end end
+  assert(mishta, "Mishta's Pattern: Sylvan Vest kept (a second witness)")
+  -- quests: Forever's Camping 101 in every starting area
+  local camping = 0
+  for _, q in pairs(S.quests) do if q[1]:find("^Camping 101") then camping = camping + 1 end end
+  assert(camping >= 30, "Camping 101 quests: " .. camping)
 end
 
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
