@@ -72,8 +72,9 @@ local function Build()
     frame.intro:SetWidth(WIDTH - 32)
     frame.intro:SetJustifyH("LEFT")
     frame.intro:SetText("When you arrive somewhere with something for you, a small card shows it: recipes from"
-        .. " vendors and trainers, mobs nearby that drop one, a trainer who can raise your skill cap, and recipes"
-        .. " for your other characters. Click a row for a waypoint. When you're done, it tucks itself away.")
+        .. " vendors, trainers and quests, mobs and dungeon bosses that drop one, a trainer who can raise your"
+        .. " skill cap, and recipes for your other characters. Click a row for a waypoint. When you're done, it"
+        .. " tucks itself away.")
 
     frame.checkTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.checkTitle:SetText("Getting set up")
@@ -143,7 +144,10 @@ function ns.RefreshWelcome()
     end
 
     -- Waypoints
-    if TomTom and TomTom.AddWaypoint then
+    local polestar = Polestar and Polestar.Nav and Polestar.Nav.journey and Polestar.Nav.journey.PlanTo
+    if polestar then
+        lines[#lines + 1] = { true, "Polestar found: clicking a recipe plans the route in Polestar's arrow." }
+    elseif TomTom and TomTom.AddWaypoint then
         lines[#lines + 1] = { true, "TomTom found: clicking a recipe gives you its arrow to the vendor or trainer." }
     else
         lines[#lines + 1] = { true, "Clicking a recipe drops the game's own map pin on the vendor or trainer."
@@ -172,7 +176,7 @@ function ns.RefreshWelcome()
     end
 
     -- Try it
-    lines[#lines + 1] = { nil, "Try it: walk, fly or teleport into a city, and the card will appear in a moment." }
+    lines[#lines + 1] = { nil, "Try it: walk, fly or teleport into a town, and the card will appear in a moment." }
 
     local y = -72 - frame.intro:GetStringHeight() - 14
     frame.checkTitle:ClearAllPoints()

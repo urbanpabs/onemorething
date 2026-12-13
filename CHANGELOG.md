@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- The getting-started window mentions quests and dungeon drops, and says when Polestar will show the route.
+
 ## v0.10.7
 
 - A recipe you mailed to an alt now shows wherever you are, under "For your other characters", until they learn it (it only showed near a vendor that sells it).
