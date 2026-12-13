@@ -207,6 +207,9 @@ local function BuildPanel()
     controls.margin = Checkbox(panel, "Auction margin (with Auctionator)",
         "On vendor recipes that don't bind: what they sell for on the auction house, and what you'd make after the 5% cut. Uses Auctionator's last scan; only shown when there's a gain.",
         function() return db.showMargin end, function(v) db.showMargin = v end)
+    controls.only = Checkbox(panel, "Mark recipes only one vendor sells",
+        "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
+        function() return db.markOnly end, function(v) db.markOnly = v end)
     controls.showSoon = Checkbox(panel, "Coming soon, up to",
         "Recipes that need a little more skill, with how many points to go.",
         function() return db.showSoon end, function(v) db.showSoon = v end)
@@ -219,9 +222,10 @@ local function BuildPanel()
     controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
     controls.soonSuffix:SetText("points ahead")
 
-    Stack({ when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.showSoon }, panel, LEFT_X, TOP_Y, 1,
-        RIGHT_X - LEFT_X - 16)
+    local leftList = { when, controls.autoShow, controls.sound, controls.hideInCombat,
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.showSoon }
+    Stack(leftList, panel, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
+    ns.SettingsLayout.leftList = leftList   -- (tests: it has to end above the buttons too)
 
     -- Right column: your professions; recipes for someone else (and why); the reopen key
     local profHeader = Header(panel, "Your professions")

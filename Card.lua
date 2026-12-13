@@ -3,6 +3,9 @@
 
 local ADDON, ns = ...
 
+-- A small gem after a recipe only one vendor sells (limited stock)
+ns.ONLY_ICON = "|TInterface\\Icons\\INV_Misc_Gem_Diamond_01:14:14:0:0:64:64:5:59:5:59|t"
+
 local WIDTH = 380        -- the narrowest the card gets; drag its corner to widen it (Cookie, Dec 12)
 local MAX_WIDTH = 720
 local ROW_HEIGHT = 32
@@ -171,6 +174,12 @@ local function GetRow(index)
             end
             if e.resale and ns.Money then
                 tt:AddLine("Also worth reselling: you'd make " .. (ns.Money(e.resale) or "") .. " on the auction house after the 5% cut.", 0.5, 1, 0.5, true)
+            end
+            if e.only then
+                tt:AddLine(ns.ONLY_ICON .. " Only sold here", 1, 0.82, 0)
+                tt:AddLine(e.only .. " is the only vendor on your side with this recipe, and the stock is limited."
+                    .. ((e.req and e.rank and e.req > e.rank and not e.forAlt)
+                        and string.format(" You can buy it now and learn it at %s %d.", e.prof or "", e.req) or ""), 1, 1, 1, true)
             end
             if e.blockedBy then tt:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
             if e.forAlt and e.alts and not e.itemID then
@@ -857,7 +866,7 @@ function Layout()  -- (the local declared at the top)
                 row.name:SetText(string.format("|c%s%s|r  |cff9d9d9d%d versions %s|r", color, g.base, #g.members,
                     open and "(click to close)" or "(click to see them)"))
             else
-                row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r")
+                row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r" .. (e.only and ("  " .. ns.ONLY_ICON) or ""))
             end
             row.sub:SetText(SubLine(e))
             local _, hex, label = ns.SkillColor(e)
@@ -1073,4 +1082,5 @@ function ns._ShownHeadings()
     return n
 end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
+function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A small gem marks recipes that only one vendor on your side sells, in limited stock. They show even before you have the skill ("160 to go"), so you can buy them while you're there. Hover for which vendor. You can turn it off in settings: "Mark recipes only one vendor sells".
 - The getting-started window mentions quests and dungeon drops, and says when Polestar will show the route.
 
 ## v0.10.7

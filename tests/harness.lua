@@ -451,6 +451,13 @@ do
   assert(ColumnHeight() <= L.rightHeight, string.format("right column is %d tall, room for %d", ColumnHeight(), L.rightHeight))
   ns.db.forNew, ns.db.forSale = savedNew, savedSale
   ns.panel:Refresh()
+  -- the left column too (Dec 13: "Mark recipes only one vendor sells" added a line)
+  local left = 0
+  for i, c in ipairs(L.leftList) do
+    left = left + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
+  end
+  print(string.format("SETTINGS LEFT COLUMN: %d of %d", left, L.rightHeight))
+  assert(left <= L.rightHeight, string.format("left column is %d tall, room for %d", left, L.rightHeight))
 end
 -- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
 assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))
@@ -1675,6 +1682,41 @@ do
   ns.db.trainRanks = true
   ns.Professions, ns.Print = savedProfs, savedPrint
 end
+
+-- Only one vendor sells it, limited stock (Paula, Dec 13, at Ulthir with Alchemy 100): marked
+-- with a gem, and shown before you have the skill. Free Action Potion isn't: Soolie sells it too.
+do
+  local savedProfs, savedKP, savedV = ns.Professions, ns.me.knownProf.Alchemy, ns.db.vendors
+  local savedAlts, savedNew, savedSale = ns.db.altRecipes, ns.db.forNew, ns.db.forSale
+  ns.db.altRecipes, ns.db.forNew, ns.db.forSale = false, false, false
+  ns.db.vendors = {}
+  ns._ResetOnlySeller()
+  assert(ns.OnlySeller(13477) == "Ulthir", "Superior Mana Potion: only Ulthir, limited")
+  assert(ns.OnlySeller(5642) == nil, "Free Action Potion: Soolie sells it too")
+  assert(ns.OnlySeller(252807) == nil, "one seller (Daniel Stitchsong) but not limited: not marked")
+  ns.Professions = function() return { Alchemy = { rank = 100, max = 150 } } end
+  ns.me.knownProf.Alchemy = true
+  local function Rows()
+    local out = {}
+    for _, e in ipairs(ns.Errands(1457, "Darnassus", 0.5588, 0.2442)) do if e.who == "Ulthir" then out[e.itemID] = e end end
+    return out
+  end
+  local r = Rows()
+  assert(r[13477] and r[13477].only == "Ulthir" and not r[13477].ready, "Superior Mana shows early, marked")
+  assert(not r[5642], "Free Action stays quiet (50 points away, two sellers)")
+  ns._CardFrame()
+  ns.ShowCard({ r[13477] }, "Darnassus")
+  local gem
+  for _, t in ipairs(ns._RowNames()) do if t and t:find("Superior Mana", 1, true) and t:find(ns.ONLY_ICON, 1, true) then gem = true end end
+  assert(gem, "the gem is on the row")
+  assert(ns._SubLine(r[13477]):find("160 to go", 1, true), "says how far: " .. ns._SubLine(r[13477]))
+  ns.db.markOnly = false
+  assert(not Rows()[13477], "setting off: back to the soon window only")
+  ns.db.markOnly = true
+  ns.Professions, ns.me.knownProf.Alchemy, ns.db.vendors = savedProfs, savedKP, savedV
+  ns.db.altRecipes, ns.db.forNew, ns.db.forSale = savedAlts, savedNew, savedSale
+end
+print("ONLY ONE SELLER PASSED")
 
 -- In the mail, anywhere (Paula, Dec 13: mailed Longjaw Mud Snapper to Rime in Dolanaar, and
 -- in Darnassus the card didn't say so): shown until Rime learns it, wherever you are

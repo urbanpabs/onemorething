@@ -43,6 +43,7 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
     watchProfs = {},        -- professions none of your characters have, watched anyway
     profOff = {},           -- [profession] = true to leave it out
@@ -861,6 +862,32 @@ end
 -- Your other characters who have the profession but need more skill for this recipe: for the
 -- "Later, for your other characters" part of the card (Paula, Dec 13: a soulbound Formula Rime
 -- would have to come back for at Enchanting 265)
+-- Sold by one vendor only, in limited stock: worth knowing before you have the skill, since
+-- nobody else on your side has it (Paula, Dec 13: "if limited to this specific vendor that
+-- would be good to know for sure"). Most Forever recipes have one seller (big supply vendors),
+-- so limited stock is what makes it rare. Returns that vendor's name.
+local onlyIndex, onlyFaction
+function ns.OnlySeller(itemID)
+    local S = ns.SEED
+    if not (itemID and S and S.vendors) then return nil end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if not onlyIndex or onlyFaction ~= faction then
+        onlyIndex, onlyFaction = {}, faction
+        local letter = faction == "Horde" and "H" or faction == "Alliance" and "A" or nil
+        for _, v in pairs(S.vendors) do
+            if not v[5] and (not letter or (v[2] or ""):find(letter)) then
+                for _, row in ipairs(v[4]) do
+                    local seen = onlyIndex[row[1]]
+                    if seen == nil then onlyIndex[row[1]] = (row[5] == 1) and v[1] or false
+                    elseif seen ~= v[1] then onlyIndex[row[1]] = false end
+                end
+            end
+        end
+    end
+    return onlyIndex[itemID] or nil
+end
+function ns._ResetOnlySeller() onlyIndex = nil end
+
 function ns.AltsLater(entry)
     if not (db and db.chars and entry and entry.prof) then return nil end
     local out
@@ -1000,6 +1027,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
             mailed = mailed, later = later,
+            only = db.markOnly and entry.kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1019,6 +1047,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             learnID = entry.learnID, blockedBy = ns.MissingRequirement(entry), bind = ns.BindType(entry.itemID),
             pinned = db.pins[ignoreKey] or nil,
+            only = db.markOnly and kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1041,6 +1070,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or nil,
             learnID = entry.learnID, blockedBy = ns.MissingRequirement(entry), bind = bind,
             pinned = db.pins[ignoreKey] or nil,
+            only = db.markOnly and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1117,7 +1147,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local req = entry.req or 0
         -- Starred recipes always show, however far ahead or below your skill they are
         local starred = db.pins[ignoreKey]
-        if not starred and req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
+        local only = db.markOnly and kind == "vendor" and ns.OnlySeller(entry.itemID) or nil
+        if not starred and not only and req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
         if not starred and (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
         local hideForLevel, levelUnsure, levelAhead = LevelGate(entry, level, builtIn)
         if hideForLevel then return end
@@ -1135,7 +1166,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             builtIn = builtIn, npcKey = place.key,
             exactPrice = entry.exactPrice or not builtIn or (entry.currencyID and true) or nil,  -- Favor costs are exact
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
-            pinned = db.pins[ignoreKey] or nil,
+            pinned = db.pins[ignoreKey] or nil, only = only,
             reqSure = (not builtIn) or entry.reqSure or (kind ~= "trainer") or nil,
             section = entry.section,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
