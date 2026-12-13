@@ -333,6 +333,18 @@ do
     if it.kind == "group" and it.e.prof == "Cooking" then head = it end
   end
   assert(head and head.folded and #head.members == 10, "folded heading keeps its 10 for waypoints")
+  -- everything folded (Paula, Dec 12: the folded headings vanished, leaving "Available now" alone)
+  ns.db.folded["ready:Cooking"], ns.db.folded["soon:Tailoring"], ns.db.folded["new:Leatherworking"] = true, true, true
+  ns.RefreshCardList(list)
+  local heads = {}
+  for _, it in ipairs(ns._CardItems()) do if it.kind == "group" then heads[#heads + 1] = it.e.prof end end
+  assert(#heads == 3, "all three folded headings stay on the card, got: " .. table.concat(heads, ", "))
+  local shownHeads = ns._ShownHeadings()
+  assert(shownHeads == 3, "and all three are drawn, got " .. shownHeads)
+  ns._ShowAll(true)
+  assert(ns._ShownHeadings() == 3, "showing all: all three drawn")
+  ns._ShowAll(false)
+  ns.db.folded["soon:Tailoring"], ns.db.folded["new:Leatherworking"] = nil, nil
   ns.db.folded["ready:Cooking"] = nil
   ns.RefreshCardList(list)
   -- a steady height while scrolling the long list

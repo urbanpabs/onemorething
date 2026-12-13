@@ -709,6 +709,11 @@ function Layout()  -- (the local declared at the top)
     Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
     local totalRows = #currentList
 
+    -- What counts as something on the card: a row, or a folded heading (which stands for its
+    -- rows). Headings with nothing of theirs below them are trimmed from the bottom; a folded
+    -- one must stay (they all vanished once, Dec 12).
+    local function Content(it) return it.kind == "row" or (it.kind == "group" and it.folded) end
+
     -- Which of them fit: the first MAX_ROWS rows, or a scrolling window when showing all
     local first, last = 1, #items
     if expanded then
@@ -727,7 +732,7 @@ function Layout()  -- (the local declared at the top)
             last = i
         end
         -- a profession heading never sits alone at the bottom
-        if last > first and items[last].kind ~= "row" then last = last - 1 end
+        if last > first and not Content(items[last]) then last = last - 1 end
     else
         offset = 0
         local shown = 0
@@ -738,7 +743,7 @@ function Layout()  -- (the local declared at the top)
             end
             last = i
         end
-        while last > 1 and items[last].kind ~= "row" do last = last - 1 end
+        while last > 1 and not Content(items[last]) do last = last - 1 end
     end
 
     local y = -48
@@ -996,5 +1001,10 @@ end
 ns._SubLine = SubLine
 function ns._CardItems() return lastItems end
 function ns._ShowAll(on) expanded, offset = on and true or false, 0; Layout() end
+function ns._ShownHeadings()
+    local n = 0
+    for _, g in ipairs(groups) do if g:IsShown() then n = n + 1 end end
+    return n
+end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end
