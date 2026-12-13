@@ -961,6 +961,15 @@ function ns.Collection(prof, char)
     return known, total
 end
 function ns.CharByKey(key) return key and db and db.chars and db.chars[key] end
+-- Which of your characters has this name (a mailed recipe remembers the name it went to)
+function ns.CharKeyByName(name)
+    if not (name and db and db.chars) then return nil end
+    local want = name:lower():match("^[^-]+")
+    for key, char in pairs(db.chars) do
+        local n = (char.name or key:match("^[^-]+") or ""):lower()
+        if n == want then return key end
+    end
+end
 function ns._ResetCollection() collectionSets = nil end
 
 function ns.AltsLater(entry)
@@ -1430,7 +1439,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                 list[#list + 1] = {
                     kind = "mail", itemID = itemID, recipe = sent.recipe or info.recipe, name = info.name or sent.recipe,
                     prof = info.prof or "In the mail", req = info.req, forAlt = sent.to, mailed = sent.to,
-                    alts = { { name = sent.to } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
+                    alts = { { name = sent.to, key = ns.CharKeyByName(sent.to) } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
                 }
                 here[itemID] = true
             end

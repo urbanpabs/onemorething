@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A recipe in the mail to another character now shows that character's collection bar on its profession heading too.
 - Lunar Festival recipes (Fariel Starsong's quests in Moonglade) only show during the festival, and so does anything else tied to a holiday: Hallow's End, Love is in the Air, Children's Week and the Harvest Festival, by the game's calendar.
 
 ## v0.10.10

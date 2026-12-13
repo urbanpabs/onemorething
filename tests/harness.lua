@@ -1824,6 +1824,17 @@ do
   ns.ShowCard({ mine }, "Darnassus")
   assert(not ns._HeadCounts()[1].count, "setting off")
   ns.db.showCollection = true
+  -- a mailed recipe (in the mail, from anywhere) shows the alt's count too (Paula, Dec 13:
+  -- Enchanting had no bar under Rime's Deflection)
+  local savedSent = ns.db.sent
+  ns.db.sent = { ["11223:rime"] = { recipe = "Enchant Bracer - Deflection", to = "Rime", at = 1 } }
+  local mailRow
+  for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.37, 0.44)) do if e.kind == "mail" then mailRow = e end end
+  assert(mailRow and mailRow.alts[1].key == "Rime-Test", "mailed row knows which character")
+  ns.ShowCard({ mailRow }, "Darkshore")
+  local mh = ns._HeadCounts()[1]
+  assert(mh and mh.count == "1 of " .. enchTotal, "Rime's Enchanting count on the mailed row's heading: " .. tostring(mh and mh.count))
+  ns.db.sent = savedSent
   ns.db.chars["Rime-Test"] = nil
   ns.db.opened = {}
   ns.me.known, ns.me.knownIDs, ns.me.knownProf = savedKnown, savedIDs, savedKP
