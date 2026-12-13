@@ -17,6 +17,7 @@ local D, F = env.ForeverDB, fenv.ForeverDBFull
 -- Forever's own skill-up colors per recipe spell, from SkillLineAbility (wago.tools CSV, build 1.60.1.71346):
 -- [spellID] = { yellow from, gray from }
 local SLA = {}
+local SLAFAC = {}   -- [spellID] = "A" or "H": only that faction can learn it
 do
   local f = io.open(os.getenv("SLA_CSV") or "SkillLineAbility.csv")
   if f then
@@ -30,6 +31,16 @@ do
       local spell = tonumber(fields[cols.Spell])
       local low, high = tonumber(fields[cols.TrivialSkillLineRankLow]), tonumber(fields[cols.TrivialSkillLineRankHigh])
       if spell and low and high and high > 0 then SLA[spell] = { low, high } end
+      -- One faction's version of a recipe (Faction Banner: a Horde one and an Alliance one,
+      -- same name, same trainer; an Alliance player was offered the Horde one, Dec 12)
+      local mask = tonumber(fields[cols.RaceMasks_0] or "")
+      if spell and mask and mask ~= 0 and mask ~= -1 then
+        if mask < 0 then mask = mask + 4294967296 end
+        local function bit(b) return math.floor(mask / 2 ^ b) % 2 == 1 end
+        local alliance = bit(0) or bit(2) or bit(3) or bit(6)   -- Human, Dwarf, Night Elf, Gnome
+        local horde = bit(1) or bit(4) or bit(5) or bit(7)      -- Orc, Undead, Tauren, Troll
+        if alliance ~= horde then SLAFAC[spell] = alliance and "A" or "H" end
+      end
     end
     f:close()
   end
@@ -502,6 +513,11 @@ keys = {} for k in pairs(spells) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local s = spells[k]
   local tail = s[10] and ("," .. (s[9] or 0) .. ",1") or (s[9] and ("," .. s[9]) or "")
   w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. tail .. "},") end
+w("}")
+w("-- [trainer spellID] = \"A\" or \"H\": only that faction can learn it (Faction Banner)")
+w("S.spellFaction = {")
+keys = {} for k, sp in pairs(spells) do if SLAFAC[sp[6]] or SLAFAC[k] then keys[#keys+1] = k end end table.sort(keys)
+for _, k in ipairs(keys) do w("[" .. k .. "]=" .. q(SLAFAC[spells[k][6]] or SLAFAC[k]) .. ",") end
 w("}")
 w("-- [npcID] = { name, faction, spots, spellIDs }")
 w("S.trainers = {")

@@ -625,6 +625,13 @@ local function FactionOK(faction)
     return true
 end
 
+-- Some recipes come in a Horde and an Alliance version under one name, at the same trainer
+-- (Faction Banner): only your faction's version is for you
+function ns.SpellFactionOK(spellID)
+    local S = ns.SEED
+    return FactionOK(S and S.spellFaction and S.spellFaction[spellID])
+end
+
 -- A built-in NPC's spot on this map, or nil
 local function SeedSpot(spots, mapID)
     for _, spot in ipairs(spots) do
@@ -1109,6 +1116,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                         local p = spell and S.profs[spell[2]]
                         local need = p and gate[p]
                         if need and ((profs[p] and profs[p].rank) or 0) < need then spell = nil end
+                        if spell and not ns.SpellFactionOK(spellID) then spell = nil end
                         if spell then
                             -- A recipe still without a skill (0 in the data): use where it turns yellow.
                             -- Right for most of Forever's new recipes, and never "ready" too early.

@@ -1724,6 +1724,11 @@ S.spells = {
 [1259347]={"Woolen Tourniquet",6,120,1200,0,1259347,120,190,0,1},
 [1263425]={"Faction Banner",9,20,100,0,1263425,20,20},
 }
+-- [trainer spellID] = "A" or "H": only that faction can learn it (Faction Banner)
+S.spellFaction = {
+[1229504]="H",
+[1263425]="A",
+}
 -- [npcID] = { name, faction, spots, spellIDs }
 S.trainers = {
 [223]={"Dan Golthas","H",{{1420,6286,7746},{1421,7755,581},{1422,520,6498},{1458,7090,5842},{1463,4461,1979}},{2155,2177,2178,2338,2883,3782,3784,3786,3821,9061,9063,9066,1229432}},

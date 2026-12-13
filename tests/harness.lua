@@ -225,6 +225,13 @@ do
   -- The built-in data marks the Smokywood Pastures vendors
   assert(ns.SEED.vendors[13435] and ns.SEED.vendors[13435][5] == "winterveil", "Khole Jinglepocket is a Winter Veil vendor")
 end
+-- Faction Banner (Dec 12): Lawrence Schneider lists a Horde and an Alliance version; an
+-- Alliance mage was offered the Horde one
+assert(ns.SEED.spellFaction and ns.SEED.spellFaction[1229504] == "H" and ns.SEED.spellFaction[1263425] == "A",
+  "the two Faction Banners are marked Horde and Alliance")
+assert(UnitFactionGroup("player") == "Alliance", "the test character is Alliance")
+assert(not ns.SpellFactionOK(1229504) and ns.SpellFactionOK(1263425), "only the Alliance banner for an Alliance player")
+assert(ns.SpellFactionOK(21176), "a recipe for everyone (Spider Sausage)")
 -- Ironforge: built-in only; Tailoring and Cooking not read yet -> unread hint
 local ifl = ns.Errands(1455, "Ironforge")
 print("IRONFORGE rows " .. #ifl .. ", unread: " .. table.concat(ifl.unread, ", "))
