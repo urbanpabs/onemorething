@@ -1434,6 +1434,19 @@ do
   ns._ForgetMapSizes()
 end
 
+-- Level requirements as players saw them (Cookie, Dec 12, Goldshire at level 7: Journeyman
+-- Fishing needs 10 and was offered; Journeyman Cook needs none and wasn't)
+assert(ns.SEED.spells[7734][5] == 10, "Journeyman Fishing needs level 10")
+assert(ns.SEED.spells[3412][5] == 0, "Journeyman Cook has no level requirement")
+-- and exports carry the level from now on, so the next one is caught from an export
+do
+  ns.db.trainers["npc999001"] = { name = "Level Test", mapID = 1453, x = 0.5, y = 0.5,
+    services = { ["Journeyman Fishing"] = { recipe = "Journeyman Fishing", prof = "Fishing", req = 50, level = 10 } } }
+  local text = ns.DataExport()
+  assert(text:find("Journeyman Fishing@50/L10", 1, true), "export says the level")
+  ns.db.trainers["npc999001"] = nil
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do

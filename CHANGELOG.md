@@ -4,6 +4,8 @@
 
 - Outside cities, "nearby" is now about 120 yards, measured with the game's map sizes. On big zones the card could pop up out in the woods, a couple hundred yards from town.
 - Report a bug: says how "nearby" is measured on your map.
+- Journeyman Cooking shows from any level, and Journeyman Fishing waits for level 10, as the trainers really have it (the built-in data had them the other way round).
+- Share what you've seen (/omt export) now includes each trainer recipe's level requirement.
 
 ## v0.10.3
 

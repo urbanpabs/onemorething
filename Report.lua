@@ -263,7 +263,8 @@ function ns.DataExport()
     table.sort(keys)
     for _, key in ipairs(keys) do
         local t, services = db.trainers[key], {}
-        for name, sv in pairs(t.services or {}) do services[#services + 1] = string.format("%s@%s", name, tostring(sv.req or "?")) end
+        for name, sv in pairs(t.services or {}) do services[#services + 1] = string.format("%s@%s%s", name, tostring(sv.req or "?"),
+            type(sv.level) == "number" and ("/L" .. sv.level) or "") end
         table.sort(services)
         lines[#lines + 1] = string.format("T %s %s: %s", key:sub(4), tostring(t.name), table.concat(services, "; "))
     end

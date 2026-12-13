@@ -410,18 +410,23 @@ do
   table.sort(seenFiles)
 end
 if #seenFiles > 0 then
-  local recipeReq, vendorSeen, trainerSeen = {}, {}, {}
+  local recipeReq, recipeLevel, vendorSeen, trainerSeen = {}, {}, {}, {}
   for _, path in ipairs(seenFiles) do
     for line in io.lines(path) do
       local kind, id, rest = line:match("^([VT]) (%d+) [^:]*: (.*)$")
       id = tonumber(id)
+      -- A player's report of what the trainer showed: "S Journeyman Cook level 0  (who, when, where)"
+      local sName, sLevel = line:match("^S (.-) level (%d+)")
+      if sName then recipeLevel[sName] = tonumber(sLevel) end
       if kind == "V" and id then
         vendorSeen[id] = vendorSeen[id] or {}
         for itemID, req in rest:gmatch("(%d+)@(%d+)") do vendorSeen[id][tonumber(itemID)] = tonumber(req) end
       elseif kind == "T" and id then
         trainerSeen[id] = trainerSeen[id] or {}
         for entry in (rest .. ";"):gmatch("%s*(.-);") do
-          local name, req = entry:match("^(.-)@(%d+)$")
+          local name, req, lvl = entry:match("^(.-)@(%d+)/L(%d+)$")   -- newer exports carry the level
+          if not name then name, req = entry:match("^(.-)@(%d+)$") end
+          if name and lvl then recipeLevel[name] = tonumber(lvl) end
           if name and name ~= "" then
             recipeReq[name] = tonumber(req)
             trainerSeen[id][name] = tonumber(req)
@@ -430,13 +435,15 @@ if #seenFiles > 0 then
       end
     end
   end
-  local skillFixed, added, dropped, vendorFixed, notInData = 0, 0, 0, 0, 0
+  local skillFixed, added, dropped, vendorFixed, notInData, levelFixed = 0, 0, 0, 0, 0, 0
   local keyByName = {}
   for key, sp in pairs(spells) do
     keyByName[sp[1]] = keyByName[sp[1]] or key
     local req = recipeReq[sp[1]]
     if req and sp[3] ~= req then sp[3] = req; skillFixed = skillFixed + 1 end
     if req then sp[10] = 1 end                           -- a player saw it: confirmed
+    local lvl = recipeLevel[sp[1]]
+    if lvl and sp[5] ~= lvl then sp[5] = lvl; levelFixed = levelFixed + 1 end
   end
   for npc, seenHere in pairs(trainerSeen) do
     local t = trainers[npc]
@@ -470,7 +477,7 @@ if #seenFiles > 0 then
       for itemID in pairs(seenHere) do if not inData[itemID] then notInData = notInData + 1 end end
     end
   end
-  print("seen in game (" .. #seenFiles .. " exports): trainer skills fixed", skillFixed, "recipes added to trainers", added,
+  print("seen in game (" .. #seenFiles .. " exports): trainer skills fixed", skillFixed, "levels fixed", levelFixed, "recipes added to trainers", added,
     "vendor skills fixed", vendorFixed, "vendor recipes not sold, dropped", dropped, "seen but not in the data", notInData)
 end
 
