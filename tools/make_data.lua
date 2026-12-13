@@ -586,8 +586,10 @@ if netDir then
   for npc, v in pairs(vendors) do
     local n = net.npcs and net.npcs[npc]
     if n and n[2] == "Smokywood Pastures" then v[5] = "winterveil"; seasonal = seasonal + 1 end
+    -- the Darkmoon Faire's vendors stand there only while the Faire is in town (issue #2)
+    if n and type(n[2]) == "string" and n[2]:find("Darkmoon") then v[5] = "darkmoon"; seasonal = seasonal + 1 end
   end
-  print("ForeverDB.net: holiday vendors marked (Winter Veil only)", seasonal)
+  print("ForeverDB.net: holiday vendors marked (Winter Veil, Darkmoon Faire)", seasonal)
   print("ForeverDB.net: trainer skills taken from it", skillFromNet, "skills from where they turn yellow", skillFromYellow,
     "vendor recipes it marks as not in Forever, dropped", dropped)
 end

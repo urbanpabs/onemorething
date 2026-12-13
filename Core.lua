@@ -717,10 +717,28 @@ local AH_CUT = 0.05
 -- closing at 6:00 like the game's events. A holiday we don't know: shown, as before.
 local HOLIDAYS = {
     winterveil = { from = { 12, 15, 6 }, to = { 1, 2, 6 } },   -- Dec 15 6:00 to Jan 2 6:00
+    darkmoon = { calendar = "Darkmoon" },                       -- whenever the game's calendar has it today
 }
+-- Does the game's calendar have an event today whose title has this word? nil: can't tell
+local function CalendarToday(word)
+    local C = C_Calendar
+    if not (C and C.GetNumDayEvents and C.GetDayEvent) then return nil end
+    local now = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
+    local day = now and now.monthDay or tonumber(date("%d"))
+    local ok, n = pcall(C.GetNumDayEvents, 0, day)
+    if not ok or type(n) ~= "number" then return nil end
+    for i = 1, n do
+        local okE, ev = pcall(C.GetDayEvent, 0, day, i)
+        local title = okE and type(ev) == "table" and Clean(ev.title)
+        if type(title) == "string" and title:find(word, 1, true) then return true end
+    end
+    return false
+end
 function ns.HolidayOpen(holiday, now)
     local h = holiday and HOLIDAYS[holiday]
     if not h then return true end
+    -- (the Faire moves each month: only the calendar knows; when it can't say, it's hidden)
+    if h.calendar then return CalendarToday(h.calendar) == true end
     if not now then
         now = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
         if not now then local t = date("*t"); now = { month = t.month, monthDay = t.day, hour = t.hour } end
@@ -1434,6 +1452,21 @@ function ns.Waypoint(errand, quiet)
         return false
     end
     local title = string.format("%s (%s)", errand.who or "?", errand.recipe or errand.name or "")
+    -- Polestar (the guide addon) has its own arrow that doesn't follow TomTom by default (issue #3,
+    -- p1xel8ted): plan the route there. It has one arrow, so a group of waypoints sends it to the
+    -- first NPC and the rest go to TomTom or the map pin.
+    local nav = Polestar and Polestar.Nav
+    local journey = nav and nav.journey
+    if journey and journey.PlanTo and not (quiet and ns.polestarGroup == GetTime()) then
+        local ok, trip = pcall(journey.PlanTo, errand.mapID, errand.x * 100, errand.y * 100, title)
+        if ok and trip then
+            if nav.StartTrip and errand.who then
+                pcall(nav.StartTrip, trip, errand.who, errand.recipe or errand.name, nil, { name = errand.who })
+            end
+            if quiet then ns.polestarGroup = GetTime() end
+            return true
+        end
+    end
     if TomTom and TomTom.AddWaypoint then
         local ok = pcall(TomTom.AddWaypoint, TomTom, errand.mapID, errand.x, errand.y,
             { title = title, from = "One More Thing", persistent = false, minimap = true, world = true })
@@ -2161,6 +2194,8 @@ local function OnEvent(self, event, arg1)
             ns.SnapshotCharacter()
             C_Timer.After(5, function() ns.Guard("mailed recipes", ns.CheckSentToMe) end)
             C_Timer.After(8, function() ns.Guard("skill caps", ns.CapNudge) end)
+            -- ask the game to load its calendar, for the Darkmoon Faire's dates
+            if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
             if not db.onboarded and ns.ShowWelcome then
                 C_Timer.After(3, ns.ShowWelcome)
             elseif not db.padNudged and ns.Gamepad and ns.ShowWelcome then

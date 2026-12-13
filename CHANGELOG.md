@@ -5,6 +5,9 @@
 - A recipe you mailed to an alt now shows wherever you are, under "For your other characters", until they learn it (it only showed near a vendor that sells it).
 - When a recipe fits more than one part of the card, it shows once, under the strongest reason: you, an alt now, an alt later, a new character, then resale. Worth reselling too? The row says so, like "or resell: make 84s".
 - In "Later", a recipe that isn't soulbound says what you can do now: "buy now and mail it to Rime, Rime can learn it at 235". Soulbound ones still say what Rime needs.
+- Darkmoon Faire vendors only show while the Faire is in town, by the game's calendar (thanks, p1xel8ted).
+- Polestar users: waypoint buttons now plan the route in Polestar's own arrow (thanks, p1xel8ted).
+- Ctrl + mouse wheel over the card makes it bigger or smaller, and it remembers. BlizzMove users can scale it their usual way too (thanks, p1xel8ted).
 - At a skill cap you could raise (Fishing 75 of 75, say), wherever you are, the card opens once with the trainer who teaches the next rank. Click the row for a waypoint, and it stays on the card until you train it. Part of the "Trainers who can raise my skill cap" setting.
 
 ## v0.10.6

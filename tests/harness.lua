@@ -33,6 +33,8 @@ local function Obj(kind)
       GetHeight = function(s) return s._h or 0 end,
       SetWidth = function(s, w) s._w = w end,
       SetWordWrap = function(s, v) s._wrap = v end,
+      SetScale = function(s, v) s._scale = v end,
+      GetScale = function(s) return s._scale or 1 end,
       GetHighlightTexture = function(s) return Obj("tex") end,
       CreateTexture = function(s) return Obj("tex") end,
       CreateFontString = function(s) return Obj("fs") end,
@@ -1685,6 +1687,64 @@ do
   assert(ns._SubLine(mailRow):find("mailed to Rime", 1, true) and not ns._SubLine(mailRow):find("?", 1, true), "says so: " .. ns._SubLine(mailRow))
   assert(not ns.WorthPopping(mailRow), "never pops the card up")
   ns.db.sent = saved
+end
+
+-- Darkmoon Faire vendors only while the Faire is in town, by the game's calendar (issue #2,
+-- p1xel8ted: Gelvas Grimegate listed all year)
+do
+  assert(ns.SEED.vendors[14828] and ns.SEED.vendors[14828][5] == "darkmoon", "Gelvas Grimegate is a Darkmoon Faire vendor")
+  local savedCal = C_Calendar
+  C_Calendar = nil
+  assert(not ns.HolidayOpen("darkmoon"), "no calendar to ask: not shown (better than a waypoint to an empty field)")
+  C_Calendar = {
+    GetNumDayEvents = function() return 1 end,
+    GetDayEvent = function() return { title = "Darkmoon Faire", calendarType = "HOLIDAY" } end,
+  }
+  C_DateAndTime = { GetCurrentCalendarTime = function() return { month = 12, monthDay = 13, hour = 10 } end }
+  assert(ns.HolidayOpen("darkmoon"), "the calendar has the Faire today: shown")
+  C_Calendar.GetDayEvent = function() return { title = "Fishing Extravaganza", calendarType = "HOLIDAY" } end
+  assert(not ns.HolidayOpen("darkmoon"), "another event today: not shown")
+  C_Calendar, C_DateAndTime = savedCal, nil
+end
+
+-- Scale the card: Ctrl + mouse wheel (issue #4, p1xel8ted), remembered; BlizzMove gets it too
+do
+  ns.ShowCard({ { kind = "vendor", recipe = "Scale Test", prof = "Cooking", rank = 1, req = 1, ready = true, who = "x", ignoreKey = "scale" } }, "Here")
+  local c = ns._CardFrame()   -- (this copy's card: an earlier test loaded a second copy of the addon)
+  local savedCtrl = IsControlKeyDown
+  IsControlKeyDown = function() return true end
+  local before = ns.db.cardScale or 1
+  c._scripts.OnMouseWheel(c, 1)
+  assert(ns.db.cardScale and ns.db.cardScale > before and c._scale == ns.db.cardScale, "Ctrl + wheel up: bigger, remembered")
+  for _ = 1, 30 do c._scripts.OnMouseWheel(c, 1) end
+  assert(ns.db.cardScale <= 1.5, "not past 1.5")
+  for _ = 1, 30 do c._scripts.OnMouseWheel(c, -1) end
+  assert(ns.db.cardScale >= 0.7, "not below 0.7")
+  ns.db.cardScale = nil; c._scale = 1
+  IsControlKeyDown = savedCtrl
+  ns.HideAll()
+end
+
+-- Polestar's arrow (issue #3, p1xel8ted): route planned there; a group goes to the first NPC only,
+-- the rest to TomTom; no route: TomTom as before
+do
+  local planned, trips, tomtom = {}, {}, {}
+  Polestar = { Nav = { journey = { PlanTo = function(m, x, y, title) planned[#planned + 1] = title; return { m = m } end },
+    StartTrip = function(trip, who) trips[#trips + 1] = who end } }
+  local savedTT = TomTom
+  TomTom = { AddWaypoint = function(_, m, x, y, opts) tomtom[#tomtom + 1] = opts.title end }
+  assert(ns.Waypoint({ mapID = 1453, x = 0.5, y = 0.5, who = "Alpha", recipe = "R1" }), "one waypoint")
+  assert(#planned == 1 and trips[1] == "Alpha" and #tomtom == 0, "to Polestar, with the trip banner")
+  planned, trips, tomtom = {}, {}, {}
+  local savedGT = GetTime
+  GetTime = function() return 1000 end
+  ns.WaypointAll({ { mapID = 1453, x = 0.5, y = 0.5, who = "Alpha" }, { mapID = 1453, x = 0.6, y = 0.6, who = "Beta" } })
+  assert(#planned == 1 and #tomtom == 1, "group: Polestar gets the first NPC, TomTom the rest")
+  planned, tomtom = {}, {}
+  Polestar.Nav.journey.PlanTo = function() return false end
+  ns.Waypoint({ mapID = 1453, x = 0.5, y = 0.5, who = "Gamma", recipe = "R3" })
+  assert(#tomtom == 1, "no route in Polestar: TomTom")
+  Polestar, TomTom, GetTime = nil, savedTT, savedGT
 end
 
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one

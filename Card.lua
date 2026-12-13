@@ -420,6 +420,11 @@ local function Build()
     card:Hide()
     Backdrop(card)
     MakeDraggable(card)
+    if ns.db and ns.db.cardScale then card:SetScale(ns.db.cardScale) end
+    -- BlizzMove players can scale it their usual way too (keeping the card's own dragging)
+    if BlizzMoveAPI and BlizzMoveAPI.RegisterAddOnFrames then
+        pcall(BlizzMoveAPI.RegisterAddOnFrames, BlizzMoveAPI, { OneMoreThing = { OneMoreThingCard = { NonDraggable = true } } })
+    end
 
     -- Escape: like "Later" (shrinks to the small reminder if you keep one, else closes)
     if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingCard") end
@@ -510,6 +515,13 @@ local function Build()
     card.showAll:Hide()
     if card.EnableMouseWheel then card:EnableMouseWheel(true) end
     card:SetScript("OnMouseWheel", function(_, delta)
+        -- Ctrl + wheel scales the card (issue #4), remembered
+        if IsControlKeyDown and IsControlKeyDown() then
+            local scale = math.max(0.7, math.min(1.5, (ns.db.cardScale or 1) + delta * 0.05))
+            ns.db.cardScale = math.floor(scale * 100 + 0.5) / 100
+            card:SetScale(ns.db.cardScale)
+            return
+        end
         if not expanded then return end
         offset = offset - delta
         Layout()
@@ -1051,6 +1063,7 @@ end
 -- For the tests (tests/harness.lua)
 ns._SubLine = SubLine
 function ns._CardItems() return lastItems end
+function ns._CardFrame() return card end
 function ns._CardDrawn() return lastDrawn, card:GetHeight() end
 function ns._Scroll(delta) card:GetScript("OnMouseWheel")(card, delta) end
 function ns._ShowAll(on) expanded, offset = on and true or false, 0; Layout() end
