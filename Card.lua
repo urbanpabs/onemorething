@@ -800,6 +800,14 @@ function Layout()  -- (the local declared at the top)
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     if laterCount > 0 then summary = summary .. ", " .. laterCount .. " for later" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
+    -- a long summary wraps to a second line inside the card, and the list moves down to fit
+    -- (it ran past the edge in Stormwind, Dec 13). The title starts 40 in; the gear and close
+    -- buttons take the top right, but the second line sits below them.
+    card.subtitle:SetWidth(W() - 40 - 16)
+    card.subtitle:SetJustifyH("LEFT")
+    card.subtitle:SetWordWrap(true)
+    if card.subtitle.SetMaxLines then card.subtitle:SetMaxLines(2) end
+    local headExtra = (card.subtitle:GetStringHeight() or 14) > 18 and 13 or 0
 
     -- Compact: the list below the bar is only the open category's (or nothing)
     local compact = ns.db.compactCard and not currentList.demo
@@ -819,7 +827,7 @@ function Layout()  -- (the local declared at the top)
             local n = #byKey[tab.key]
             if n > 0 then
                 tab:ClearAllPoints()
-                tab:SetPoint("TOPLEFT", x, -50)
+                tab:SetPoint("TOPLEFT", x, -50 - headExtra)
                 tab.count:SetText(tostring(n))
                 tab.border:SetShown(compactTab == tab.key)
                 tab:Show()
@@ -947,7 +955,8 @@ function Layout()  -- (the local declared at the top)
         while last > 1 and not Content(items[last]) do last = last - 1 end
     end
 
-    local y = compact and (-48 - TABS_HEIGHT) or -48
+    local top = -48 - headExtra
+    local y = compact and (top - TABS_HEIGHT) or top
     local drawn = {}                  -- what this layout put on the card, top to bottom (for the tests)
     local rowIndex, groupIndex, shownRows = 0, 0, 0
     for i = first, math.min(last, #items) do
@@ -1038,7 +1047,7 @@ function Layout()  -- (the local declared at the top)
     if expanded then
         local total = 0
         for _, it in ipairs(items) do total = total + it.h end
-        if total > VIEW_HEIGHT then y = math.min(y, -48 - VIEW_HEIGHT) end
+        if total > VIEW_HEIGHT then y = math.min(y, top - (compact and TABS_HEIGHT or 0) - VIEW_HEIGHT) end
     end
 
     local displayRows = 0
@@ -1234,6 +1243,11 @@ end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
 function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() } end end return out end
 function ns._PillFrame() return pill end
+function ns._RowTop()   -- (tests: where the first thing under the header sits; the y of its last SetPoint)
+    local f = card.sections[1].line:IsShown() and card.sections[1].line or rows[1]
+    local p = f and f._points and f._points[#f._points]
+    return p and p[#p]
+end
 function ns._Tabs() local out = {} for _, t in ipairs(card.tabs) do if t:IsShown() then out[#out + 1] = { key = t.key, count = t.count:GetText(), open = t.border:IsShown(), button = t } end end return out end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The summary line under the title stays inside the card: when there's a lot here (Stormwind!), it wraps to a second line and the list moves down to fit.
 - New option, Compact card: the card arrives as one slim line saying what's here, with a button for each category (recipes, and recipes in the mail). Click one to open just that list, click it again to fold it away. Turn it on in settings: "Compact card: a slim bar, lists on a click".
 - Later shrinks the card back to the small round reminder in the same spot every time. The reminder keeps its own place: moving or resizing the card doesn't move it, and you can drag it wherever you like.
 - A recipe in the mail to another character now shows that character's collection bar on its profession heading too.

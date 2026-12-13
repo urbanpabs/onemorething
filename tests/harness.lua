@@ -41,7 +41,13 @@ local function Obj(kind)
       CreateAnimationGroup = function(s) return Obj("ag") end,
       CreateAnimation = function(s) return Obj("anim") end,
       IsMouseOver = function() return false end,
-      GetStringHeight = function() return 14 end,
+      -- one line is 14; a string wider than its set width wraps to more lines, like the game's
+      GetStringHeight = function(s)
+        local w = s._w
+        if not w or w <= 0 or s._wrap == false then return 14 end
+        local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ")
+        return 14 * math.max(1, math.ceil(#t * 6.5 / w))
+      end,
       -- about 6.5 points a letter at the card's font, color codes and textures left out
       GetStringWidth = function(s) local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ") return #t * 6.5 end,
       RegisterEvent = function(s, e) local ev = rawget(s, "_events") or {}; rawset(s, "_events", ev); ev[e] = true end,
@@ -1947,6 +1953,37 @@ do
   ns.db.pos, ns.db.pillPos, ns.db.keepPill = savedPos, savedPill, savedKeep
 end
 print("PILL STAYS PASSED")
+
+-- The summary line stays inside the card: a long one wraps to a second line and the list
+-- moves down to make room (Paula, Dec 13, Stormwind: it ran past the edge)
+do
+  local function R(name, extra)
+    local e = { kind = "vendor", recipe = name, prof = "Cooking", rank = 80, req = 75, ready = true, who = "x", ignoreKey = "sum:" .. name }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local long = { R("A"), R("B", { ready = false }), R("C", { forAlt = "Rime", mailed = "Rime", alts = { { name = "Rime" } } }),
+    R("D", { sale = true, forAlt = "sale", alts = {} }), R("F", { forAlt = "Rime", alts = { { name = "Rime" } } }) }
+  -- wide: one line
+  local savedWidth = ns.db.cardWidth
+  ns.db.cardWidth = 720
+  ns.ShowCard(long, "Stormwind City")
+  local c = ns._CardFrame()
+  c:SetWidth(720)
+  ns.RefreshCardList(long)
+  assert(c.subtitle:GetStringHeight() <= 18, "wide card: the summary fits on one line")
+  local wideTop = ns._RowTop()
+  -- narrow: two lines, and everything below moves down
+  ns.db.cardWidth = nil
+  c:SetWidth(380)
+  ns.RefreshCardList(long)
+  assert(c.subtitle:GetWidth() > 0 and c.subtitle:GetWidth() <= c:GetWidth() - 40, "the summary has the card's width, less its margins")
+  assert(c.subtitle:GetStringHeight() > 18, "narrow card: Stormwind's summary wraps to two lines")
+  assert(ns._RowTop() < wideTop, "the list starts lower to make room: " .. tostring(ns._RowTop()) .. " vs " .. tostring(wideTop))
+  ns.db.cardWidth = savedWidth
+  ns.HideAll()
+end
+print("SUMMARY FITS PASSED")
 
 -- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
 -- category's list when you open it. Mail rows have their own button.
