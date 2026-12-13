@@ -2255,6 +2255,17 @@ do
   assert(#tabs == 2 and tabs[1].key == "recipes" and tabs[1].count == "2" and tabs[2].key == "mail" and tabs[2].count == "2",
     "two buttons: 2 recipes, 2 in the mail")
   assert(#ns._RowNames() == 0, "arrival: just the bar, no rows")
+  -- settings sits at the end of the row, and the corner gear steps aside (Paula, Dec 13)
+  assert(c.tabGear:IsShown() and not c.gear:IsShown(), "compact: settings next to the envelope, not in the corner")
+  local gp = c.tabGear._points[#c.tabGear._points]
+  local lastTab = tabs[#tabs].button._points[#tabs[#tabs].button._points]
+  assert(gp[2] > lastTab[2], "settings comes after the last category button")
+  local opened
+  local realOpen = ns.OpenSettings
+  ns.OpenSettings = function() opened = true end
+  c.tabGear:GetScript("OnClick")(c.tabGear)
+  assert(opened, "it opens settings")
+  ns.OpenSettings = realOpen
   assert(not c.doneButton:IsShown() and not c.allButton:IsShown(), "the slim bar has no footer")
   local slimHeight = c:GetHeight()
   assert(slimHeight < 120, "slim: " .. slimHeight)
@@ -2286,6 +2297,7 @@ do
   ns.db.compactCard = false
   ns.ShowCard(list, "Darkshore")
   assert(#ns._Tabs() == 0 and #ns._RowNames() == 4, "setting off: full card")
+  assert(c.gear:IsShown() and not c.tabGear:IsShown(), "full card: the gear is back in the corner")
   ns.db.compactCard = saved
   ns.HideAll()
 end

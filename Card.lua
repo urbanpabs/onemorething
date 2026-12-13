@@ -650,6 +650,20 @@ local function Build()
         tab:Hide()
         card.tabs[i] = tab
     end
+    -- and settings, at the end of the row (Paula, Dec 13: "next to the envelope"); the gear in
+    -- the corner steps aside while the card is compact
+    card.tabGear = CreateFrame("Button", nil, card)
+    card.tabGear:SetSize(32, 32)
+    card.tabGear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
+    card.tabGear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    card.tabGear:SetScript("OnClick", function() ns.OpenSettings() end)
+    card.tabGear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Settings", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    card.tabGear:SetScript("OnLeave", GameTooltip_Hide)
+    card.tabGear:Hide()
 
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
@@ -826,6 +840,8 @@ function Layout()  -- (the local declared at the top)
     local full = currentList
     local list = full
     for _, tab in ipairs(card.tabs) do tab:Hide() end
+    card.tabGear:Hide()
+    card.gear:SetShown(not compact)
     if compact then
         local recipes, mail = {}, {}
         for _, e in ipairs(full) do
@@ -846,6 +862,9 @@ function Layout()  -- (the local declared at the top)
                 x = x + 42
             end
         end
+        card.tabGear:ClearAllPoints()
+        card.tabGear:SetPoint("TOPLEFT", x, -50 - headExtra)
+        card.tabGear:Show()
     end
     local sReady, sAlt, sNew, sSale, sDungeon, sMailed, sLater, sSoon = Counts(list)
     currentList = list   -- (the sections below read the shown list; put back at the end)
