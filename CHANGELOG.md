@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.6
 
 - Two more data sources, both from other Forever addons (MIT): What's Training? by Sveng and AllTheThings. Thank you!
 - Quests that teach recipes show near whoever starts them, with the quest's name and level, like Forever's "Camping 101" in every starting area (Mana Well, Incense Candle, Fish Bowl...), until you've done the quest.
