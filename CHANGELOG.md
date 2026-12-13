@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.2
 
 - Trainer recipes you've seen say which part of the trainer's window they're in, like "under Reagents", since those sections can be folded shut.
 - The small reminder is now a round button with the pin, like a minimap button, with a count of what's waiting. Hover it to see what's there; click to open, right-click when you're done.
