@@ -8,6 +8,7 @@ geterrorhandler = function()
   return function(msg) UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = msg; print("UNEXPECTED ERROR: " .. tostring(msg)) end
 end
 NOOP_FN = function() return nil end
+date = os.date   -- the game has Lua's date() as a global (taught Dec 12: holiday vendors)
 NOOP = {}
 for name in ("SetSize SetTexture SetWidth SetJustifyH SetWordWrap ClearAllPoints RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText"):gmatch("%S+") do NOOP[name] = true end
 local function Obj(kind)
@@ -195,6 +196,35 @@ assert(has("Enchant Boots - Stamina") and not has("Enchant Boots - Stamina").rea
 assert(ns.me.knownProf["Enchanting"], "enchanting window read via seed names")
 local seeded = 0 for _, e in ipairs(list) do if e.builtIn then seeded = seeded + 1 end end
 print("SEEDED ROWS IN SW (Enchanting only): " .. seeded)
+-- Holiday vendors (Khole Jinglepocket, Dec 12): only on the card during their holiday,
+-- by the realm's calendar (Winter Veil: Dec 15 6:00 to Jan 2 6:00)
+do
+  local H = ns.HolidayOpen
+  assert(H, "ns.HolidayOpen exists")
+  assert(not H("winterveil", { month = 12, monthDay = 12, hour = 10 }), "Dec 12: not yet")
+  assert(not H("winterveil", { month = 12, monthDay = 15, hour = 5 }), "Dec 15 5:00: not yet")
+  assert(H("winterveil", { month = 12, monthDay = 15, hour = 6 }), "Dec 15 6:00: open")
+  assert(H("winterveil", { month = 1, monthDay = 1, hour = 23 }), "Jan 1: open")
+  assert(not H("winterveil", { month = 1, monthDay = 2, hour = 6 }), "Jan 2 6:00: over")
+  assert(H(nil) and H("someday-unknown"), "not a holiday vendor, or one we don't know: shown")
+  -- A built-in vendor row in Stormwind, marked as a Winter Veil vendor for this test
+  local row
+  for _, e in ipairs(list) do if e.builtIn and e.kind == "vendor" and e.npcKey then row = e break end end
+  assert(row, "a built-in vendor row in Stormwind")
+  local v = ns.SEED.vendors[tonumber(row.npcKey:match("%d+"))]
+  local function shows()
+    for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.npcKey == row.npcKey and e.itemID == row.itemID then return true end end
+  end
+  v[5] = "winterveil"
+  C_DateAndTime = { GetCurrentCalendarTime = function() return { month = 12, monthDay = 12, hour = 10, minute = 0 } end }
+  assert(not shows(), "Winter Veil vendor hidden before the holiday")
+  C_DateAndTime.GetCurrentCalendarTime = function() return { month = 12, monthDay = 16, hour = 10, minute = 0 } end
+  assert(shows(), "Winter Veil vendor shown during the holiday")
+  v[5] = nil; C_DateAndTime = nil
+  assert(Data_HolidayCheck == nil)
+  -- The built-in data marks the Smokywood Pastures vendors
+  assert(ns.SEED.vendors[13435] and ns.SEED.vendors[13435][5] == "winterveil", "Khole Jinglepocket is a Winter Veil vendor")
+end
 -- Ironforge: built-in only; Tailoring and Cooking not read yet -> unread hint
 local ifl = ns.Errands(1455, "Ironforge")
 print("IRONFORGE rows " .. #ifl .. ", unread: " .. table.concat(ifl.unread, ", "))

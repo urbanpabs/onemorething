@@ -373,6 +373,14 @@ if netDir then
     end
   end
   print("ForeverDB.net: vendors from later game versions, dropped", goneVendors)
+  -- Holiday vendors only stand in town during their holiday (Khole Jinglepocket in Stormwind,
+  -- Dec 12: Winter Veil starts Dec 15). Mark them so the card only shows them then.
+  local seasonal = 0
+  for npc, v in pairs(vendors) do
+    local n = net.npcs and net.npcs[npc]
+    if n and n[2] == "Smokywood Pastures" then v[5] = "winterveil"; seasonal = seasonal + 1 end
+  end
+  print("ForeverDB.net: holiday vendors marked (Winter Veil only)", seasonal)
   print("ForeverDB.net: trainer skills taken from it", skillFromNet, "skills from where they turn yellow", skillFromYellow,
     "vendor recipes it marks as not in Forever, dropped", dropped)
 end
@@ -479,13 +487,13 @@ w("S.items = {")
 local keys = {} for k in pairs(items) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local r = items[k] w("[" .. k .. "]={" .. q(r[1]) .. "," .. r[2] .. "," .. r[3] .. "},") end
 w("}")
-w("-- [npcID] = { name, faction (A, H, AH or empty), spots { {map, x, y} }, recipes { {itemID, prof, skill, copper, limited, price seen in Forever (1) or list price (0), recipe spellID taught, yellow from, gray from} } }")
+w("-- [npcID] = { name, faction (A, H, AH or empty), spots { {map, x, y} }, recipes { {itemID, prof, skill, copper, limited, price seen in Forever (1) or list price (0), recipe spellID taught, yellow from, gray from} } , holiday (only there during it: winterveil) }")
 w("S.vendors = {")
 keys = {} for k in pairs(vendors) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do
   local v = vendors[k]
   local rows = {} for _, r in ipairs(v[4]) do rows[#rows+1] = "{" .. table.concat(r, ",") .. "}" end
-  w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
+  w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}" .. (v[5] and ("," .. q(v[5])) or "") .. "},")
 end
 w("}")
 w("-- [trainer spellID] = { name, prof, skill, copper, level, recipe spellID it teaches, yellow from, gray from, skill cap (profession ranks only, else 0), skill confirmed (1: two sources agree or a player saw it) }")
@@ -506,7 +514,7 @@ keys = {} for k in pairs(drops) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do
   local v = drops[k]
   local rows = {} for _, r in ipairs(v[4]) do rows[#rows+1] = "{" .. table.concat(r, ",") .. "}" end
-  w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
+  w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}" .. (v[5] and ("," .. q(v[5])) or "") .. "},")
 end
 w("}")
 print("mobs with recipe drops", nd, "drop rows", ndi)

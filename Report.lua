@@ -4,6 +4,11 @@
 local ADDON, ns = ...
 
 local ISSUES = "https://github.com/urbanpabs/onemorething/issues/new"
+-- GitHub asks for an account before it shows the form (a player hit that, Dec 12), so the
+-- copy-and-paste way is offered right alongside
+local BUG_HOW = "The link is already selected: press |cffffd100Ctrl+C|r, paste it into your browser and press Submit."
+    .. " It needs a free GitHub account. No account? Press |cffffd100Copy the report instead|r and paste it"
+    .. " in a comment on our CurseForge page. No names are in it. Thank you!"
 
 local function Clean(v) if ns.Clean then return ns.Clean(v) end return v end
 
@@ -172,8 +177,7 @@ local function Build()
     how:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     how:SetWidth(528)
     how:SetJustifyH("LEFT")
-    how:SetText("The link is already selected: press |cffffd100Ctrl+C|r, paste it into your browser and press Submit."
-        .. " Everything is filled in for you, and no names are in it. Thank you!")
+    how:SetText(BUG_HOW)
 
     frame.link = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
     frame.link:SetSize(520, 22)
@@ -213,8 +217,7 @@ local function Build()
     close:SetScript("OnClick", function() frame:Hide() end)
 end
 
-local BUG_HOW = "The link is already selected: press |cffffd100Ctrl+C|r, paste it into your browser and press Submit."
-    .. " Everything is filled in for you, and no names are in it. Thank you!"
+
 
 function ns.ShowBugReport()
     if not frame then Build() end

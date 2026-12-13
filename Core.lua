@@ -657,6 +657,26 @@ end
 -- A vendor recipe you could resell: what it fetches on the AH after the 5% cut, minus what it
 -- costs here. Only for recipes that don't bind and cost plain gold; only when it's a gain.
 local AH_CUT = 0.05
+-- Holiday vendors stand in town only during their holiday (Khole Jinglepocket in Stormwind
+-- showed on Dec 12; Winter Veil starts Dec 15). Dates are the realm's calendar, opening and
+-- closing at 6:00 like the game's events. A holiday we don't know: shown, as before.
+local HOLIDAYS = {
+    winterveil = { from = { 12, 15, 6 }, to = { 1, 2, 6 } },   -- Dec 15 6:00 to Jan 2 6:00
+}
+function ns.HolidayOpen(holiday, now)
+    local h = holiday and HOLIDAYS[holiday]
+    if not h then return true end
+    if not now then
+        now = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
+        if not now then local t = date("*t"); now = { month = t.month, monthDay = t.day, hour = t.hour } end
+    end
+    local function n(m, d, hr) return m * 10000 + d * 100 + hr end
+    local at = n(now.month, now.monthDay, now.hour or 0)
+    local from, to = n(h.from[1], h.from[2], h.from[3]), n(h.to[1], h.to[2], h.to[3])
+    if from <= to then return at >= from and at < to end
+    return at >= from or at < to   -- runs over the new year
+end
+
 -- The built-in price for a vendor recipe (the cheapest vendor's), for scans saved before
 -- they kept the plain gold price
 local seedPrice
@@ -998,8 +1018,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     end
 
     -- Your own scans
+    local seedVendors = ns.SEED and ns.SEED.vendors or {}
     for key, vendor in pairs(db.vendors) do
-        if (vendor.mapID == mapID and Here(mapID, vendor.x, vendor.y)) or (zone and vendor.zone == zone and vendor.mapID ~= mapID) then
+        local seed = seedVendors[tonumber(key:match("^npc(%d+)$") or 0)]
+        if ((vendor.mapID == mapID and Here(mapID, vendor.x, vendor.y)) or (zone and vendor.zone == zone and vendor.mapID ~= mapID))
+            and ns.HolidayOpen(seed and seed[5]) then
             vendor.key = key
             for itemID, item in pairs(vendor.items or {}) do
                 item.itemID = itemID
@@ -1020,7 +1043,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local S = ns.SEED
     if S then
         for npcID, v in pairs(S.vendors) do
-            if not db.vendors["npc" .. npcID] and FactionOK(v[2]) then
+            if not db.vendors["npc" .. npcID] and FactionOK(v[2]) and ns.HolidayOpen(v[5]) then
                 local x, y = SeedSpot(v[3], mapID)
                 if x and Here(mapID, x, y) then
                     local place = { name = v[1], mapID = mapID, x = x, y = y, key = "npc" .. npcID }

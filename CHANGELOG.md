@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Settings: the "worth at least" amount fits inside the page again (its + button ran past the edge).
+- Winter Veil vendors (Smokywood Pastures) only show on the card during Winter Veil (Dec 15 to Jan 2), not before it starts.
+- Report a bug: says the link needs a free GitHub account, and that you can paste the report in a CurseForge comment instead.
 
 ## v0.10.2
 
