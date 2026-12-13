@@ -973,6 +973,17 @@ do
   for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do if e.newChar and e.ignoreKey == watched.ignoreKey then again = e end end
   assert(again and again.pinned, "a new-character row stays starred")
   ns.TogglePin(watched)
+  -- bought for a character you haven't made yet: the row says where you have it (Paula, Dec 13)
+  if watched.itemID then
+    local realCount = C_Item.GetItemCount
+    C_Item.GetItemCount = function(id, withBank) return (id == watched.itemID and withBank) and 1 or 0 end
+    local held
+    for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do if e.ignoreKey == watched.ignoreKey then held = e end end
+    assert(held and held.held == "bank" and ns._SubLine(held):find("you have it in your bank", 1, true), "new character: you have it in your bank")
+    C_Item.GetItemCount = realCount
+  end
+  assert(ns._SubLine({ kind = "vendor", recipe = "x", who = "y", forAlt = "new", newChar = true, held = "bags" }):find("you have it in your bags", 1, true),
+    "new character: you have it in your bags")
   ns.db.watchProfs.Leatherworking, ns.db.forNew = nil, false
   ns.db.includeDrops = false
   for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do assert(e.kind ~= "drop", "drops off") end
@@ -2064,88 +2075,96 @@ do
 end
 print("TWO LOOKS PASSED")
 
--- Mailed, then auctioned or sold instead of learned (Paula, Dec 13: Iron Shield Spike went to
--- Rime, who has no Blacksmithing, and she put it up for auction)
+-- Mailed recipes: the card says only what it has seen happen (Paula, Dec 13: "we don't want to
+-- assume they will sell"). Iron Shield Spike went to Rime, who has no Blacksmithing; she might
+-- keep it, bank it, sell it or auction it.
 do
   local realPrint, realSend, realItem = ns.Print, GetSendMailItem, C_Item.GetItemCount
   local said
   ns.Print = function(m) said = m end
-  C_Item.GetItemCount = function() return 0 end
+  local bags, bank = {}, {}
+  C_Item.GetItemCount = function(id, withBank) return (bags[id] or 0) + (withBank and (bank[id] or 0) or 0) end
   local savedSent = ns.db.sent
   ns.db.sent = {}
   ns.db.chars["Rime-Test"] = { name = "Rime", profs = { Enchanting = { rank = 192 }, Tailoring = { rank = 157 } },
     knownProf = { Enchanting = true }, known = {}, knownIDs = {} }
-  -- find a Blacksmithing plan and an Enchanting formula in the data
   local bsID, enID
-  for id, it in pairs(ns.SEED.items) do
+  for id in pairs(ns.SEED.items) do
     local info = ns.RecipeInfoForItem(id)
     if info and info.prof == "Blacksmithing" and not bsID then bsID = id end
     if info and info.prof == "Enchanting" and not enID then enID = id end
   end
   local function Mail(id) GetSendMailItem = function(i) if i == 1 then return "x", id, 0, 1, 1 end end; ns.OnSendMail("Rime Amperwhistle"); ns.OnMailSent() end
-  Mail(bsID)
-  local bs = ns.db.sent[bsID .. ":rime"]
-  assert(bs and bs.forSale, "Rime has no Blacksmithing: sent to sell")
-  assert(said:find("to sell", 1, true), "said so: " .. said)
-  Mail(enID)
-  local en = ns.db.sent[enID .. ":rime"]
-  assert(en and not en.forSale, "Rime has Enchanting: sent to learn")
-  local function MailRow(id)
-    for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.37, 0.44)) do if e.kind == "mail" and e.itemID == id then return e end end
+  Mail(bsID); Mail(enID)
+  local bs, en = ns.db.sent[bsID .. ":rime"], ns.db.sent[enID .. ":rime"]
+  assert(bs.noProf and not en.noProf, "Rime can't learn the plans (no Blacksmithing), can learn the formula")
+  assert(not said:find("sell", 1, true), "never says she'll sell it: " .. said)
+  local function Line(id)
+    for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.37, 0.44)) do if e.kind == "mail" and e.itemID == id then return ns._SubLine(e) end end
   end
-  assert(ns._SubLine(MailRow(bsID)):find("mailed to Rime to sell", 1, true), "the row: to sell")
-  assert(ns._SubLine(MailRow(enID)):find("waiting for them to learn it", 1, true), "the row: to learn")
-  -- on Rime: no "learn it" reminder for the one to sell
+  local function Has(id, text) local l = Line(id) or "(no row)"; assert(l:find(text, 1, true), text .. " / got: " .. l) end
+  Has(bsID, "mailed to Rime"); assert(not Line(bsID):find("learn", 1, true), "plans: no talk of learning")
+  Has(enID, "mailed to Rime, waiting for them to learn it")
+  -- on Rime
   local myName = ns.me.name
   ns.me.name = "Rime"
   local reminders = {}
   ns.Print = function(m) reminders[#reminders + 1] = m end
   ns.CheckSentToMe()
   local text = table.concat(reminders, "\n")
-  assert(not text:find(bs.recipe, 1, true) and text:find(en.recipe, 1, true), "a reminder only for the one to learn")
-  -- Rime auctions the formula (old auction window: the sell slot, then PostAuction)
+  assert(not text:find(bs.recipe, 1, true) and text:find(en.recipe, 1, true), "a learn reminder only for the one she can learn")
   ns.Print = function(m) said = m end
+  -- still in the mail, then picked up, then banked
+  GetInboxNumItems = function() return 1 end
+  GetInboxItemLink = function(i, a) if a == 1 then return "|Hitem:" .. bsID .. ":|h" elseif a == 2 then return "|Hitem:" .. enID .. ":|h" end end
+  ns.OnInbox()
+  ns.me.name = myName; Has(bsID, "mailed to Rime"); ns.me.name = "Rime"
+  bags[bsID], bags[enID] = 1, 1
+  GetInboxNumItems = function() return 0 end
+  ns.OnInbox()
+  ns.me.name = myName; Has(bsID, "in Rime's bags"); Has(enID, "in Rime's bags, not learned yet"); ns.me.name = "Rime"
+  bags[bsID], bank[bsID] = nil, 1
+  ns.ObserveSent()
+  ns.me.name = myName; Has(bsID, "in Rime's bank"); assert(not Line(bsID):find("not learned", 1, true), "plans: no 'not learned yet'"); ns.me.name = "Rime"
+  -- she auctions the formula (old window: sell slot, then PostAuction)
   local realSell = GetAuctionSellItemInfo
   GetAuctionSellItemInfo = function() return ns.SEED.items[enID][1] end
   ns.OnSellSlot()
+  bags[enID] = nil
   ns.OnAuctionPosted(nil, ns.SEED.items[enID][1])
   assert(en.auctioned, "auctioned: noted")
-  -- the new auction window: by the item's place in the bags
-  local realGetID = C_Item.GetItemID
-  C_Item.GetItemID = function() return bsID end
-  ns.OnAuctionPosted(bsID, nil)
-  assert(bs.auctioned, "auctioned by item: noted")
-  ns.me.name = myName
-  assert(ns._SubLine(MailRow(enID)):find("Rime put it up for auction instead of learning it", 1, true), "the sender sees it")
-  -- at Rime's mailbox: a recipe to sell that's gone from the mail, bags and bank was sold
-  bs.auctioned = nil
-  ns.me.name = "Rime"
-  GetInboxNumItems = function() return 0 end
+  ns.me.name = myName; Has(enID, "Rime put it up for auction instead of learning it"); ns.me.name = "Rime"
+  -- the plans: taken out of the bank and sold to a vendor (on the buyback tab)
+  bank[bsID] = nil
+  GetNumBuybackItems = function() return 1 end
+  GetBuybackItemLink = function(i) return "|Hitem:" .. bsID .. ":|h" end
+  ns.OnMerchantBuyback()
+  assert(bs.vendored, "sold to a vendor: noted")
+  ns.me.name = myName; Has(bsID, "Rime sold it to a vendor"); ns.me.name = "Rime"
+  -- gone without a trace (mailed on, traded): said only for one she can't learn
+  bs.vendored, bs.where = nil, "bags"
+  GetNumBuybackItems = function() return 0 end
   ns.OnInbox()
-  assert(bs.gone, "sold: noted")
-  -- a recipe to learn that left the bags isn't guessed at (it may have been learned)
-  en.auctioned = nil
+  assert(bs.gone, "gone: noted")
+  en.auctioned, en.where, en.held = nil, "bags", true
   ns.OnInbox()
-  assert(not en.gone, "never guesses for one to learn")
-  ns.me.name = myName
-  assert(ns._SubLine(MailRow(bsID)):find("Rime sold or auctioned it", 1, true), "the sender sees it was sold")
+  assert(not en.gone, "never guesses for one she can learn (learning it empties the bags too)")
+  ns.me.name = myName; Has(bsID, "Rime doesn't have it anymore")
   -- a day later the row has said so long enough
   bs.gone = time() - 2 * 86400
-  assert(not MailRow(bsID) and not ns.db.sent[bsID .. ":rime"], "a day later: gone from the card")
-  -- the hooks themselves: posting through the game's functions reaches us (the game's
-  -- hooksecurefunc runs our function after theirs)
+  assert(not Line(bsID) and not ns.db.sent[bsID .. ":rime"], "a day later: gone from the card")
+  -- the hooks themselves: posting through the game's functions reaches us
   hooksecurefunc = function(a, b, c)
     if type(a) == "table" then local orig = a[b]; a[b] = function(...) orig(...); c(...) end
     else local orig = _G[a]; _G[a] = function(...) orig(...); b(...) end end
   end
   PostAuction = function() end
-  local realAH = C_AuctionHouse
+  local realAH, realGetID = C_AuctionHouse, C_Item.GetItemID
   C_AuctionHouse = { PostItem = function() end, PostCommodity = function() end }
   ns.HookAuctions()
-  en.auctioned, bs.gone = nil, nil
   ns.db.sent[bsID .. ":rime"] = bs
+  bs.gone, bs.auctioned, en.auctioned = nil, nil, nil
   ns.me.name = "Rime"
-  GetAuctionSellItemInfo = function() return ns.SEED.items[enID][1] end
   ns.OnSellSlot()
   PostAuction(100, 200, 1)
   assert(en.auctioned, "PostAuction (old window): noted")
@@ -2153,13 +2172,14 @@ do
   C_AuctionHouse.PostItem({ bagID = 0, slotIndex = 1 }, 1, 1, 100, 200)
   assert(bs.auctioned, "C_AuctionHouse.PostItem (new window): noted")
   ns.me.name = myName
+  Has(bsID, "Rime put it up for auction"); assert(not Line(bsID):find("instead of learning", 1, true), "plans: just auctioned")
   hooksecurefunc, PostAuction, C_AuctionHouse = nil, nil, realAH
   ns.Print, GetSendMailItem, C_Item.GetItemCount, GetAuctionSellItemInfo, C_Item.GetItemID = realPrint, realSend, realItem, realSell, realGetID
-  GetInboxNumItems = nil
+  GetInboxNumItems, GetInboxItemLink, GetNumBuybackItems, GetBuybackItemLink = nil, nil, nil, nil
   ns.db.chars["Rime-Test"] = nil
   ns.db.sent = savedSent
 end
-print("AUCTIONED INSTEAD OF LEARNED PASSED")
+print("MAILED: ONLY WHAT WE SAW PASSED")
 
 -- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
 -- category's list when you open it. Mail rows have their own button.

@@ -408,10 +408,15 @@ end
 -- (Paula, Dec 13: Rime auctioned the Iron Shield Spike instead of learning it)
 function ns.MailedLine(e)
     local who = e.mailed or "?"
-    if e.mailStatus == "auctioned" then return "|cffffb347" .. who .. " put it up for auction instead of learning it|r" end
-    if e.mailStatus == "gone" then return "|cffffb347" .. who .. " sold or auctioned it|r" end
-    if e.mailStatus == "sale" then return "|cff9d9d9dmailed to " .. who .. " to sell|r" end
-    return "|cff9d9d9dmailed to " .. who .. ", waiting for them to learn it|r"
+    local learn = e.mailLearn ~= false
+    local st = e.mailStatus
+    if st == "auctioned" then return "|cffffb347" .. who .. " put it up for auction" .. (learn and " instead of learning it" or "") .. "|r" end
+    if st == "vendored" then return "|cffffb347" .. who .. " sold it to a vendor|r" end
+    if st == "gone" then return "|cffffb347" .. who .. " doesn't have it anymore|r" end
+    local still = learn and ", not learned yet" or ""
+    if st == "bank" then return "|cff9d9d9din " .. who .. "'s bank" .. still .. "|r" end
+    if st == "bags" then return "|cff9d9d9din " .. who .. "'s bags" .. still .. "|r" end
+    return "|cff9d9d9dmailed to " .. who .. (learn and ", waiting for them to learn it" or "") .. "|r"
 end
 
 local function SubLine(e)
@@ -466,6 +471,7 @@ local function SubLine(e)
         elseif not e.newChar then
             line = "|cff80c0ff" .. (e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         end
+        if e.newChar and e.held then line = "|cff80c0ffyou have it in your " .. e.held .. "|r  ·  " .. line end
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
