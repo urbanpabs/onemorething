@@ -100,7 +100,10 @@ local RIGHT_X = 450
 -- The right column's room, in points: anything wider runs past the panel's edge
 -- (the "worth at least" stepper's + button did, Dec 12, 2026). The tests check it.
 local RIGHT_WIDTH = 230
-ns.SettingsLayout = { rightWidth = RIGHT_WIDTH }
+-- The page's height, in points (from Paula's screenshot, Dec 12: the right column ran into the
+-- buttons at the bottom), and where the right column has to stop: above the line over the buttons
+local PAGE_HEIGHT, TOP_ROOM, BOTTOM_ROOM = 600, 72, 36 + 30 + 8
+ns.SettingsLayout = { rightWidth = RIGHT_WIDTH, rightHeight = PAGE_HEIGHT - TOP_ROOM - BOTTOM_ROOM }
 
 local function Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -234,7 +237,7 @@ local function BuildPanel()
     controls.forSale = Checkbox(panel, "Selling on the auction house",
         "Vendor recipes from any profession that you could buy here and resell, after the 5% cut. Needs Auctionator's prices.",
         function() return db.forSale end, function(v) db.forSale = v end)
-    controls.saleMin = Stepper(panel, "worth at least", 10, 1000, 10,
+    controls.saleMin = Stepper(panel, "at least", 10, 1000, 10,
         function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
         function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80)
     ns.SettingsLayout.saleMin = controls.saleMin
@@ -394,11 +397,14 @@ local function BuildPanel()
         for name in pairs(profs) do names[#names + 1] = name end
         table.sort(names)
         for _, box in ipairs(profBoxes) do box:Hide() end
-        local list = { self.profHeader }
+        local list = {}
         -- with the watch list open, it takes this space (the settings page has room for one list)
         if watchOpen and db.forNew then names = {} end
         -- and with More options open, those take the bottom of the page: keep this column short
         if advOpen then names = {} end
+        -- the heading only over a list (it showed empty while the picks took its place)
+        self.profHeader:SetShown(#names > 0)
+        if #names > 0 then list[1] = self.profHeader end
         for i, name in ipairs(names) do
             local box = profBoxes[i]
             if not box then
@@ -435,6 +441,7 @@ local function BuildPanel()
                     local box = watchBoxes[i]
                     if not box then
                         box = Checkbox(self, name, nil, function() return true end, function() end)
+                        box:SetSize(22, 22)   -- a little smaller: nine of them have to fit above "Shortcut"
                         watchBoxes[i] = box
                     end
                     box.label:SetText(name)
@@ -483,6 +490,7 @@ local function BuildPanel()
         ns.SettingsLayout.rightList = list
     end
 
+    ns.SettingsLayout.OpenPicks = function() watchOpen, advOpen = true, false; panel:Refresh() end   -- (tests)
     panel:SetScript("OnShow", function(self) self:Refresh() end)
     ns.panel = panel
 

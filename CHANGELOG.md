@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Settings: the "worth at least" amount fits inside the page again (its + button ran past the edge).
+- Settings: the resale minimum ("at least") fits inside the page again, and the right column no longer runs into the buttons at the bottom when you pick professions for a new character.
 - Winter Veil vendors (Smokywood Pastures) only show on the card during Winter Veil (Dec 15 to Jan 2), not before it starts.
 - The card can be made wider: drag its bottom-right corner. It remembers the width.
 - Escape puts the card away (to the small reminder if you keep one).

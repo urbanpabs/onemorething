@@ -407,6 +407,36 @@ do
     end
   end
 end
+-- The right column ends above the buttons at the bottom, even with the profession picks open
+-- (Paula's screenshot, Dec 12: "Shortcut" and its key sat on top of "More options")
+do
+  local L = ns.SettingsLayout
+  local function ColumnHeight()
+    local h = 0
+    for i, c in ipairs(L.rightList) do
+      local own = c._h or 18          -- headings: one line of large text
+      h = h + own + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
+    end
+    return h
+  end
+  local savedNew, savedSale = ns.db.forNew, ns.db.forSale
+  ns.db.forNew = true; ns.db.forSale = true
+  Auctionator = { API = { v1 = {} } }
+  assert(L.OpenPicks, "a way to open the profession picks")
+  L.OpenPicks()
+  print(string.format("SETTINGS RIGHT COLUMN with the picks open: %d of %d", ColumnHeight(), L.rightHeight))
+  assert(ColumnHeight() <= L.rightHeight, string.format("right column is %d tall with the picks open, room for %d", ColumnHeight(), L.rightHeight))
+  for _, c in ipairs(L.rightList) do
+    assert(c ~= ns.panel.profHeader, "no empty \"Your professions\" heading while the picks take its place")
+  end
+  -- the resale minimum's label isn't cut short
+  assert(#L.saleMin.label._text <= 9, "resale label short enough for its room: " .. L.saleMin.label._text)
+  Auctionator = nil
+  ns.panel:Refresh()
+  assert(ColumnHeight() <= L.rightHeight, string.format("right column is %d tall, room for %d", ColumnHeight(), L.rightHeight))
+  ns.db.forNew, ns.db.forSale = savedNew, savedSale
+  ns.panel:Refresh()
+end
 -- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
 assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))
 assert(ns.CREDITS:find("Data from ForeverDB.net", 1, true) and ns.CREDITS:find("foreverdb.net", 1, true), "ForeverDB.net's required credit stays")
