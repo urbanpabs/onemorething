@@ -4,6 +4,14 @@
 
 - Settings: the "worth at least" amount fits inside the page again (its + button ran past the edge).
 - Winter Veil vendors (Smokywood Pastures) only show on the card during Winter Veil (Dec 15 to Jan 2), not before it starts.
+- The card can be made wider: drag its bottom-right corner. It remembers the width.
+- Escape puts the card away (to the small reminder if you keep one).
+- Click a profession heading on the card to fold it away; it stays folded until you open it again.
+- "Available now" heading over the first part of the card when other parts follow, and all section headings in one color.
+- Rows for a new character no longer repeat "for a new character" under that heading.
+- Professions you don't have (an alt's, a new character's) show their own icon instead of a plain one.
+- "Show all" no longer changes height while you scroll.
+- Settings: text stays inside its column on one line, "needs Auctionator" has its own line, and your professions list steps aside while More options is open.
 - Faction Banner: Alliance players are no longer offered the Horde version (the same trainer lists both).
 - Report a bug: says the link needs a free GitHub account, and that you can paste the report in a CurseForge comment instead.
 

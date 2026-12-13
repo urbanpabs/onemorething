@@ -20,6 +20,8 @@ local DEFAULTS = {
     forNew = false,     -- also show recipes for a character you haven't made yet (professions in watchProfs)
     forSale = false,    -- also show vendor recipes worth reselling on the auction house (with Auctionator)
     saleMin = 5000,     -- ...when you'd make at least this much (copper) after the 5% cut
+    folded = {},        -- ["section:profession"] = true: profession headings you folded shut on the card
+    profIcons = {},     -- [profession] = icon, as the game shows it, for rows of professions you don't have
     sent = {},          -- ["itemID:alt name"] = { recipe, from, at }: recipes you mailed to an alt
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
     errors = {},        -- the last few errors, for Report a bug
@@ -238,6 +240,7 @@ function ns.Professions()
             local ok, name, icon, rank, maxRank = pcall(GetProfessionInfo, index)
             if ok and type(name) == "string" and not Secret(name) and type(rank) == "number" and not Secret(rank) then
                 out[name] = { rank = rank, max = maxRank, icon = icon }
+            if icon and ns.db and ns.db.profIcons then ns.db.profIcons[name] = icon end
             end
         end
     end

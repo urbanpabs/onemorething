@@ -10,7 +10,7 @@ end
 NOOP_FN = function() return nil end
 date = os.date   -- the game has Lua's date() as a global (taught Dec 12: holiday vendors)
 NOOP = {}
-for name in ("SetSize SetTexture SetWidth SetJustifyH SetWordWrap ClearAllPoints RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText"):gmatch("%S+") do NOOP[name] = true end
+for name in ("SetSize SetTexture SetJustifyH ClearAllPoints RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
 local function Obj(kind)
   local o = { _kind = kind, _shown = false, _scripts = {}, _points = {} }
   return setmetatable(o, { __index = function(t, k)
@@ -30,6 +30,8 @@ local function Obj(kind)
       SetHeight = function(s, h) s._h = h end,
       SetSize = function(s, w, h) s._w, s._h = w, h end,
       GetWidth = function(s) return s._w or 0 end,
+      SetWidth = function(s, w) s._w = w end,
+      SetWordWrap = function(s, v) s._wrap = v end,
       GetHighlightTexture = function(s) return Obj("tex") end,
       CreateTexture = function(s) return Obj("tex") end,
       CreateFontString = function(s) return Obj("fs") end,
@@ -291,9 +293,80 @@ ns.me.knownIDs[7428] = true
 print("LOW FILTER + ID TESTS PASSED")
 SlashCmdList.ONEMORETHING("demo")
 local c = _G.OneMoreThingCard
-assert(c.sections[1].header._shown and c.sections[1].header._text == "Coming soon", "soon header")
+assert(c.sections[1].header._shown and c.sections[1].header._text == "Available now", "available header over the first part")
+assert(c.sections[2].header._shown and c.sections[2].header._text == "Coming soon", "soon header")
 print("DEMO subtitle: " .. c.subtitle._text)
 print("SOON SECTION OK")
+
+-- Cookie's list (Dec 12): folding, Escape, a steady height while scrolling, no repeated
+-- "for a new character", real profession icons, a wider card
+do
+  local function E(i, prof, extra)
+    local e = { kind = "vendor", recipe = "Test Recipe " .. i, prof = prof, rank = 100, req = 50, ready = true,
+      who = "Someone", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "cookie" .. i, quality = 1 }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local list = {}
+  for i = 1, 10 do list[#list + 1] = E(i, "Cooking") end
+  for i = 11, 20 do list[#list + 1] = E(i, "Tailoring", { ready = false, req = 150 }) end
+  for i = 21, 30 do list[#list + 1] = E(i, "Leatherworking", { forAlt = "new", newChar = true, alts = {} }) end
+  ns.ShowCard(list, "Stormwind City")
+  -- profession icon for a profession this character doesn't have
+  assert(ns.ProfIcon({ prof = "Leatherworking" }):find("ArmorKit"), "leatherworking icon without the profession")
+  ns.db.profIcons.Leatherworking = "game-icon"
+  assert(ns.ProfIcon({ prof = "Leatherworking" }) == "game-icon", "the game's own icon once seen")
+  -- rows for a new character don't repeat it
+  local newRow = list[21]
+  local sub = ns._SubLine and ns._SubLine(newRow)
+  assert(sub and not sub:find("for a new character"), "no 'for a new character' on each row: " .. tostring(sub))
+  -- folding: the Cooking heading folds its rows away and says how many
+  local before = ns._CardItems()
+  local cookingRows = 0 for _, it in ipairs(before) do if it.kind == "row" and it.e.prof == "Cooking" then cookingRows = cookingRows + 1 end end
+  assert(cookingRows > 0, "cooking rows before folding")
+  ns.db.folded["ready:Cooking"] = true
+  ns.RefreshCardList(list)
+  local after = ns._CardItems()
+  local head
+  for _, it in ipairs(after) do
+    assert(not (it.kind == "row" and it.e.prof == "Cooking"), "folded cooking rows hidden")
+    if it.kind == "group" and it.e.prof == "Cooking" then head = it end
+  end
+  assert(head and head.folded and #head.members == 10, "folded heading keeps its 10 for waypoints")
+  ns.db.folded["ready:Cooking"] = nil
+  ns.RefreshCardList(list)
+  -- a steady height while scrolling the long list
+  ns._ShowAll(true)
+  local heights = {}
+  for step = 1, 12 do
+    c._scripts.OnMouseWheel(c, -1)
+    heights[#heights + 1] = c._h
+  end
+  for _, h in ipairs(heights) do assert(h == heights[1], "card height steady while scrolling: " .. table.concat(heights, ",")) end
+  ns._ShowAll(false)
+  -- Escape (the game hides frames listed in UISpecialFrames): the small reminder stays
+  local listed = false
+  for _, name in ipairs(UISpecialFrames) do if name == "OneMoreThingCard" then listed = true end end
+  assert(listed, "Escape closes the card")
+  ns.db.keepPill = true
+  c:Hide(); c._scripts.OnHide(c)
+  assert(_G.OneMoreThingPill._shown, "Escape leaves the small reminder")
+  ns.HideAll()
+  ns.ShowCard(list, "Stormwind City")
+  ns.db.keepPill = false
+  c:Hide(); c._scripts.OnHide(c)
+  assert(not _G.OneMoreThingPill._shown, "no reminder kept: Escape closes")
+  ns.db.keepPill = true
+  -- wider: the rows follow the card's width, and it's remembered
+  ns.ShowCard(list, "Stormwind City")
+  c:SetSize(520, c._h)
+  c.grip._scripts.OnMouseUp(c.grip)
+  assert(ns.db.cardWidth == 520, "width remembered")
+  assert(ns._RowWidth() == 500, "rows follow the card's width: " .. tostring(ns._RowWidth()))
+  c:SetSize(380, c._h); c.grip._scripts.OnMouseUp(c.grip)
+  ns.HideAll()
+end
+print("COOKIE'S LIST OK")
 -- v0.3 toggles
 ns.db.includeTrainers = false
 for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.kind ~= "trainer", "trainers off") end
@@ -320,6 +393,19 @@ do
   local row = L.saleMin
   local width = (row._w or 0) + 24      -- it's indented under "Selling on the auction house"
   assert(width <= L.rightWidth, string.format("\"worth at least\" is %d wide, the right column has %d", width, L.rightWidth))
+end
+-- Every checkbox's text in the right column keeps to the column, on one line (Cookie, Dec 12)
+do
+  local L = ns.SettingsLayout
+  assert(L.rightList and #L.rightList > 3, "the right column was laid out")
+  for _, c in ipairs(L.rightList) do
+    if type(c.label) == "table" and not c.minus then
+      local room = L.rightWidth - (c.indent or 0) - 30
+      assert(c.label._w and c.label._w <= room, "right column text wider than its room: " .. tostring(c.label._text))
+      assert(c.label._wrap == false, "right column text stays on one line: " .. tostring(c.label._text))
+      assert(not tostring(c.label._text):find("needs Auctionator", 1, true), "the Auctionator note has a line of its own")
+    end
+  end
 end
 -- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
 assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))

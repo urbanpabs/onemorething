@@ -122,7 +122,23 @@ local watchHeader
 local WATCHABLE = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing",
     "Leatherworking", "Tailoring" }
 
-local function Stack(list, anchor, x, y, gap)
+-- Every checkbox's text keeps to its column: one line, cut short with "..." rather than
+-- running into the next column or off the page (Cookie, Dec 12: text overlapping and
+-- running out of the frame, likely with a bigger font)
+local function FitLabels(list, columnWidth)
+    for _, control in ipairs(list) do
+        if type(control.label) == "table" and not control.minus and not control.autoLabel then
+            local indent = type(control.indent) == "number" and control.indent or 0
+            control.label:SetWidth(columnWidth - indent - 30)
+            control.label:SetJustifyH("LEFT")
+            control.label:SetWordWrap(false)
+        end
+    end
+end
+ns.SettingsFitLabels = FitLabels
+
+local function Stack(list, anchor, x, y, gap, columnWidth)
+    if columnWidth then FitLabels(list, columnWidth) end
     local previous
     for _, control in ipairs(list) do
         control:ClearAllPoints()
@@ -191,15 +207,17 @@ local function BuildPanel()
         "Recipes that need a little more skill, with how many points to go.",
         function() return db.showSoon end, function(v) db.showSoon = v end)
     controls.showSoon.label:SetWidth(0)
+    controls.showSoon.autoLabel = true   -- sized to its text: the number follows it
     controls.soon = Stepper(panel, "", 5, 50, 5,
         function() return db.soonWindow end, function(v) db.soonWindow = v end, nil, 0)
     controls.soon:SetPoint("LEFT", controls.showSoon.label, "RIGHT", -4, 0)
     controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    controls.soonSuffix:SetPoint("LEFT", controls.soon, "LEFT", 120, 0)
+    controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
     controls.soonSuffix:SetText("points ahead")
 
     Stack({ when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.showSoon }, panel, LEFT_X, TOP_Y, 1)
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.showSoon }, panel, LEFT_X, TOP_Y, 1,
+        RIGHT_X - LEFT_X - 16)
 
     -- Right column: your professions; recipes for someone else (and why); the reopen key
     local profHeader = Header(panel, "Your professions")
@@ -220,6 +238,12 @@ local function BuildPanel()
         function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
         function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80)
     ns.SettingsLayout.saleMin = controls.saleMin
+    controls.needsAuctionator = CreateFrame("Frame", nil, panel)
+    controls.needsAuctionator:SetSize(RIGHT_WIDTH - 28, 14)
+    controls.needsAuctionator.text = controls.needsAuctionator:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    controls.needsAuctionator.text:SetPoint("LEFT")
+    controls.needsAuctionator.text:SetText("needs the Auctionator addon")
+    controls.needsAuctionator:Hide()
     controls.watchToggle = CreateFrame("Button", nil, panel)
     controls.watchToggle:SetSize(230, 22)
     controls.watchToggle.text = controls.watchToggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -343,6 +367,8 @@ local function BuildPanel()
     end
     PlaceColumn(advLeft, LEFT_X)
     PlaceColumn(advRight, 330)
+    FitLabels(advLeft, 330 - LEFT_X - 16)
+    FitLabels(advRight, RIGHT_X + RIGHT_WIDTH - 330)
 
     -- Credits (foreverdb.net asks for this line wherever its data is used)
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -371,6 +397,8 @@ local function BuildPanel()
         local list = { self.profHeader }
         -- with the watch list open, it takes this space (the settings page has room for one list)
         if watchOpen and db.forNew then names = {} end
+        -- and with More options open, those take the bottom of the page: keep this column short
+        if advOpen then names = {} end
         for i, name in ipairs(names) do
             local box = profBoxes[i]
             if not box then
@@ -378,9 +406,7 @@ local function BuildPanel()
                 profBoxes[i] = box
             end
             box.label:SetText(string.format("%s  |cff9d9d9d%d|r%s", name, profs[name].rank,
-                (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or "  |cffffb347(open its window once)|r"))
-            box.label:SetWidth(170)
-            box.label:SetJustifyH("LEFT")
+                (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or "  |cffffb347(open it once)|r"))
             box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil; CardFollows() end)
             box:SetChecked(not db.profOff[name])
             box:Show()
@@ -412,8 +438,6 @@ local function BuildPanel()
                         watchBoxes[i] = box
                     end
                     box.label:SetText(name)
-                    box.label:SetWidth(170)
-                    box.label:SetJustifyH("LEFT")
                     box.indent = 24
                     box:SetScript("OnClick", function(b)
                         db.watchProfs[name] = b:GetChecked() or nil
@@ -431,7 +455,14 @@ local function BuildPanel()
         controls.forSale:Load(); controls.forSale:Show(); list[#list + 1] = controls.forSale
         local hasPrices = Auctionator and Auctionator.API and true or false
         controls.forSale:SetEnabled(hasPrices)
-        controls.forSale.label:SetText("Selling on the auction house" .. (hasPrices and "" or "  |cff9d9d9d(needs Auctionator)|r"))
+        controls.forSale.label:SetText("Selling on the auction house")
+        -- (said on a line of its own: next to the label it ran past the column)
+        if not hasPrices then
+            controls.needsAuctionator:Show(); controls.needsAuctionator.indent = 28; controls.needsAuctionator.gap = -4
+            list[#list + 1] = controls.needsAuctionator
+        else
+            controls.needsAuctionator:Hide()
+        end
         if db.forSale and hasPrices then
             controls.saleMin.Load(); controls.saleMin:Show(); controls.saleMin.indent = 24
             list[#list + 1] = controls.saleMin
@@ -448,7 +479,8 @@ local function BuildPanel()
         controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
         list[#list + 1] = self.keyHeader
         list[#list + 1] = controls.key
-        Stack(list, self, RIGHT_X, TOP_Y, 1)
+        Stack(list, self, RIGHT_X, TOP_Y, 1, RIGHT_WIDTH)
+        ns.SettingsLayout.rightList = list
     end
 
     panel:SetScript("OnShow", function(self) self:Refresh() end)

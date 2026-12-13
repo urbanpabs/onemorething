@@ -3,7 +3,8 @@
 
 local ADDON, ns = ...
 
-local WIDTH = 380
+local WIDTH = 380        -- the narrowest the card gets; drag its corner to widen it (Cookie, Dec 12)
+local MAX_WIDTH = 720
 local ROW_HEIGHT = 32
 local GROUP_HEIGHT = 26
 local MAX_ROWS = 12
@@ -15,7 +16,29 @@ local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
 local openGroups = {}                -- variant groups you've opened ("Leggings: 6 versions")
 local Layout                        -- defined below; the card's buttons call it
+local lastItems = {}                 -- what the last layout put on the card (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
+
+-- The card's width right now (you can widen it)
+local function W()
+    local w = card and card:GetWidth()
+    return (w and w >= WIDTH) and w or WIDTH
+end
+
+-- Profession icons for rows of professions this character doesn't have (an alt's, a new
+-- character's, one to resell). The game's own icon once any of your characters has shown it.
+local PROF_ICON = {
+    Alchemy = "Interface\\Icons\\Trade_Alchemy", Blacksmithing = "Interface\\Icons\\Trade_BlackSmithing",
+    Enchanting = "Interface\\Icons\\Trade_Engraving", Engineering = "Interface\\Icons\\Trade_Engineering",
+    Leatherworking = "Interface\\Icons\\INV_Misc_ArmorKit_17", Tailoring = "Interface\\Icons\\Trade_Tailoring",
+    Cooking = "Interface\\Icons\\INV_Misc_Food_15", ["First Aid"] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
+    Fishing = "Interface\\Icons\\Trade_Fishing", Mining = "Interface\\Icons\\Trade_Mining",
+    Herbalism = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", Skinning = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01",
+}
+function ns.ProfIcon(e)
+    if not e then return nil end
+    return e.profIcon or (ns.db and ns.db.profIcons and ns.db.profIcons[e.prof]) or PROF_ICON[e.prof or ""]
+end
 
 local QUALITY_COLOR = {
     [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee",
@@ -234,16 +257,41 @@ local function GetGroup(index)
     text.icon:SetPoint("TOPLEFT", text.frame, "TOPLEFT", 1, -1)
     text.icon:SetPoint("BOTTOMRIGHT", text.frame, "BOTTOMRIGHT", -1, 1)
     text.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    text.Place = function(self, x, y, iconTexture)
+    -- Fold a profession shut: click its heading (Cookie, Dec 12). A small + or - says which.
+    text.toggle = card:CreateTexture(nil, "OVERLAY")
+    text.toggle:SetSize(12, 12)
+    text.button = CreateFrame("Button", nil, card)
+    text.button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    text.button:SetScript("OnClick", function(self)
+        if not self.key then return end
+        ns.db.folded[self.key] = not ns.db.folded[self.key] or nil
+        Layout()
+    end)
+    text.button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.folded and "Click to show these recipes" or "Click to fold these away", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    text.button:SetScript("OnLeave", GameTooltip_Hide)
+    text.Place = function(self, x, y, iconTexture, key, folded)
+        self.toggle:ClearAllPoints()
+        self.toggle:SetPoint("TOPLEFT", card, "TOPLEFT", x, y - 5)
+        self.toggle:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+        self.toggle:Show()
         self.frame:ClearAllPoints()
-        self.frame:SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
+        self.frame:SetPoint("TOPLEFT", card, "TOPLEFT", x + 16, y)
         self.icon:SetTexture(iconTexture or "Interface\\Icons\\INV_Misc_Note_01")
         self.frame:Show(); self.icon:Show()
         self:ClearAllPoints()
         self:SetPoint("LEFT", self.frame, "RIGHT", 6, 0)
         self:Show()
+        self.button.key, self.button.folded = key, folded
+        self.button:ClearAllPoints()
+        self.button:SetPoint("TOPLEFT", card, "TOPLEFT", x - 2, y + 1)
+        self.button:SetSize(W() - x - 40, GROUP_HEIGHT - 2)   -- leaves the waypoint button free
+        self.button:Show()
     end
-    text.HideAll = function(self) self:Hide(); self.frame:Hide(); self.icon:Hide() end
+    text.HideAll = function(self) self:Hide(); self.frame:Hide(); self.icon:Hide(); self.toggle:Hide(); self.button:Hide() end
     groups[index] = text
     return text
 end
@@ -280,7 +328,7 @@ local function PlaceHeadWay(index, y, members, tip)
     local b = GetHeadWay(index)
     b.members, b.tip = members, tip
     b:ClearAllPoints()
-    b:SetPoint("TOPRIGHT", card, "TOPLEFT", WIDTH - 33, y)
+    b:SetPoint("TOPRIGHT", card, "TOPRIGHT", -33, y)
     b:Show()
 end
 
@@ -308,8 +356,10 @@ local function SubLine(e)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
-        line = "|cff80c0ff" .. (e.newChar and "for a new character"
-            or e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
+        -- (rows for a new character sit under that heading: no need to say it on each one)
+        if not e.newChar then
+            line = "|cff80c0ff" .. (e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
+        end
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
@@ -329,11 +379,48 @@ local function Build()
     if card then return end
 
     card = CreateFrame("Frame", "OneMoreThingCard", UIParent, "BackdropTemplate")
-    card:SetSize(WIDTH, 120)
+    card:SetSize(math.max(WIDTH, math.min(MAX_WIDTH, ns.db and ns.db.cardWidth or WIDTH)), 120)
     card:SetFrameStrata("MEDIUM")
     card:Hide()
     Backdrop(card)
     MakeDraggable(card)
+
+    -- Escape: like "Later" (shrinks to the small reminder if you keep one, else closes)
+    if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingCard") end
+    card:SetScript("OnHide", function()
+        if card.quietHide then return end
+        if card:IsShown() then return end   -- the whole interface hid (Alt+Z), not the card
+        if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+        if #currentList > 0 and ns.db.keepPill and pill then pill:Show() end
+    end)
+
+    -- Drag the bottom-right corner to widen the card (lines cut off at the edge, Cookie, Dec 12)
+    card:SetResizable(true)
+    if card.SetResizeBounds then card:SetResizeBounds(WIDTH, 80, MAX_WIDTH, 2000)
+    elseif card.SetMinResize then card:SetMinResize(WIDTH, 80); card:SetMaxResize(MAX_WIDTH, 2000) end
+    card.grip = CreateFrame("Button", nil, card)
+    card.grip:SetSize(14, 14)
+    card.grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    card.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    card.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    card.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    card.grip:SetScript("OnMouseDown", function() card.sizing = true; card:StartSizing("RIGHT") end)
+    card.grip:SetScript("OnMouseUp", function()
+        card:StopMovingOrSizing()
+        card.sizing = nil
+        ns.db.cardWidth = math.floor(W() + 0.5)
+        SavePosition(card)
+        Layout()
+    end)
+    card.grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to make the card wider", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    card.grip:SetScript("OnLeave", GameTooltip_Hide)
+    card:SetScript("OnSizeChanged", function()
+        if card.sizing and not card.inLayout then Layout() end
+    end)
 
     card.accent = card:CreateTexture(nil, "ARTWORK")
     card.accent:SetColorTexture(0.85, 0.68, 0.25, 0.9)
@@ -397,12 +484,13 @@ local function Build()
 
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
-    for i = 1, 4 do
+    -- (all one color, the blue of "for your other characters": Cookie, Dec 12)
+    for i = 1, 5 do
         local header = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        header:SetTextColor(1, 0.7, 0.28)
+        header:SetTextColor(0.5, 0.75, 1)
         header:Hide()
         local line = card:CreateTexture(nil, "ARTWORK")
-        line:SetColorTexture(1, 0.7, 0.28, 0.35)
+        line:SetColorTexture(0.5, 0.75, 1, 0.35)
         line:SetHeight(1)
         line:Hide()
         card.sections[i] = { header = header, line = line }
@@ -417,7 +505,7 @@ local function Build()
     card.doneButton = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
     card.doneButton:SetSize(80, 21)
     card.doneButton:SetText("Later")
-    card.doneButton:SetPoint("BOTTOMRIGHT", -10, 9)
+    card.doneButton:SetPoint("BOTTOMRIGHT", -18, 9)
     card.doneButton:SetScript("OnClick", function() ns.Collapse() end)
 
     -- Controller: join the game's Gamepad UI navigation (Gamepad.lua)
@@ -426,7 +514,7 @@ local function Build()
         local lift = ns.Gamepad.FooterHeight(card)
         if lift > 0 then
             card.allButton:SetPoint("BOTTOMLEFT", 10, 9 + lift)
-            card.doneButton:SetPoint("BOTTOMRIGHT", -10, 9 + lift)
+            card.doneButton:SetPoint("BOTTOMRIGHT", -18, 9 + lift)
         end
     end
 
@@ -525,6 +613,7 @@ local function GroupVariants(entries)
 end
 
 function Layout()  -- (the local declared at the top)
+    card.inLayout = true
     for _, row in ipairs(rows) do row:Hide(); row.errand, row.variants = nil, nil end
     for _, text in ipairs(groups) do text:HideAll() end
     card.more:Hide()
@@ -554,7 +643,9 @@ function Layout()  -- (the local declared at the top)
     -- Everything the list could show, top to bottom (the list is already best first)
     local items = {}
     -- wantFor: nil for your own rows, or "alt", "new", "sale"
+    local folded = ns.db.folded or {}
     local function Collect(wantReady, wantFor, headed)
+        local where = wantFor or (wantReady and "ready" or "soon")
         local section = {}
         for _, e in ipairs(currentList) do
             local isFor = e.sale and "sale" or e.newChar and "new" or e.forAlt and "alt" or nil
@@ -571,13 +662,17 @@ function Layout()  -- (the local declared at the top)
             local e = entry.isGroup and entry.e or entry
             if e.prof ~= lastProf then
                 lastProf = e.prof
-                groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {}, noWay = noWay }
+                local key = where .. ":" .. tostring(e.prof)
+                groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {}, noWay = noWay,
+                    foldKey = key, folded = folded[key] and true or false }
                 items[#items + 1] = groupItem
             end
             for _, m in ipairs(entry.isGroup and entry.members or { e }) do
                 groupItem.members[#groupItem.members + 1] = m
             end
-            if entry.isGroup then
+            if groupItem.folded then
+                -- folded shut: the heading says how many, the rows stay out of the way
+            elseif entry.isGroup then
                 items[#items + 1] = { kind = "row", e = e, variants = entry, h = ROW_HEIGHT }
                 if openGroups[entry.key] then
                     for _, m in ipairs(entry.members) do
@@ -590,7 +685,14 @@ function Layout()  -- (the local declared at the top)
         end
         return section
     end
-    Collect(true)
+    -- "Available now" over the first part once other parts follow it (Cookie, Dec 12)
+    if readyCount > 0 and (soonCount + altCount + newCount + saleCount) > 0 then
+        local head = { kind = "soon", h = 32, text = "Available now", tip = "Waypoints for everything available now" }
+        items[#items + 1] = head
+        head.members = Collect(true, nil, true)
+    else
+        Collect(true)
+    end
     if soonCount > 0 then
         local head = { kind = "soon", h = 32, text = "Coming soon", tip = "Waypoints for everything coming soon" }
         items[#items + 1] = head
@@ -647,8 +749,10 @@ function Layout()  -- (the local declared at the top)
         if item.kind == "group" then
             groupIndex = groupIndex + 1
             local group = GetGroup(groupIndex)
-            group:SetText((e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0))
-            group:Place(12, y - 2, e.profIcon)
+            local label = (e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0)
+            if item.folded then label = label .. string.format("  |cff9d9d9d(%d)|r", #item.members) end
+            group:SetText(label)
+            group:Place(10, y - 2, ns.ProfIcon(e), item.foldKey, item.folded)
             if not item.noWay then
                 headIndex = headIndex + 1
                 PlaceHeadWay(headIndex, y - 4, item.members, "Waypoints for these " .. (e.prof or "") .. " recipes")
@@ -677,7 +781,7 @@ function Layout()  -- (the local declared at the top)
             row.errand, row.variants = e, g
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", item.member and 24 or 10, y)
-            row:SetWidth(WIDTH - 20 - (item.member and 14 or 0))
+            row:SetWidth(W() - 20 - (item.member and 14 or 0))
             row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
             local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
             if g then
@@ -707,6 +811,13 @@ function Layout()  -- (the local declared at the top)
         end
     end
 
+    -- Showing all: the card keeps one height while you scroll (it jumped as headings went by)
+    if expanded then
+        local total = 0
+        for _, it in ipairs(items) do total = total + it.h end
+        if total > VIEW_HEIGHT then y = math.min(y, -48 - VIEW_HEIGHT) end
+    end
+
     local displayRows = 0
     for _, it in ipairs(items) do if it.kind == "row" then displayRows = displayRows + 1 end end
     if expanded or shownRows < displayRows then
@@ -725,7 +836,7 @@ function Layout()  -- (the local declared at the top)
 
     if currentList.unread and #currentList.unread > 0 then
         card.hint:SetJustifyH("LEFT")
-        card.hint:SetWidth(WIDTH - 28)
+        card.hint:SetWidth(W() - 28)
         card.hint:ClearAllPoints()
         card.hint:SetPoint("TOPLEFT", 14, y - 4)
         local names = currentList.unread
@@ -743,7 +854,7 @@ function Layout()  -- (the local declared at the top)
         card.more:ClearAllPoints()
         card.more:SetPoint("TOPLEFT", 14, y - 2)
         card.more:SetText("Nothing to pick up here right now.")
-        card.more:SetWidth(WIDTH - 28)
+        card.more:SetWidth(W() - 28)
         card.more:Show()
         y = y - 30
     end
@@ -757,6 +868,8 @@ function Layout()  -- (the local declared at the top)
         and string.format("%d for later", others) or string.format("%d ready now", readyCount)
     local waiting = readyCount > 0 and readyCount or others
     pill.count:SetText(waiting > 0 and tostring(waiting) or "")
+    card.inLayout = nil
+    lastItems = items
 end
 
 local function StartCollapseTimer()
@@ -804,7 +917,7 @@ end
 function ns.Collapse()
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
-    card:Hide()
+    card.quietHide = true; card:Hide(); card.quietHide = nil
     if #currentList > 0 and ns.db.keepPill then pill:Show() end
 end
 
@@ -821,7 +934,7 @@ end
 
 function ns.HideAll()
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
-    if card then card:Hide() end
+    if card then card.quietHide = true; card:Hide(); card.quietHide = nil end
     if pill then pill:Hide() end
 end
 
@@ -878,3 +991,10 @@ function ns.ShowDemo()
     for _, e in ipairs(list) do e.ready = e.req <= e.rank end
     ns.ShowCard(list, (zone or "Somewhere") .. " (preview)")
 end
+
+-- For the tests (tests/harness.lua)
+ns._SubLine = SubLine
+function ns._CardItems() return lastItems end
+function ns._ShowAll(on) expanded, offset = on and true or false, 0; Layout() end
+function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
+function ns.RefreshCardList(list) currentList = list or currentList; Layout() end
