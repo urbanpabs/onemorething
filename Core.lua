@@ -765,6 +765,7 @@ end
 
 -- "12% drop"
 function ns.ChanceText(hundredths)
+    if (hundredths or 0) == 0 then return "drop chance not known yet" end   -- (Forever's new drops)
     local pct = (hundredths or 0) / 100
     if pct >= 10 then return string.format("%d%% drop", math.floor(pct + 0.5)) end
     return string.format("%.1f%% drop", pct):gsub("%.0%%", "%%")
@@ -1067,6 +1068,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
             ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy, levelUnsure = levelUnsure,
+            dungeon = entry.dungeon,
             bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
@@ -1135,7 +1137,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         -- Mobs that drop a recipe, out in the world: the nearest of their spots
         for npcID, d in pairs(S.drops or {}) do
             local x, y = NearestSeedSpot(d[3], mapID, px, py)
-            if x and Here(mapID, x, y) then
+            -- a dungeon's drops: anywhere in the zone its entrance is in (it's worth the trip)
+            if x and (d[5] or Here(mapID, x, y)) then
                 local place = { name = d[1], mapID = mapID, x = x, y = y, key = "drop" .. npcID }
                 for _, row in ipairs(d[4]) do
                     local item = S.items[row[1]]
@@ -1147,6 +1150,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             learnID = (row[5] and row[5] ~= 0) and row[5] or nil,
                             yellowAt = row[6], grayAt = row[7],
                             icon = item[3] ~= 0 and item[3] or nil,
+                            dungeon = d[5],
                         }, place, "drop", "i" .. row[1], true)
                     end
                 end

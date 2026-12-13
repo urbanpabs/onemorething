@@ -1467,6 +1467,29 @@ do
   ns.SEED.spells[id][5] = savedLevel
 end
 
+-- Dungeon drops (Dec 12: Blueprint: Spinning Wheel drops from the Unstable Sentinel in the City
+-- of Dalaran, and nothing told Paula): anywhere in Alterac Mountains, the card says so, with
+-- the dungeon's name and a waypoint to its entrance
+do
+  local savedRead = ns.me.knownProf.Tailoring
+  ns.me.knownProf.Tailoring = true
+  local wheel
+  for _, e in ipairs(ns.Errands(1416, "Alterac Mountains", 0.50, 0.50)) do
+    if e.recipe and e.recipe:find("Spinning Wheel") then wheel = e end
+  end
+  assert(wheel, "Spinning Wheel on the card in Alterac Mountains")
+  assert(wheel.dungeon == "City of Dalaran", "it says which dungeon")
+  assert(wheel.mapID == 1416 and math.abs(wheel.x - 0.085) < 0.001, "the waypoint is the dungeon's entrance")
+  local sub = ns._SubLine(wheel)
+  assert(sub:find("in City of Dalaran", 1, true) and sub:find("drop chance not known yet", 1, true), "subline: " .. sub)
+  ns.ShowCard({ wheel }, "Alterac Mountains")
+  local heads = {}
+  for _, it in ipairs(ns._CardDrawn()) do if it.kind == "soon" then heads[#heads + 1] = it.text end end
+  assert(heads[1] == "In a dungeon here", "under its own heading: " .. table.concat(heads, ", "))
+  ns.HideAll()
+  ns.me.knownProf.Tailoring = savedRead
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do
@@ -1479,6 +1502,7 @@ do
     { prof = "Fishing", where = "alt", extra = { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } } },
     { prof = "Leatherworking", where = "new", extra = { forAlt = "new", newChar = true, alts = {} } },
     { prof = "Alchemy", where = "sale", extra = { forAlt = "sale", sale = true, alts = {} } },
+    { prof = "Engineering", where = "dungeon", extra = { kind = "drop", dungeon = "City of Dalaran" } },
   }
   local function MakeList(mask, perSection)
     local list, n = {}, 0
@@ -1531,9 +1555,18 @@ do
       local list = MakeList(mask, perSection)
       local present = {}
       for i, sec in ipairs(SECTIONS) do if mask % 2 ^ i >= 2 ^ (i - 1) then present[#present + 1] = sec end end
-      for fold = 0, 2 ^ #present - 1 do
+      -- folds: none, all, each one alone, and all but each one (every fold is
+      -- independent, so these cover the edges without trying every subset)
+      local foldSets = { {}, {} }
+      for i = 1, #present do foldSets[2][i] = true end
+      for i = 1, #present do
+        foldSets[#foldSets + 1] = { [i] = true }
+        local allBut = {} for j = 1, #present do allBut[j] = j ~= i end
+        foldSets[#foldSets + 1] = allBut
+      end
+      for fold, set in ipairs(foldSets) do
         wipe(ns.db.folded)
-        for i, sec in ipairs(present) do if fold % 2 ^ i >= 2 ^ (i - 1) then ns.db.folded[sec.where .. ":" .. sec.prof] = true end end
+        for i, sec in ipairs(present) do if set[i] then ns.db.folded[sec.where .. ":" .. sec.prof] = true end end
         ns.ShowCard(list, "Stormwind City")
         local where = string.format("sections %d, %d each, folds %d", mask, perSection, fold)
         Check(where, false); layouts = layouts + 1

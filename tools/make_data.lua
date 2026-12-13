@@ -146,14 +146,47 @@ local function AllSpots(npc)
   while #out > 12 do table.remove(out) end
   return out
 end
-local drops, nd, ndi = {}, 0, 0
-for npc, list in pairs(D.drop) do
+local drops, nd, ndi, ndungeon = {}, 0, 0, 0
+-- A mob inside a dungeon (Unstable Sentinel in the City of Dalaran, Dec 12: its Blueprint:
+-- Spinning Wheel never reached the card): placed at the dungeon's entrance, with its name
+local function Dungeon(npc)
+  local ind = D.ind and D.ind["c" .. npc]
+  local d = ind and D.dng and D.dng[ind[1]]
+  if not (d and type(d[3]) == "table") then return nil end
+  local spots = {}
+  for i = 1, #d[3] - 2, 3 do spots[#spots + 1] = { d[3][i], d[3][i + 1] * 10, d[3][i + 2] * 10 } end
+  if #spots == 0 then return nil end
+  return d[1], spots
+end
+-- Most drops are listed mob -> items, but some of Forever's new ones are item -> mobs
+-- (Blueprint: Spinning Wheel -> Unstable Sentinel): turn those round so every mob has its list
+local dropLists = {}
+for key, list in pairs(D.drop) do
+  local asItem = D.item[key]
+  local reversed = asItem and asItem[5] == 9 and not D.npc[key] and list[1] and D.npc[list[1]]
+  if reversed then
+    for i = 1, #list, 2 do
+      local mob = list[i]
+      dropLists[mob] = dropLists[mob] or {}
+      local l = dropLists[mob]
+      l[#l + 1] = key; l[#l + 1] = list[i + 1] or 0
+    end
+  else
+    dropLists[key] = dropLists[key] or {}
+    local l = dropLists[key]
+    for i = 1, #list do l[#l + 1] = list[i] end
+  end
+end
+for npc, list in pairs(dropLists) do
   local rows = {}
+  local dungeonName, dungeonSpots = Dungeon(npc)
   for i = 1, #list, 2 do
     local it, chance = list[i], list[i + 1] or 0
     local r = D.item[it]
     local junk = r and r[1] and (r[1]:find("Deprecated") or r[1]:find(" OLD$") or r[1]:find("^%[") or r[1]:find("UNUSED"))
-    if r and r[5] == 9 and SUBCLASS[r[6]] and chance >= 100 and not junk then   -- chance is in hundredths of a percent
+    -- chance is in hundredths of a percent; in a dungeon an unrecorded chance (0) still counts
+    -- (Forever's new drops often have none yet)
+    if r and r[5] == 9 and SUBCLASS[r[6]] and (chance >= 100 or (dungeonName and chance == 0)) and not junk then
       local learn = 0
       for _, eff in ipairs(D.ieff[it] or {}) do
         if eff[2] == 6 and eff[1] then learn = eff[1] end
@@ -173,6 +206,11 @@ for npc, list in pairs(D.drop) do
       drops[npc] = { n[1], "", spots, rows }
       nd = nd + 1; ndi = ndi + #rows
     end
+  end
+  if #rows > 0 and not drops[npc] and dungeonName and n and (D.nfac[npc] or "") == "" then
+    table.sort(rows, function(a, b) return a[1] < b[1] end)
+    drops[npc] = { n[1], "", dungeonSpots, rows, dungeonName }
+    nd = nd + 1; ndi = ndi + #rows; ndungeon = ndungeon + 1
   end
 end
 
@@ -539,6 +577,7 @@ keys = {} for k in pairs(trainers) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local t = trainers[k] w("[" .. k .. "]={" .. q(t[1]) .. "," .. q(t[2]) .. "," .. spots(t[3]) .. ",{" .. table.concat(t[4], ",") .. "}},") end
 w("}")
 w("-- [npcID] = { name, faction, spots, recipes that drop { {itemID, prof, skill, chance in hundredths of a percent, recipe spellID taught, yellow from, gray from} } }")
+w("-- [npcID] = { name, faction, spots, recipes { {itemID, prof, skill, chance in hundredths of a percent (0: not recorded), recipe spellID, yellow, gray} }, dungeon (its spots are the entrance) }")
 w("S.drops = {")
 keys = {} for k in pairs(drops) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do
@@ -547,6 +586,6 @@ for _, k in ipairs(keys) do
   w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}" .. (v[5] and ("," .. q(v[5])) or "") .. "},")
 end
 w("}")
-print("mobs with recipe drops", nd, "drop rows", ndi)
+print("mobs with recipe drops", nd, "drop rows", ndi, "of them in dungeons (at the entrance)", ndungeon)
 local f = assert(io.open((arg and arg[1]) or "Data.lua", "w")) f:write(table.concat(out, "\n"), "\n") f:close()
 print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt + extraTrainers, "trainer rows", nts + extraRows, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())

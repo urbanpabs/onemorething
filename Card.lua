@@ -342,6 +342,8 @@ local function SubLine(e)
         return table.concat(parts, "  ·  ")
     end
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
+    -- a dungeon's drop: say which dungeon (the waypoint goes to its entrance)
+    if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
     if e.margin and ns.Money then
         parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " AH|r"
     end
@@ -487,7 +489,7 @@ local function Build()
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
     -- (all one color, the blue of "for your other characters": Cookie, Dec 12)
-    for i = 1, 5 do
+    for i = 1, 6 do
         local header = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         header:SetTextColor(0.5, 0.75, 1)
         header:Hide()
@@ -622,18 +624,20 @@ function Layout()  -- (the local declared at the top)
     card.showAll:Hide()
 
     -- What the rows are for: you (ready or soon), a character of yours, a new character, to sell
-    local readyCount, altCount, newCount, saleCount = 0, 0, 0, 0
+    local readyCount, altCount, newCount, saleCount, dungeonCount = 0, 0, 0, 0, 0
     for _, e in ipairs(currentList) do
         if e.sale then saleCount = saleCount + 1
+        elseif e.dungeon and not e.forAlt then dungeonCount = dungeonCount + 1
         elseif e.newChar then newCount = newCount + 1
         elseif e.forAlt then altCount = altCount + 1
         elseif e.ready then readyCount = readyCount + 1 end
     end
-    local soonCount = #currentList - readyCount - altCount - newCount - saleCount
+    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
     if newCount > 0 then summary = summary .. ", " .. newCount .. " for a new character" end
+    if dungeonCount > 0 then summary = summary .. ", " .. dungeonCount .. " in a dungeon" end
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
 
@@ -650,7 +654,7 @@ function Layout()  -- (the local declared at the top)
         local where = wantFor or (wantReady and "ready" or "soon")
         local section = {}
         for _, e in ipairs(currentList) do
-            local isFor = e.sale and "sale" or e.newChar and "new" or e.forAlt and "alt" or nil
+            local isFor = e.sale and "sale" or e.newChar and "new" or e.forAlt and "alt" or e.dungeon and "dungeon" or nil
             if isFor == wantFor and (wantFor or (e.ready and true or false) == wantReady) then
                 section[#section + 1] = e
             end
@@ -688,7 +692,7 @@ function Layout()  -- (the local declared at the top)
         return section
     end
     -- "Available now" over the first part once other parts follow it (Cookie, Dec 12)
-    if readyCount > 0 and (soonCount + altCount + newCount + saleCount) > 0 then
+    if readyCount > 0 and (soonCount + altCount + newCount + saleCount + dungeonCount) > 0 then
         local head = { kind = "soon", h = 32, text = "Available now", tip = "Waypoints for everything available now" }
         items[#items + 1] = head
         head.members = Collect(true, nil, true)
@@ -706,6 +710,7 @@ function Layout()  -- (the local declared at the top)
         items[#items + 1] = head
         head.members = Collect(nil, wantFor, true)
     end
+    Section(dungeonCount, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
     Section(altCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
     Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
     Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
@@ -874,7 +879,7 @@ function Layout()  -- (the local declared at the top)
     card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or card.allButton
     if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
     card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
-    local others = altCount + newCount + saleCount
+    local others = altCount + newCount + saleCount + dungeonCount
     pill.summary = (readyCount == 0 and others > 0)
         and string.format("%d for later", others) or string.format("%d ready now", readyCount)
     local waiting = readyCount > 0 and readyCount or others
