@@ -1590,6 +1590,31 @@ do
   assert(camping >= 30, "Camping 101 quests: " .. camping)
 end
 
+-- Later, for your other characters (Paula, Dec 13: on Kaldares at Mythrin'dir, a soulbound
+-- Formula Rime will need at Enchanting 265, she has 192): its own section, folded by default,
+-- saying what's needed
+do
+  MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
+  local saved = ns.db.chars["Laterwing-Test"]
+  ns.db.chars["Laterwing-Test"] = { name = "Laterwing", class = "MAGE", faction = ns.me.faction,
+    profs = { Tailoring = { rank = 1, max = 75 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
+  local later
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.later and e.forAlt == "Laterwing" then later = e break end end
+  assert(later, "a recipe Laterwing needs more Tailoring for: under Later")
+  assert(later.req > 1 and later.rank == 1, "with her skill")
+  local sub = ns._SubLine(later)
+  assert(sub:find("needs Tailoring " .. later.req .. ", Laterwing has 1", 1, true), "says what's needed: " .. sub)
+  assert(not ns.WorthPopping(later), "never pops the card up")
+  ns.ShowCard({ later }, "Stormwind City")
+  local drawn = ns._CardDrawn()
+  local heads, rowsShown = {}, 0
+  for _, it in ipairs(drawn) do if it.kind == "soon" then heads[#heads + 1] = it.text end if it.kind == "row" then rowsShown = rowsShown + 1 end end
+  assert(heads[1] == "Later, for your other characters", "its own heading: " .. table.concat(heads, ", "))
+  assert(rowsShown == 0, "folded by default")
+  ns.HideAll()
+  ns.db.chars["Laterwing-Test"] = saved
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do
@@ -1603,6 +1628,7 @@ do
     { prof = "Leatherworking", where = "new", extra = { forAlt = "new", newChar = true, alts = {} } },
     { prof = "Alchemy", where = "sale", extra = { forAlt = "sale", sale = true, alts = {} } },
     { prof = "Engineering", where = "dungeon", extra = { kind = "drop", dungeon = "City of Dalaran" } },
+    { prof = "Leatherworking", where = "later", extra = { forAlt = "Rime", later = true, alts = { { name = "Rime", rank = 10 } }, req = 200 } },
   }
   local function MakeList(mask, perSection)
     local list, n = {}, 0
@@ -1651,7 +1677,17 @@ do
   end
   local layouts = 0
   for _, perSection in ipairs({ 1, 8 }) do
-    for mask = 1, 2 ^ #SECTIONS - 1 do
+    -- section mixes: each alone, every pair, all but one, and all (sections are laid out
+    -- independently, so these reach every neighbor and edge without all 2^n subsets)
+    local masks, seenMask = {}, {}
+    local function addMask(m) if m > 0 and not seenMask[m] then seenMask[m] = true; masks[#masks + 1] = m end end
+    local all = 2 ^ #SECTIONS - 1
+    addMask(all)
+    for i = 1, #SECTIONS do
+      addMask(2 ^ (i - 1)); addMask(all - 2 ^ (i - 1))
+      for j = i + 1, #SECTIONS do addMask(2 ^ (i - 1) + 2 ^ (j - 1)) end
+    end
+    for _, mask in ipairs(masks) do
       local list = MakeList(mask, perSection)
       local present = {}
       for i, sec in ipairs(SECTIONS) do if mask % 2 ^ i >= 2 ^ (i - 1) then present[#present + 1] = sec end end
@@ -1666,7 +1702,12 @@ do
       end
       for fold, set in ipairs(foldSets) do
         wipe(ns.db.folded)
-        for i, sec in ipairs(present) do if set[i] then ns.db.folded[sec.where .. ":" .. sec.prof] = true end end
+        wipe(ns.db.opened)
+        for i, sec in ipairs(present) do
+          local key = sec.where .. ":" .. sec.prof
+          if sec.where == "later" then ns.db.opened[key] = not set[i] or nil
+          elseif set[i] then ns.db.folded[key] = true end
+        end
         ns.ShowCard(list, "Stormwind City")
         local where = string.format("sections %d, %d each, folds %d", mask, perSection, fold)
         Check(where, false); layouts = layouts + 1

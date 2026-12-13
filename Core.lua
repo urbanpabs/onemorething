@@ -21,6 +21,7 @@ local DEFAULTS = {
     forSale = false,    -- also show vendor recipes worth reselling on the auction house (with Auctionator)
     saleMin = 5000,     -- ...when you'd make at least this much (copper) after the 5% cut
     folded = {},        -- ["section:profession"] = true: profession headings you folded shut on the card
+    opened = {},        -- ["later:profession"] = true: "Later" headings you opened (they start folded)
     profIcons = {},     -- [profession] = icon, as the game shows it, for rows of professions you don't have
     sent = {},          -- ["itemID:alt name"] = { recipe, from, at }: recipes you mailed to an alt
     pins = {},          -- same keys: recipes you starred (shared by all your characters)
@@ -838,6 +839,32 @@ end
 -- Your other characters (same faction) who could learn this recipe right now and
 -- don't know it yet. Only characters whose known recipes we've read count, so we
 -- never tell you to send something they already have.
+-- Your other characters who have the profession but need more skill for this recipe: for the
+-- "Later, for your other characters" part of the card (Paula, Dec 13: a soulbound Formula Rime
+-- would have to come back for at Enchanting 265)
+function ns.AltsLater(entry)
+    if not (db and db.chars and entry and entry.prof) then return nil end
+    local out
+    local myFaction = me and me.faction
+    for key, char in pairs(db.chars) do
+        if key ~= ns.charKey and type(char) == "table" and char.profs and char.knownProf
+            and (not myFaction or not char.faction or char.faction == myFaction) then
+            local p = char.profs[entry.prof]
+            local req = entry.req or 0
+            if p and char.knownProf[entry.prof] and req > p.rank then
+                local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
+                    or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
+                if not knows then
+                    out = out or {}
+                    out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class, rank = p.rank }
+                end
+            end
+        end
+    end
+    if out then table.sort(out, function(a, b) return a.rank > b.rank end) end
+    return out
+end
+
 function ns.AltsFor(entry)
     if not (db and db.chars and entry and entry.prof) then return nil end
     local out
@@ -920,7 +947,12 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local function ConsiderForAlts(entry, place, ignoreKey)
         if not db.altRecipes or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         local alts = ns.AltsFor(entry)
-        if not alts then return end
+        local later
+        if not alts then
+            alts = entry.kind ~= "quest" and ns.AltsLater(entry)
+            if not alts then return end
+            later = true
+        end
         -- Already mailed to them: the row stays, saying it's on its way, until they learn it
         -- (Paula, Dec 12: it vanished, and she wanted to see it was sent until Rime picks it up)
         local mailed
@@ -948,7 +980,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
-            mailed = mailed,
+            mailed = mailed, later = later,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1477,7 +1509,7 @@ end
 
 -- Does this row deserve popping the card up by itself? (Mailed ones are waiting on your alt.)
 function ns.WorthPopping(errand)
-    if errand.mailed then return false end
+    if errand.mailed or errand.later then return false end
     local skillUp = db.autoShowGray or errand.pinned or ns.SkillColor(errand) ~= "gray"
     return skillUp and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) and true or false
 end

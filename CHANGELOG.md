@@ -8,6 +8,7 @@
 - Profession rank level requirements come from Forever's own data, so Journeyman training waits for the right level everywhere, not just where players reported it.
 - Two levels before you can train something, it shows under Coming soon as "at level 10" (thanks, Cookie).
 - 26 vendor recipes the built-in data had been leaving out, now that a second source confirms them.
+- "Later, for your other characters": recipes your alts will need once they have more skill, folded away by default. Open it to see what each needs, like "needs Enchanting 265, Rime has 192", and whether they must buy it in person.
 - A recipe you mailed to an alt stays on the card, dimmed, as "mailed to Rime, waiting for them to learn it", until they learn it. It no longer pops the card up by itself.
 
 ## v0.10.5

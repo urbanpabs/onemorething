@@ -264,7 +264,12 @@ local function GetGroup(index)
     text.button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     text.button:SetScript("OnClick", function(self)
         if not self.key then return end
-        ns.db.folded[self.key] = not ns.db.folded[self.key] or nil
+        if self.key:find("^later:") then
+            ns.db.opened = ns.db.opened or {}
+            ns.db.opened[self.key] = not ns.db.opened[self.key] or nil
+        else
+            ns.db.folded[self.key] = not ns.db.folded[self.key] or nil
+        end
         Layout()
     end)
     text.button:SetScript("OnEnter", function(self)
@@ -363,7 +368,11 @@ local function SubLine(e)
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
         -- (rows for a new character sit under that heading: no need to say it on each one)
-        if e.mailed then
+        if e.later then
+            -- needs more skill first: say how much
+            line = string.format("|cff9d9d9dneeds %s %d, %s has %d|r  ·  ", e.prof or "", e.req or 0,
+                e.alts and e.alts[1] and e.alts[1].name or e.forAlt or "", e.rank or 0) .. line
+        elseif e.mailed then
             -- sent: waiting for them to learn it
             line = "|cff9d9d9dmailed to " .. e.mailed .. ", waiting for them to learn it|r  ·  " .. line
         elseif not e.newChar then
@@ -498,7 +507,7 @@ local function Build()
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
     -- (all one color, the blue of "for your other characters": Cookie, Dec 12)
-    for i = 1, 6 do
+    for i = 1, 7 do
         local header = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         header:SetTextColor(0.5, 0.75, 1)
         header:Hide()
@@ -633,16 +642,17 @@ function Layout()  -- (the local declared at the top)
     card.showAll:Hide()
 
     -- What the rows are for: you (ready or soon), a character of yours, a new character, to sell
-    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount = 0, 0, 0, 0, 0, 0
+    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount, laterCount = 0, 0, 0, 0, 0, 0, 0
     for _, e in ipairs(currentList) do
         if e.sale then saleCount = saleCount + 1
+        elseif e.later then laterCount = laterCount + 1
         elseif e.mailed then mailedCount = mailedCount + 1
         elseif e.dungeon and not e.forAlt then dungeonCount = dungeonCount + 1
         elseif e.newChar then newCount = newCount + 1
         elseif e.forAlt then altCount = altCount + 1
         elseif e.ready then readyCount = readyCount + 1 end
     end
-    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount - mailedCount
+    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount - mailedCount - laterCount
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
@@ -650,6 +660,7 @@ function Layout()  -- (the local declared at the top)
     if newCount > 0 then summary = summary .. ", " .. newCount .. " for a new character" end
     if dungeonCount > 0 then summary = summary .. ", " .. dungeonCount .. " in a dungeon" end
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
+    if laterCount > 0 then summary = summary .. ", " .. laterCount .. " for later" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
 
     for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
@@ -665,7 +676,7 @@ function Layout()  -- (the local declared at the top)
         local where = wantFor or (wantReady and "ready" or "soon")
         local section = {}
         for _, e in ipairs(currentList) do
-            local isFor = e.sale and "sale" or e.newChar and "new" or e.forAlt and "alt" or e.dungeon and "dungeon" or nil
+            local isFor = e.sale and "sale" or e.later and "later" or e.newChar and "new" or e.forAlt and "alt" or e.dungeon and "dungeon" or nil
             if isFor == wantFor and (wantFor or (e.ready and true or false) == wantReady) then
                 section[#section + 1] = e
             end
@@ -680,8 +691,11 @@ function Layout()  -- (the local declared at the top)
             if e.prof ~= lastProf then
                 lastProf = e.prof
                 local key = where .. ":" .. tostring(e.prof)
+                -- "Later" starts folded: only opened ones show their rows
+                local isFolded = folded[key] and true or false
+                if where == "later" then isFolded = not (ns.db.opened and ns.db.opened[key]) end
                 groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {}, noWay = noWay,
-                    foldKey = key, folded = folded[key] and true or false }
+                    foldKey = key, folded = isFolded }
                 items[#items + 1] = groupItem
             end
             for _, m in ipairs(entry.isGroup and entry.members or { e }) do
@@ -703,7 +717,7 @@ function Layout()  -- (the local declared at the top)
         return section
     end
     -- "Available now" over the first part once other parts follow it (Cookie, Dec 12)
-    if readyCount > 0 and (soonCount + altCount + mailedCount + newCount + saleCount + dungeonCount) > 0 then
+    if readyCount > 0 and (soonCount + altCount + mailedCount + newCount + saleCount + dungeonCount + laterCount) > 0 then
         local head = { kind = "soon", h = 32, text = "Available now", tip = "Waypoints for everything available now" }
         items[#items + 1] = head
         head.members = Collect(true, nil, true)
@@ -725,6 +739,7 @@ function Layout()  -- (the local declared at the top)
     Section(altCount + mailedCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
     Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
     Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
+    Section(laterCount, "Later, for your other characters", "Waypoints for what your other characters will need later", "later")
     local totalRows = #currentList
 
     -- What counts as something on the card: a row, or a folded heading (which stands for its
@@ -821,7 +836,7 @@ function Layout()  -- (the local declared at the top)
             row.sub:SetText(SubLine(e))
             local _, hex, label = ns.SkillColor(e)
             row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
-            row:SetAlpha(e.mailed and 0.55 or ((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7))
+            row:SetAlpha((e.mailed or e.later) and 0.55 or ((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7))
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
             local starred = e.pinned
             if g then
