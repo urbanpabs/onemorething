@@ -409,7 +409,7 @@ end
 function ns.MailedLine(e)
     local who = e.mailed or "?"
     if e.mailStatus == "auctioned" then return "|cffffb347" .. who .. " put it up for auction instead of learning it|r" end
-    if e.mailStatus == "gone" then return "|cffffb347" .. who .. " sold it|r" end
+    if e.mailStatus == "gone" then return "|cffffb347" .. who .. " sold or auctioned it|r" end
     if e.mailStatus == "sale" then return "|cff9d9d9dmailed to " .. who .. " to sell|r" end
     return "|cff9d9d9dmailed to " .. who .. ", waiting for them to learn it|r"
 end

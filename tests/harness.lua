@@ -2128,7 +2128,7 @@ do
   ns.OnInbox()
   assert(not en.gone, "never guesses for one to learn")
   ns.me.name = myName
-  assert(ns._SubLine(MailRow(bsID)):find("Rime sold it", 1, true), "the sender sees it was sold")
+  assert(ns._SubLine(MailRow(bsID)):find("Rime sold or auctioned it", 1, true), "the sender sees it was sold")
   -- a day later the row has said so long enough
   bs.gone = time() - 2 * 86400
   assert(not MailRow(bsID) and not ns.db.sent[bsID .. ":rime"], "a day later: gone from the card")
