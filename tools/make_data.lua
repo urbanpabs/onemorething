@@ -258,23 +258,23 @@ local function Dungeon(npc)
   if #spots == 0 then return nil end
   return d[1], spots
 end
--- Most drops are listed mob -> items, but some of Forever's new ones are item -> mobs
--- (Blueprint: Spinning Wheel -> Unstable Sentinel): turn those round so every mob has its list
+-- ForeverDB's drop table is per item: D.drop[item] = { mob, chance, mob, chance, ... }
+-- (its README: "per item: {source, chance per 10000}"). Turn it round so every mob has its list.
+-- It used to be read as mob -> items too, which made up drops whenever an item's number was
+-- also an NPC's: Mageroyal is 785, so its mobs' numbers were read as recipes the Skeletal
+-- Warder drops. And a recipe whose number was also an NPC's lost all its real mobs: Recipe:
+-- Cooked Crab Claw is 2698, and so is George Candarte (Paula, Dec 13: it dropped from a
+-- Greymist Raider while she farmed).
 local dropLists = {}
-for key, list in pairs(D.drop) do
-  local asItem = D.item[key]
-  local reversed = asItem and asItem[5] == 9 and not D.npc[key] and list[1] and D.npc[list[1]]
-  if reversed then
-    for i = 1, #list, 2 do
+for item, list in pairs(D.drop) do
+  local r = D.item[item]
+  if r and r[5] == 9 then
+    for i = 1, #list - 1, 2 do
       local mob = list[i]
       dropLists[mob] = dropLists[mob] or {}
       local l = dropLists[mob]
-      l[#l + 1] = key; l[#l + 1] = list[i + 1] or 0
+      l[#l + 1] = item; l[#l + 1] = list[i + 1] or 0
     end
-  else
-    dropLists[key] = dropLists[key] or {}
-    local l = dropLists[key]
-    for i = 1, #list do l[#l + 1] = list[i] end
   end
 end
 -- How many mobs drop each item: a boss's own drop has one to three; a world drop, dozens

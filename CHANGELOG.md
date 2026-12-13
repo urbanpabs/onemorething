@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Mob drops on the card are right now. The built-in data was reading part of its drop list backwards, so about 400 drops it showed were made up (Felpaw Wolves "dropping" Enchanting formulas, say) and about 380 real ones were missing. Those are now fixed. Recipes that drop at under 1% from dozens of mobs, like Recipe: Cooked Crab Claw, still stay off the card (thanks, Paula).
+
 ## v0.10.9
 
 - Each profession heading on the card shows how much you've collected: a thin bar and "42 of 118", out of the recipes found so far. Under your other characters' sections it's theirs, so Rime's Enchanting shows Rime's count. Hover the heading for the details. Turn it off in settings: "How much of each profession I've collected".
