@@ -1906,6 +1906,48 @@ do
 end
 print("LUNAR FESTIVAL PASSED")
 
+-- Later: the pill comes back exactly where it was, whatever the card does (Paula, Dec 13: "it
+-- moves all over the place or disappears")
+do
+  local row = { kind = "vendor", recipe = "Pill Test", prof = "Cooking", rank = 1, req = 1, ready = true, who = "x", ignoreKey = "pilltest" }
+  local savedPos, savedPill, savedKeep = ns.db.pos, ns.db.pillPos, ns.db.keepPill
+  ns.db.keepPill = true
+  -- first time: the pill takes the card's top-left corner, in screen units (the card scaled 1.2)
+  ns.db.pillPos = nil
+  ns.ShowCard({ row }, "Here")
+  local c, p = ns._CardFrame(), ns._PillFrame()
+  rawset(c, "GetLeft", function() return 100 end); rawset(c, "GetTop", function() return 700 end)
+  rawset(c, "GetEffectiveScale", function() return 1.2 end)
+  local savedUIScale = rawget(UIParent, "GetEffectiveScale")
+  rawset(UIParent, "GetEffectiveScale", function() return 1 end)
+  ns.Collapse()
+  assert(p:IsShown(), "Later: the pill shows")
+  local pp = ns.db.pillPos
+  assert(pp and pp[1] == "TOPLEFT" and pp[3] == 120 and pp[4] == 840, "first spot: the card's corner on screen")
+  local function PillAt()
+    local pt = p._points[#p._points]
+    return pt and pt[1] == ns.db.pillPos[1] and pt[3] == ns.db.pillPos[2] and pt[4] == ns.db.pillPos[3] and pt[5] == ns.db.pillPos[4]
+  end
+  assert(PillAt(), "the pill is placed there")
+  -- move the card: the pill stays
+  ns.Expand()
+  ns.db.pos = { "CENTER", "CENTER", 10, 10 }
+  c._scripts.OnDragStop(c)
+  ns.Collapse()
+  assert(ns.db.pillPos[3] == 120 and ns.db.pillPos[4] == 840 and PillAt(), "card moved: the pill didn't")
+  -- move the pill: the card's spot is untouched, and the pill returns to its new spot every time
+  local cardPos = ns.db.pos
+  p._scripts.OnDragStop(p)
+  assert(ns.db.pos == cardPos, "pill moved: the card's spot is its own")
+  local mine = ns.db.pillPos
+  for _ = 1, 3 do ns.ShowCard({ row }, "Here"); ns.Collapse() end
+  assert(ns.db.pillPos == mine and PillAt() and p:IsShown(), "same spot after three arrivals")
+  rawset(UIParent, "GetEffectiveScale", savedUIScale)
+  ns.HideAll()
+  ns.db.pos, ns.db.pillPos, ns.db.keepPill = savedPos, savedPill, savedKeep
+end
+print("PILL STAYS PASSED")
+
 -- Scale the card: Ctrl + mouse wheel (issue #4, p1xel8ted), remembered; BlizzMove gets it too
 do
   ns.ShowCard({ { kind = "vendor", recipe = "Scale Test", prof = "Cooking", rank = 1, req = 1, ready = true, who = "x", ignoreKey = "scale" } }, "Here")

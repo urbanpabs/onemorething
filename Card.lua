@@ -73,6 +73,27 @@ local function PlaceAtSaved(frame)
     end
 end
 
+-- The pill keeps its own spot (Paula, Dec 13: "keep the pill in the same location it already
+-- was in"). It used to share the card's saved position, which put it somewhere else whenever
+-- the card was scaled or moved. The first time, it goes where the card's top-left corner is.
+local function PlacePill()
+    if not pill then return end
+    pill:ClearAllPoints()
+    local p = ns.db and ns.db.pillPos
+    if p then
+        pill:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+        return
+    end
+    local left, top = card and card.GetLeft and card:GetLeft(), card and card.GetTop and card:GetTop()
+    if left and top and card.GetEffectiveScale and UIParent.GetEffectiveScale then
+        local s = card:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        ns.db.pillPos = { "TOPLEFT", "BOTTOMLEFT", math.floor(left * s + 0.5), math.floor(top * s + 0.5) }
+        pill:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", ns.db.pillPos[3], ns.db.pillPos[4])
+    else
+        PlaceAtSaved(pill)
+    end
+end
+
 local function MakeDraggable(frame)
     frame:SetMovable(true)            -- (movable first: Forever refuses placement on frames that aren't)
     frame:SetClampedToScreen(true)
@@ -81,9 +102,12 @@ local function MakeDraggable(frame)
     frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        SavePosition(self)
-        if self == card and pill then PlaceAtSaved(pill) end
-        if self == pill and card then PlaceAtSaved(card) end
+        if self == pill then
+            local point, _, relativePoint, x, y = self:GetPoint(1)
+            if point then ns.db.pillPos = { point, relativePoint, x, y } end
+        else
+            SavePosition(self)   -- (the card: the pill stays where it is)
+        end
     end)
 end
 
@@ -478,7 +502,7 @@ local function Build()
         if card.quietHide then return end
         if card:IsShown() then return end   -- the whole interface hid (Alt+Z), not the card
         if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
-        if #currentList > 0 and ns.db.keepPill and pill then pill:Show() end
+        if #currentList > 0 and ns.db.keepPill and pill then PlacePill(); pill:Show() end
     end)
 
     -- Drag the bottom-right corner to widen the card (lines cut off at the edge, Cookie, Dec 12)
@@ -1033,7 +1057,6 @@ function ns.ShowCard(list, zone, opened)
     wipe(openGroups)
     Layout()
     PlaceAtSaved(card)
-    PlaceAtSaved(pill)
     pill:Hide()
     card:SetAlpha(0)
     card:Show()
@@ -1045,7 +1068,7 @@ function ns.Collapse()
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
     card.quietHide = true; card:Hide(); card.quietHide = nil
-    if #currentList > 0 and ns.db.keepPill then pill:Show() end
+    if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
 end
 
 function ns.Expand()
@@ -1133,5 +1156,6 @@ function ns._ShownHeadings()
 end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
 function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() } end end return out end
+function ns._PillFrame() return pill end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

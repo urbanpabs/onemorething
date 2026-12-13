@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Later shrinks the card back to the small round reminder in the same spot every time. The reminder keeps its own place: moving or resizing the card doesn't move it, and you can drag it wherever you like.
 - A recipe in the mail to another character now shows that character's collection bar on its profession heading too.
 - Lunar Festival recipes (Fariel Starsong's quests in Moonglade) only show during the festival, and so does anything else tied to a holiday: Hallow's End, Love is in the Air, Children's Week and the Harvest Festival, by the game's calendar.
 
