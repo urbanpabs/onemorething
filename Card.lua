@@ -361,7 +361,10 @@ local function SubLine(e)
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
         -- (rows for a new character sit under that heading: no need to say it on each one)
-        if not e.newChar then
+        if e.mailed then
+            -- sent: waiting for them to learn it
+            line = "|cff9d9d9dmailed to " .. e.mailed .. ", waiting for them to learn it|r  ·  " .. line
+        elseif not e.newChar then
             line = "|cff80c0ff" .. (e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         end
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
@@ -624,18 +627,20 @@ function Layout()  -- (the local declared at the top)
     card.showAll:Hide()
 
     -- What the rows are for: you (ready or soon), a character of yours, a new character, to sell
-    local readyCount, altCount, newCount, saleCount, dungeonCount = 0, 0, 0, 0, 0
+    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount = 0, 0, 0, 0, 0, 0
     for _, e in ipairs(currentList) do
         if e.sale then saleCount = saleCount + 1
+        elseif e.mailed then mailedCount = mailedCount + 1
         elseif e.dungeon and not e.forAlt then dungeonCount = dungeonCount + 1
         elseif e.newChar then newCount = newCount + 1
         elseif e.forAlt then altCount = altCount + 1
         elseif e.ready then readyCount = readyCount + 1 end
     end
-    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount
+    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount - mailedCount
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
+    if mailedCount > 0 then summary = summary .. ", " .. mailedCount .. " in the mail" end
     if newCount > 0 then summary = summary .. ", " .. newCount .. " for a new character" end
     if dungeonCount > 0 then summary = summary .. ", " .. dungeonCount .. " in a dungeon" end
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
@@ -692,7 +697,7 @@ function Layout()  -- (the local declared at the top)
         return section
     end
     -- "Available now" over the first part once other parts follow it (Cookie, Dec 12)
-    if readyCount > 0 and (soonCount + altCount + newCount + saleCount + dungeonCount) > 0 then
+    if readyCount > 0 and (soonCount + altCount + mailedCount + newCount + saleCount + dungeonCount) > 0 then
         local head = { kind = "soon", h = 32, text = "Available now", tip = "Waypoints for everything available now" }
         items[#items + 1] = head
         head.members = Collect(true, nil, true)
@@ -711,7 +716,7 @@ function Layout()  -- (the local declared at the top)
         head.members = Collect(nil, wantFor, true)
     end
     Section(dungeonCount, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
-    Section(altCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
+    Section(altCount + mailedCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
     Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
     Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
     local totalRows = #currentList
@@ -810,7 +815,7 @@ function Layout()  -- (the local declared at the top)
             row.sub:SetText(SubLine(e))
             local _, hex, label = ns.SkillColor(e)
             row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
-            row:SetAlpha((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7)
+            row:SetAlpha(e.mailed and 0.55 or ((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7))
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
             local starred = e.pinned
             if g then

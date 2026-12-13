@@ -1176,7 +1176,12 @@ do
   ns.OnMailSent()
   assert(ns.db.sent[id .. ":brightwing"], "remembered")
   assert(said and said:find("on its way to Brightwing", 1, true), "said so: " .. tostring(said))
-  assert(not AltRow(id), "no longer on the card")
+  -- (Paula, Dec 12: the row vanished; she wanted to see it was on its way until Rime learns it)
+  local mailedRow = AltRow(id)
+  assert(mailedRow and mailedRow.mailed == "Brightwing", "still on the card, marked as mailed to Brightwing")
+  local mailedSub = ns._SubLine(mailedRow)
+  assert(mailedSub:find("mailed to Brightwing", 1, true) and not mailedSub:find("mail it to", 1, true), "says it's on its way: " .. mailedSub)
+  assert(not ns.WorthPopping(mailedRow), "a mailed recipe doesn't pop the card up by itself")
   -- Forever's first and last names (Paula, Dec 12: mailed to "Rime Amperwhistle", the addon
   -- knows her as "Rime", and nothing was noted)
   ns.db.sent[id .. ":brightwing"] = nil

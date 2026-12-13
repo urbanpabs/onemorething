@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- A recipe you mailed to an alt stays on the card, dimmed, as "mailed to Rime, waiting for them to learn it", until they learn it. It no longer pops the card up by itself.
+
 ## v0.10.5
 
 - Mailing a recipe to your alt by their full Forever name ("Rime Amperwhistle") is now noticed, so the card stops asking. It only matched the first name before.

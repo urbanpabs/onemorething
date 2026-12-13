@@ -917,14 +917,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if not db.altRecipes or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         local alts = ns.AltsFor(entry)
         if not alts then return end
-        -- already mailed to them: nothing more to do here
+        -- Already mailed to them: the row stays, saying it's on its way, until they learn it
+        -- (Paula, Dec 12: it vanished, and she wanted to see it was sent until Rime picks it up)
+        local mailed
         if entry.itemID then
-            local still = {}
+            local still, sentTo = {}, {}
             for _, a in ipairs(alts) do
-                if not db.sent[entry.itemID .. ":" .. a.name:lower()] then still[#still + 1] = a end
+                if db.sent[entry.itemID .. ":" .. a.name:lower()] then sentTo[#sentTo + 1] = a else still[#still + 1] = a end
             end
-            if #still == 0 then return end
-            alts = still
+            if #still == 0 then mailed = AltNames(sentTo) else alts = still end
         end
         local bind = ns.BindType(entry.itemID)
         local blockedBy = ns.MissingRequirement(entry)
@@ -943,6 +944,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
+            mailed = mailed,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1431,6 +1433,13 @@ local function NpcStates(mapID, zone, px, py)
     return states, spots
 end
 
+-- Does this row deserve popping the card up by itself? (Mailed ones are waiting on your alt.)
+function ns.WorthPopping(errand)
+    if errand.mailed then return false end
+    local skillUp = db.autoShowGray or errand.pinned or ns.SkillColor(errand) ~= "gray"
+    return skillUp and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) and true or false
+end
+
 -- You're standing at this NPC right now (you just opened it): don't pop up for it
 function ns.MarkHere(key)
     if key then alerted[key] = true end
@@ -1502,9 +1511,7 @@ function ns.Check(force)
     local list = ns.Errands(mapID, zone, px, py, cx, cy)
     local worth, pinnedHere = false, false
     for _, errand in ipairs(list) do
-        local skillUp = db.autoShowGray or errand.pinned or ns.SkillColor(errand) ~= "gray"
-        if errand.npcKey and newly[errand.npcKey] and skillUp
-            and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) then
+        if errand.npcKey and newly[errand.npcKey] and ns.WorthPopping(errand) then
             worth = true
             if errand.pinned then pinnedHere = true end
         end
