@@ -22,17 +22,18 @@ Polestar Guides or TomTom are used if installed, otherwise the game's own map pi
 - **Trainers who can raise your skill cap** when you're at it, and Cooking, First Aid and
   Fishing if you don't have them yet.
 - **Your other characters:** recipes your alts can learn now, ones they'll need later, and the
-  ones you've mailed them until they learn them. Soulbound ones say who has to buy them.
+  ones you've mailed them: still in the mail, in their bags or bank, up for auction or sold,
+  as far as the game has shown. Soulbound ones say who has to buy them.
 - **A new character:** pick the professions your next character will have.
 - **Resale** (with Auctionator): vendor recipes worth buying to sell on the auction house,
   after the cut.
 - **A small gem** on recipes only one vendor on your side sells, in limited stock.
 - **How much of each profession you've collected**, on each heading ("42 of 118").
-- **Holiday vendors** only while they're in town (Winter Veil, the Darkmoon Faire).
+- **Holiday vendors and quests** only while the holiday is on (Winter Veil, the Darkmoon Faire,
+  the Lunar Festival and the rest, by the game's calendar).
 
 Each recipe shows once, under its strongest reason. Every one of these can be turned off in
-the settings. To see them all, press **Preview the card** in the settings: each press shows
-another example.
+the settings. To see them all at once, press **Preview the card** in the settings.
 
 ## Where the list comes from
 1. **Built in:** every recipe vendor, trainer and drop from ForeverDB (Forever's own game
@@ -74,6 +75,8 @@ pops the card up once; it can again after you've gone well away from it.
 - **X** on a row: don't remind me about that one again.
 - Drag the card (or pill) to move it. Ctrl + mouse wheel makes it bigger or smaller
   (BlizzMove works too). Controllers work through the game's Gamepad UI.
+- **Compact card** (a setting): one slim line saying what's here, with a button per category.
+- **Forever-style frame** (a setting): the game's own dark dialog look with a gold border.
 
 ## Settings
 ![Settings page](docs/screenshots/settings.jpg)
@@ -92,7 +95,7 @@ to look, and whether to show the minimap button.
 - `/omt collapse <seconds>` when the card shrinks (0 = never)
 - `/omt list` what it remembers
 - `/omt unhide` bring back hidden recipes
-- `/omt demo` preview the card (again for the next example, `/omt demo 3` for the third)
+- `/omt demo` preview the card
 - `/omt welcome` the getting-started window
 - `/omt reset` forget all vendors and trainers
 

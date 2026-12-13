@@ -43,6 +43,8 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
+    compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
@@ -720,6 +722,13 @@ local AH_CUT = 0.05
 local HOLIDAYS = {
     winterveil = { from = { 12, 15, 6 }, to = { 1, 2, 6 } },   -- Dec 15 6:00 to Jan 2 6:00
     darkmoon = { calendar = "Darkmoon" },                       -- whenever the game's calendar has it today
+    -- the rest of Forever's holidays (AllTheThings marks their quests and NPCs; Dec 13): by the
+    -- calendar too, so a year's dates never need updating. Hidden when the calendar can't say.
+    lunar = { calendar = "Lunar Festival" },
+    hallowsend = { calendar = "Hallow's End" },
+    loveintheair = { calendar = "Love is in the Air" },
+    childrensweek = { calendar = "Children's Week" },
+    harvest = { calendar = "Harvest Festival" },
 }
 -- Does the game's calendar have an event today whose title has this word? nil: can't tell
 local function CalendarToday(word)
@@ -953,7 +962,53 @@ function ns.Collection(prof, char)
     if total == 0 then return nil end
     return known, total
 end
+-- Two looks for our windows (Paula, Dec 13: "a forever style and this sleeker modern style"):
+-- modern, the slim dark panel with a thin gold edge; forever, the game's own dark dialog
+-- background with its gold border. Every window of ours goes through here, so one setting
+-- changes them all. If this client lacks the gold border, the classic dialog border stands in.
+local GOLD_BORDER, PLAIN_BORDER = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", "Interface\\DialogFrame\\UI-DialogBox-Border"
+local borderFile
+local function ForeverBorder(frame)
+    if borderFile then return borderFile end
+    borderFile = GOLD_BORDER
+    local probe = frame.CreateTexture and frame:CreateTexture()
+    if probe then
+        local ok = probe:SetTexture(GOLD_BORDER)
+        if ok == false then borderFile = PLAIN_BORDER end
+        probe:Hide()
+    end
+    return borderFile
+end
+ns.styled = ns.styled or {}
+function ns.ApplyStyle(frame, alpha)
+    if not (frame and frame.SetBackdrop) then return end
+    ns.styled[frame] = alpha or 0.92
+    if db and db.cardStyle == "forever" then
+        frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = ForeverBorder(frame),
+            tile = true, tileSize = 32, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+        frame:SetBackdropColor(1, 1, 1, 1)
+        frame:SetBackdropBorderColor(1, 1, 1, 1)
+        if frame.accent then frame.accent:Hide() end
+    else
+        frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        frame:SetBackdropColor(0.05, 0.06, 0.08, alpha or 0.92)
+        frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
+        if frame.accent then frame.accent:Show() end
+    end
+    frame.omtStyle = db and db.cardStyle or "modern"
+end
+function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
+
 function ns.CharByKey(key) return key and db and db.chars and db.chars[key] end
+-- Which of your characters has this name (a mailed recipe remembers the name it went to)
+function ns.CharKeyByName(name)
+    if not (name and db and db.chars) then return nil end
+    local want = name:lower():match("^[^-]+")
+    for key, char in pairs(db.chars) do
+        local n = (char.name or key:match("^[^-]+") or ""):lower()
+        if n == want then return key end
+    end
+end
 function ns._ResetCollection() collectionSets = nil end
 
 function ns.AltsLater(entry)
@@ -1069,13 +1124,17 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
         -- Already mailed to them: the row stays, saying it's on its way, until they learn it
         -- (Paula, Dec 12: it vanished, and she wanted to see it was sent until Rime picks it up)
-        local mailed
+        local mailed, mailStatus, mailLearn, mailPrice
         if entry.itemID then
             local still, sentTo = {}, {}
             for _, a in ipairs(alts) do
                 if db.sent[entry.itemID .. ":" .. a.name:lower()] then sentTo[#sentTo + 1] = a else still[#still + 1] = a end
             end
-            if #still == 0 then mailed = AltNames(sentTo) else alts = still end
+            if #still == 0 then
+                mailed = AltNames(sentTo)
+                local k = entry.itemID .. ":" .. sentTo[1].name:lower()
+                mailStatus, mailLearn, mailPrice = ns.SentStatus(k, db.sent[k])
+            else alts = still end
         end
         local bind = ns.BindType(entry.itemID)
         local blockedBy = ns.MissingRequirement(entry)
@@ -1094,7 +1153,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
-            mailed = mailed, later = later,
+            mailed = mailed, later = later, mailStatus = mailStatus, mailLearn = mailLearn, mailPrice = mailPrice,
             only = db.markOnly and entry.kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
@@ -1108,7 +1167,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if not db.forNew or kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
-            prof = entry.prof, req = entry.req, forAlt = "new", alts = {}, newChar = true,
+            prof = entry.prof, req = entry.req, forAlt = "new", alts = {}, newChar = true, held = ns.ItemWhere(entry.itemID),
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
@@ -1295,7 +1354,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         -- Quests that teach a recipe, near whoever starts them (Camping 101 in every starting
         -- area); not once you've done the quest
         for questID, qd in pairs(S.quests or {}) do
-            if FactionOK(qd[4]) and not ns.QuestDone(questID) then
+            if FactionOK(qd[4]) and not ns.QuestDone(questID) and ns.HolidayOpen(qd[7]) then
                 local x, y = NearestSeedSpot(qd[5], mapID, px, py)
                 if x and Here(mapID, x, y) then
                     local place = { name = qd[3], mapID = mapID, x = x, y = y, key = "quest" .. questID }
@@ -1417,13 +1476,16 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         for key, sent in pairs(db.sent or {}) do
             local itemID, to = key:match("^(%d+):(.+)$")
             itemID = tonumber(itemID)
-            if itemID and to ~= myName and not here[itemID] and not db.ignored["m" .. key] then
+            if ns.SentSaidLongEnough(sent) then db.sent[key] = nil
+            elseif itemID and to ~= myName and not here[itemID] and not db.ignored["m" .. key] then
                 local info = ns.RecipeInfoForItem(itemID) or {}
                 local icon = C_Item and C_Item.GetItemIconByID and select(2, pcall(C_Item.GetItemIconByID, itemID)) or nil
                 list[#list + 1] = {
                     kind = "mail", itemID = itemID, recipe = sent.recipe or info.recipe, name = info.name or sent.recipe,
                     prof = info.prof or "In the mail", req = info.req, forAlt = sent.to, mailed = sent.to,
-                    alts = { { name = sent.to } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
+                    alts = { { name = sent.to, key = ns.CharKeyByName(sent.to) } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
+                    mailStatus = select(1, ns.SentStatus(key, sent)), mailLearn = select(2, ns.SentStatus(key, sent)),
+                    mailPrice = select(3, ns.SentStatus(key, sent)),
                 }
                 here[itemID] = true
             end
@@ -2077,6 +2139,20 @@ function ns.InBags(itemID)
     return type(count) == "number" and not Secret(count) and count > 0
 end
 
+-- Where you have it: "bags", "bank", or nil
+local function Count(itemID, withBank)
+    local ok, n = false, nil
+    if C_Item and C_Item.GetItemCount then ok, n = pcall(C_Item.GetItemCount, itemID, withBank) end
+    if not ok and GetItemCount then ok, n = pcall(GetItemCount, itemID, withBank) end
+    return (ok and type(n) == "number" and not Secret(n)) and n or 0
+end
+function ns.ItemWhere(itemID)
+    if type(itemID) ~= "number" then return nil end
+    if Count(itemID, false) > 0 then return "bags" end
+    if Count(itemID, true) > 0 then return "bank" end
+    return nil
+end
+
 -- Mailing a recipe to one of your characters: remember it once the mail has gone, so the card
 -- stops asking you to buy it, and the alt is reminded to learn it when they log in.
 local outgoing
@@ -2094,13 +2170,29 @@ function ns.OnSendMail(recipient)
         if name and (name == to or name == first) then isMine = char.name end
     end
     if not isMine then return end
+    -- (more than one saved character can share a name, on another realm: any of them counts)
+    local function CanLearn(prof)
+        local seen
+        for _, char in pairs(db.chars) do
+            if type(char) == "table" and char.name == isMine and char.profs then
+                seen = true
+                if char.profs[prof] then return true end
+            end
+        end
+        return not seen     -- nothing known about their professions: assume they'll learn it
+    end
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
         local ok, _, itemID = pcall(GetSendMailItem, i)
         itemID = ok and Clean(itemID) or nil
         local info = ns.RecipeInfoForItem(itemID)
         if info then
             outgoing = outgoing or {}
-            outgoing[#outgoing + 1] = { key = itemID .. ":" .. isMine:lower(), recipe = info.recipe, to = isMine }
+            -- sent to a character without that profession: they can't learn it now, so no "learn
+            -- it" reminders. What they do with it (keep it, bank it, sell it) we watch for, never
+            -- assume (Paula, Dec 13)
+            local noProf = info.prof and not CanLearn(info.prof) or nil
+            outgoing[#outgoing + 1] = { key = itemID .. ":" .. isMine:lower(), recipe = info.recipe, to = isMine,
+                prof = info.prof, noProf = noProf }
         end
     end
 end
@@ -2109,11 +2201,220 @@ function ns.OnMailSent()
     if not outgoing then return end
     local from = ns.me and ns.me.name or UnitName and UnitName("player")
     for _, o in ipairs(outgoing) do
-        db.sent[o.key] = { recipe = o.recipe, to = o.to, from = from, at = time and time() or 0 }
-        ns.Print(string.format("noted: %s is on its way to %s. The card won't ask again.", o.recipe, o.to))
+        db.sent[o.key] = { recipe = o.recipe, to = o.to, from = from, at = time and time() or 0, prof = o.prof, noProf = o.noProf }
+        ns.Print(string.format("noted: %s is on its way to %s.", o.recipe, o.to))
     end
     outgoing = nil
     if ns.RefreshCard then ns.RefreshCard() end
+end
+
+-- What became of a mailed recipe, only from what we've seen (Paula, Dec 13: "we don't want to
+-- assume they will sell"): put up for auction, sold to a vendor, gone, or where it is now
+-- (mail, bags, bank). Second value: whether they can learn it (they have the profession).
+-- A day after it's auctioned, sold or gone, the row has said so long enough and goes.
+local SAID_LONG_ENOUGH = 86400
+local function CanLearnSent(key, s)
+    if s.noProf or s.forSale then return false end          -- (forSale: notes from test builds)
+    local itemID = tonumber((key or ""):match("^(%d+):"))
+    local info = itemID and ns.RecipeInfoForItem(itemID)
+    if not (info and info.prof and s.to and db and db.chars) then return true end
+    local seen
+    for _, char in pairs(db.chars) do
+        if type(char) == "table" and char.name == s.to and char.profs then
+            seen = true
+            if char.profs[info.prof] then return true end
+        end
+    end
+    return not seen
+end
+function ns.SentStatus(key, s)
+    if not s then return nil end
+    local learn = CanLearnSent(key, s)
+    if s.soldAH then return "soldAH", learn, s.price end
+    if s.auctioned then return "auctioned", learn, s.price end
+    if s.vendored then return "vendored", learn end
+    if s.gone then return "gone", learn end
+    return s.where, learn                                   -- "mail", "bags", "bank" or nil
+end
+local function SaidLongEnough(s)
+    if not (s and time) then return false end
+    -- listed: it stays while the auction might run (two days at most), then a day more
+    if s.auctioned and not s.soldAH then return (time() - s.auctioned) > 3 * SAID_LONG_ENOUGH end
+    local when = s.soldAH or s.vendored or s.gone
+    return when and (time() - when) > SAID_LONG_ENOUGH or false
+end
+ns.SentSaidLongEnough = SaidLongEnough
+
+-- Mine: the notes for recipes sent to this character
+local function MySent()
+    local out = {}
+    if not (db and db.sent and ns.me and ns.me.name) then return out end
+    local mine = ns.me.name:lower()
+    for key, s in pairs(db.sent) do
+        local id, to = key:match("^(%d+):(.+)$")
+        if to == mine and tonumber(id) then out[#out + 1] = { key = key, s = s, id = tonumber(id) } end
+    end
+    return out
+end
+
+-- Putting it up for auction. Works with the old auction window (item in the sell slot, then
+-- PostAuction) and the new one (C_AuctionHouse.PostItem), and so with Auctionator.
+local sellSlot
+function ns.OnSellSlot()
+    local ok, name = pcall(GetAuctionSellItemInfo)
+    sellSlot = ok and Clean(name) or nil
+end
+-- (price: what it was listed at, buyout if there is one, else the starting bid; Paula, Dec 13:
+-- "say auction and what I listed it at")
+local function Matches(m, itemID, recipe)
+    return (itemID and m.id == itemID) or (recipe and m.s.recipe and m.s.recipe:lower() == recipe:lower())
+end
+local function RecipeOf(name) return name and ns.RecipeFromItemName and ns.RecipeFromItemName(name) or name end
+function ns.OnAuctionPosted(itemID, name, price, quiet)
+    local recipe = RecipeOf(name)
+    price = tonumber(Clean(price))
+    for _, m in ipairs(MySent()) do
+        local s = m.s
+        if Matches(m, itemID, recipe) and not s.soldAH then
+            local first = not s.auctioned
+            s.auctioned = s.auctioned or (time and time() or 1)
+            if price and price > 0 then s.price = price end
+            s.gone, s.where = nil, nil
+            if first and not quiet then
+                ns.Print(string.format("noted: %s is up for auction%s. %s will see that on the card.", s.recipe or "it",
+                    s.price and (" at " .. (Money(s.price) or "")) or "", s.from or "Your other character"))
+            end
+        end
+    end
+end
+-- Sold on the auction house (the "Auction successful" mail), or back from an expired auction
+function ns.OnAuctionSold(itemID, name, price)
+    local recipe = RecipeOf(name)
+    for _, m in ipairs(MySent()) do
+        if Matches(m, itemID, recipe) and not m.s.soldAH then
+            m.s.auctioned = m.s.auctioned or (time and time() or 1)
+            m.s.soldAH = time and time() or 1
+            price = tonumber(Clean(price))
+            if price and price > 0 then m.s.price = price end
+            m.s.gone, m.s.where = nil, nil
+        end
+    end
+end
+function ns.OnAuctionExpired(itemID, name)
+    local recipe = RecipeOf(name)
+    for _, m in ipairs(MySent()) do
+        if Matches(m, itemID, recipe) and m.s.auctioned and not m.s.soldAH then
+            m.s.auctioned, m.s.price, m.s.where = nil, nil, "mail"
+        end
+    end
+end
+-- Your auctions, when the auction house shows them (catches ones listed before we watched)
+function ns.OnOwnedAuctions()
+    local AH = C_AuctionHouse
+    if AH and AH.GetNumOwnedAuctions and AH.GetOwnedAuctionInfo then
+        local okN, n = pcall(AH.GetNumOwnedAuctions)
+        for i = 1, (okN and Clean(n) or 0) do
+            local ok, a = pcall(AH.GetOwnedAuctionInfo, i)
+            if ok and type(a) == "table" and a.itemKey then
+                ns.OnAuctionPosted(Clean(a.itemKey.itemID), nil, Clean(a.buyoutAmount) or Clean(a.bidAmount), true)
+            end
+        end
+    elseif GetNumAuctionItems and GetAuctionItemInfo then
+        local okN, n = pcall(GetNumAuctionItems, "owner")
+        for i = 1, (okN and Clean(n) or 0) do
+            local ok, name, _, _, _, _, _, _, minBid, _, buyout = pcall(GetAuctionItemInfo, "owner", i)
+            if ok and name then ns.OnAuctionPosted(nil, Clean(name), (Clean(buyout) or 0) > 0 and buyout or minBid, true) end
+        end
+    end
+end
+function ns.HookAuctions()
+    if not hooksecurefunc then return end
+    if PostAuction then
+        -- PostAuction(minBid, buyout, runTime, stackSize, numStacks)
+        hooksecurefunc("PostAuction", function(minBid, buyout)
+            ns.Guard("auction", ns.OnAuctionPosted, nil, sellSlot, (tonumber(buyout) or 0) > 0 and buyout or minBid)
+        end)
+    end
+    local AH = C_AuctionHouse
+    local function FromLocation(location, price)
+        local ok, id = pcall(C_Item.GetItemID, location)
+        ns.OnAuctionPosted(ok and Clean(id) or nil, nil, price)
+    end
+    -- PostItem(item, duration, quantity, bid, buyout); PostCommodity(item, duration, quantity, unitPrice)
+    if AH and AH.PostItem then hooksecurefunc(AH, "PostItem", function(location, _, _, bid, buyout)
+        ns.Guard("auction", FromLocation, location, (tonumber(buyout) or 0) > 0 and buyout or bid) end) end
+    if AH and AH.PostCommodity then hooksecurefunc(AH, "PostCommodity", function(location, _, _, unitPrice)
+        ns.Guard("auction", FromLocation, location, unitPrice) end) end
+end
+
+-- Sold to a vendor: it shows up on the vendor's buyback tab
+function ns.OnMerchantBuyback()
+    if not GetNumBuybackItems then return end
+    local okN, n = pcall(GetNumBuybackItems)
+    local sold = {}
+    for i = 1, (okN and Clean(n) or 0) do
+        local ok, link = pcall(GetBuybackItemLink, i)
+        link = ok and Clean(link)
+        local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+        if id then sold[id] = true end
+    end
+    for _, m in ipairs(MySent()) do
+        if sold[m.id] and not m.s.vendored and not ns.ItemWhere(m.id) then m.s.vendored = time and time() or 1 end
+    end
+end
+
+-- Where it is now, on the character it went to: bags or bank (and, at a mailbox, still in the
+-- mail). Once they've had it, and it's in none of those, and nothing above explains it: gone.
+-- Only said for ones they can't learn: a recipe that's learned leaves the bags too.
+function ns.ObserveSent(inMail)
+    for _, m in ipairs(MySent()) do
+        local s = m.s
+        if not (s.auctioned or s.vendored or s.gone) then
+            local where = ns.ItemWhere(m.id) or (inMail and inMail[m.id] and "mail") or nil
+            if where then
+                s.where, s.held = where, true
+            elseif inMail and s.held and not CanLearnSent(m.key, s) then
+                s.gone = time and time() or 1
+            elseif inMail and not inMail[m.id] and s.where == "mail" then
+                s.where = nil
+            end
+        end
+    end
+end
+local function SubjectItem(subject, format)
+    if type(subject) ~= "string" or type(format) ~= "string" then return nil end
+    local escaped = format:gsub("%%s", "\0"):gsub("([%(%)%.%+%-%*%?%[%]%^%$%%])", "%%%1"):gsub("%z", "(.+)")
+    local pattern = "^" .. escaped .. "$"
+    return subject:match(pattern)
+end
+function ns.OnInbox()
+    if not GetInboxNumItems then return end
+    local inMail = {}
+    local okN, count = pcall(GetInboxNumItems)
+    for i = 1, (okN and Clean(count) or 0) do
+        -- the auction house's own mail: sold (with the price on its invoice), or expired
+        local okH, _, _, _, subject = pcall(GetInboxHeaderInfo, i)
+        subject = okH and Clean(subject)
+        local soldName = SubjectItem(subject, AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s")
+        local expiredName = SubjectItem(subject, AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s")
+        if soldName then
+            local price
+            if GetInboxInvoiceInfo then
+                local okI, kind, _, _, bid, buyout = pcall(GetInboxInvoiceInfo, i)
+                if okI and Clean(kind) == "seller" then price = (Clean(buyout) or 0) > 0 and buyout or bid end
+            end
+            ns.OnAuctionSold(nil, soldName, price)
+        elseif expiredName then
+            ns.OnAuctionExpired(nil, expiredName)
+        end
+        for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+            local ok, link = pcall(GetInboxItemLink, i, a)
+            link = ok and Clean(link)
+            local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+            if id then inMail[id] = true end
+        end
+    end
+    ns.ObserveSent(inMail)
 end
 
 -- On the character it was sent to: learned it? Then forget it. Not yet? A friendly reminder.
@@ -2125,7 +2426,13 @@ function ns.CheckSentToMe()
         if key:match(":(.+)$") == mine then
             local known = ns.me.known and s.recipe and ns.me.known[s.recipe:lower()]
             local stale = time and s.at and (time() - s.at) > 30 * 86400
-            if known or stale then db.sent[key] = nil else waiting[#waiting + 1] = s end
+            if known or stale or SaidLongEnough(s) then db.sent[key] = nil
+            else
+                local status, learn = ns.SentStatus(key, s)
+                if learn and status ~= "auctioned" and status ~= "soldAH" and status ~= "vendored" and status ~= "gone" then
+                    waiting[#waiting + 1] = s                -- (only ones they can learn)
+                end
+            end
         end
     end
     for _, s in ipairs(waiting) do
@@ -2235,13 +2542,15 @@ local function OnEvent(self, event, arg1)
             "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW", "TRAINER_UPDATE",
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
             "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT",
-            "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do
+            "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED", "NEW_AUCTION_UPDATE", "MAIL_INBOX_UPDATE",
+            "MERCHANT_UPDATE", "BANKFRAME_OPENED", "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED" }) do
             pcall(self.RegisterEvent, self, e)
         end
         ns.HookRecipeTooltips()
         if hooksecurefunc and SendMail then
             hooksecurefunc("SendMail", function(recipient) ns.Guard("mail", ns.OnSendMail, recipient) end)
         end
+        ns.HookAuctions()
         -- The arrival check: once a second, cheap (it only measures distances)
         if C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Guard("arrival check", ns.Check, false) end) end
         self:UnregisterEvent("ADDON_LOADED")
@@ -2282,7 +2591,18 @@ local function OnEvent(self, event, arg1)
         ns.OnMailSent()
     elseif event == "MAIL_FAILED" then
         outgoing = nil
+    elseif event == "NEW_AUCTION_UPDATE" then
+        ns.Guard("auction", ns.OnSellSlot)
+    elseif event == "MAIL_INBOX_UPDATE" then
+        ns.Guard("mailbox", ns.OnInbox)
+    elseif event == "MERCHANT_UPDATE" then
+        ns.Guard("buyback", ns.OnMerchantBuyback)
+    elseif event == "BANKFRAME_OPENED" then
+        ns.Guard("bank", ns.ObserveSent)
+    elseif event == "AUCTION_OWNED_LIST_UPDATE" or event == "OWNED_AUCTIONS_UPDATED" then
+        ns.Guard("your auctions", ns.OnOwnedAuctions)
     elseif event == "BAG_UPDATE_DELAYED" then
+        ns.Guard("where it is", ns.ObserveSent)
         if ns.RefreshCard then ns.RefreshCard() end      -- "in your bags" on alt rows
     elseif event == "PLAYER_REGEN_DISABLED" then
         if db.hideInCombat and ns.Collapse then ns.Collapse() end
@@ -2413,8 +2733,8 @@ local function Command(msg)
         wipe(db.vendors); wipe(db.trainers); wipe(db.ignored); db.pos = nil
         ns.Print("forgot the vendors and trainers you opened. (Known recipes and the built-in list are kept.)")
         if ns.HideAll then ns.HideAll() end
-    elseif cmd == "demo" or cmd == "preview" then
-        ns.ShowDemo(rest)
+    elseif cmd == "demo" then
+        ns.ShowDemo()
     elseif cmd == "welcome" then
         ns.ShowWelcome()
     elseif cmd == "config" or cmd == "settings" or cmd == "options" then
@@ -2434,7 +2754,7 @@ local function Command(msg)
         ns.Print("  /omt collapse <seconds> - when the card shrinks to a pill (0 = never)")
         ns.Print("  /omt list - what I remember")
         ns.Print("  /omt unhide - bring back recipes you hid")
-        ns.Print("  /omt demo - preview the card (again for the next example, /omt demo 3 for the third)")
+        ns.Print("  /omt demo - preview the card")
         ns.Print("  /omt welcome - the getting-started window")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")

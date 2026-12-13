@@ -19,6 +19,8 @@ local currentList, currentZone = {}, nil
 local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
 local openGroups = {}                -- variant groups you've opened ("Leggings: 6 versions")
+local compactTab                     -- compact card: nil (just the bar), "recipes" or "mail"
+local TABS_HEIGHT = 44               -- the row of category buttons under the compact bar
 local Layout                        -- defined below; the card's buttons call it
 local lastItems, lastDrawn = {}, {}  -- what the last layout could show, and what it drew (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
@@ -48,15 +50,7 @@ local QUALITY_COLOR = {
     [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee",
 }
 
-local function Backdrop(frame, alpha)
-    frame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Buttons\\WHITE8x8",
-        edgeSize = 1,
-    })
-    frame:SetBackdropColor(0.05, 0.06, 0.08, alpha or 0.92)
-    frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
-end
+local function Backdrop(frame, alpha) ns.ApplyStyle(frame, alpha) end   -- (Core.lua: modern or Forever look)
 
 local function SavePosition(frame)
     local point, _, relativePoint, x, y = frame:GetPoint(1)
@@ -73,6 +67,27 @@ local function PlaceAtSaved(frame)
     end
 end
 
+-- The pill keeps its own spot (Paula, Dec 13: "keep the pill in the same location it already
+-- was in"). It used to share the card's saved position, which put it somewhere else whenever
+-- the card was scaled or moved. The first time, it goes where the card's top-left corner is.
+local function PlacePill()
+    if not pill then return end
+    pill:ClearAllPoints()
+    local p = ns.db and ns.db.pillPos
+    if p then
+        pill:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+        return
+    end
+    local left, top = card and card.GetLeft and card:GetLeft(), card and card.GetTop and card:GetTop()
+    if left and top and card.GetEffectiveScale and UIParent.GetEffectiveScale then
+        local s = card:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        ns.db.pillPos = { "TOPLEFT", "BOTTOMLEFT", math.floor(left * s + 0.5), math.floor(top * s + 0.5) }
+        pill:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", ns.db.pillPos[3], ns.db.pillPos[4])
+    else
+        PlaceAtSaved(pill)
+    end
+end
+
 local function MakeDraggable(frame)
     frame:SetMovable(true)            -- (movable first: Forever refuses placement on frames that aren't)
     frame:SetClampedToScreen(true)
@@ -81,9 +96,12 @@ local function MakeDraggable(frame)
     frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        SavePosition(self)
-        if self == card and pill then PlaceAtSaved(pill) end
-        if self == pill and card then PlaceAtSaved(card) end
+        if self == pill then
+            local point, _, relativePoint, x, y = self:GetPoint(1)
+            if point then ns.db.pillPos = { point, relativePoint, x, y } end
+        else
+            SavePosition(self)   -- (the card: the pill stays where it is)
+        end
     end)
 end
 
@@ -386,9 +404,27 @@ local function PlaceHeadWay(index, y, members, tip)
     b:Show()
 end
 
+-- A mailed recipe's line: waiting to be learned, sent to sell, or what became of it
+-- (Paula, Dec 13: Rime auctioned the Iron Shield Spike instead of learning it)
+function ns.MailedLine(e)
+    local who = e.mailed or "?"
+    local learn = e.mailLearn ~= false
+    local st = e.mailStatus
+    local at = e.mailPrice and ns.Money and ns.Money(e.mailPrice)
+    if st == "soldAH" then return "|cff80ff80" .. who .. " sold it on the auction house" .. (at and (" for " .. at) or "") .. "|r" end
+    if st == "auctioned" then return "|cffffb347" .. who .. " put it up for auction" .. (at and (" at " .. at) or "")
+        .. (learn and " instead of learning it" or "") .. "|r" end
+    if st == "vendored" then return "|cffffb347" .. who .. " sold it to a vendor|r" end
+    if st == "gone" then return "|cffffb347" .. who .. " doesn't have it anymore|r" end
+    local still = learn and ", not learned yet" or ""
+    if st == "bank" then return "|cff9d9d9din " .. who .. "'s bank" .. still .. "|r" end
+    if st == "bags" then return "|cff9d9d9din " .. who .. "'s bags" .. still .. "|r" end
+    return "|cff9d9d9dmailed to " .. who .. (learn and ", waiting for them to learn it" or "") .. "|r"
+end
+
 local function SubLine(e)
     -- in the mail, away from any vendor: just that
-    if e.kind == "mail" then return "|cff9d9d9dmailed to " .. (e.mailed or "?") .. ", waiting for them to learn it|r" end
+    if e.kind == "mail" then return ns.MailedLine(e) end
     -- To resell: say what to do, so it can't read as "sell it to this vendor"
     if e.sale then
         local parts = { "|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r" }
@@ -434,10 +470,11 @@ local function SubLine(e)
             end
         elseif e.mailed then
             -- sent: waiting for them to learn it
-            line = "|cff9d9d9dmailed to " .. e.mailed .. ", waiting for them to learn it|r  ·  " .. line
+            line = ns.MailedLine(e) .. "  ·  " .. line
         elseif not e.newChar then
             line = "|cff80c0ff" .. (e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt)) .. "|r  ·  " .. line
         end
+        if e.newChar and e.held then line = "|cff80c0ffyou have it in your " .. e.held .. "|r  ·  " .. line end
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
@@ -478,7 +515,7 @@ local function Build()
         if card.quietHide then return end
         if card:IsShown() then return end   -- the whole interface hid (Alt+Z), not the card
         if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
-        if #currentList > 0 and ns.db.keepPill and pill then pill:Show() end
+        if #currentList > 0 and ns.db.keepPill and pill then PlacePill(); pill:Show() end
     end)
 
     -- Drag the bottom-right corner to widen the card (lines cut off at the edge, Cookie, Dec 12)
@@ -514,6 +551,7 @@ local function Build()
     card.accent:SetPoint("TOPLEFT", 1, -1)
     card.accent:SetPoint("TOPRIGHT", -1, -1)
     card.accent:SetHeight(2)
+    ns.ApplyStyle(card)                -- (again, now that the accent line exists)
 
     card.icon = card:CreateTexture(nil, "ARTWORK")
     card.icon:SetSize(26, 26)
@@ -575,6 +613,57 @@ local function Build()
 
     card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     card.hint:Hide()
+
+    -- Compact card (Paula, Dec 13, after Forever Fishing's bar): one slim bar on arrival, and a
+    -- button per category that opens just that list. Mail gets its own, so "waiting for Rime"
+    -- rows don't crowd the recipes.
+    card.tabs = {}
+    local TAB_DEFS = {
+        { key = "recipes", icon = "Interface\\Icons\\INV_Scroll_03", tip = "Recipes for you and your characters here" },
+        { key = "mail", icon = "Interface\\Icons\\INV_Letter_15", tip = "In the mail: waiting for your characters to learn them" },
+    }
+    for i, def in ipairs(TAB_DEFS) do
+        local tab = CreateFrame("Button", nil, card)
+        tab:SetSize(32, 32)
+        tab.key = def.key
+        tab:SetNormalTexture(def.icon)
+        tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        tab.border = tab:CreateTexture(nil, "OVERLAY")
+        tab.border:SetPoint("TOPLEFT", -2, 2)
+        tab.border:SetPoint("BOTTOMRIGHT", 2, -2)
+        tab.border:SetColorTexture(1, 0.82, 0, 0.35)
+        tab.border:Hide()
+        tab.count = tab:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        tab.count:SetPoint("BOTTOMRIGHT", 4, -2)
+        tab:SetScript("OnClick", function(self)
+            compactTab = (compactTab ~= self.key) and self.key or nil
+            expanded, offset = false, 0
+            Layout()
+        end)
+        tab:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(def.tip, 1, 1, 1, 1, true)
+            GameTooltip:AddLine(compactTab == self.key and "Click to close" or "Click to open", 0.8, 0.8, 0.8)
+            GameTooltip:Show()
+        end)
+        tab:SetScript("OnLeave", GameTooltip_Hide)
+        tab:Hide()
+        card.tabs[i] = tab
+    end
+    -- and settings, at the end of the row (Paula, Dec 13: "next to the envelope"); the gear in
+    -- the corner steps aside while the card is compact
+    card.tabGear = CreateFrame("Button", nil, card)
+    card.tabGear:SetSize(32, 32)
+    card.tabGear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
+    card.tabGear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    card.tabGear:SetScript("OnClick", function() ns.OpenSettings() end)
+    card.tabGear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Settings", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    card.tabGear:SetScript("OnLeave", GameTooltip_Hide)
+    card.tabGear:Hide()
 
     -- Section headings ("Coming soon", "For your other characters")
     card.sections = {}
@@ -714,17 +803,20 @@ function Layout()  -- (the local declared at the top)
     card.showAll:Hide()
 
     -- What the rows are for: you (ready or soon), a character of yours, a new character, to sell
-    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount, laterCount = 0, 0, 0, 0, 0, 0, 0
-    for _, e in ipairs(currentList) do
-        if e.sale then saleCount = saleCount + 1
-        elseif e.later then laterCount = laterCount + 1
-        elseif e.mailed then mailedCount = mailedCount + 1
-        elseif e.dungeon and not e.forAlt then dungeonCount = dungeonCount + 1
-        elseif e.newChar then newCount = newCount + 1
-        elseif e.forAlt then altCount = altCount + 1
-        elseif e.ready then readyCount = readyCount + 1 end
+    local function Counts(list)
+        local r, a, n, sa, d, m, l = 0, 0, 0, 0, 0, 0, 0
+        for _, e in ipairs(list) do
+            if e.sale then sa = sa + 1
+            elseif e.later then l = l + 1
+            elseif e.mailed then m = m + 1
+            elseif e.dungeon and not e.forAlt then d = d + 1
+            elseif e.newChar then n = n + 1
+            elseif e.forAlt then a = a + 1
+            elseif e.ready then r = r + 1 end
+        end
+        return r, a, n, sa, d, m, l, #list - r - a - n - sa - d - m - l
     end
-    local soonCount = #currentList - readyCount - altCount - newCount - saleCount - dungeonCount - mailedCount - laterCount
+    local readyCount, altCount, newCount, saleCount, dungeonCount, mailedCount, laterCount, soonCount = Counts(currentList)
     local summary = readyCount .. " ready now"
     if soonCount > 0 then summary = summary .. ", " .. soonCount .. " coming soon" end
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
@@ -734,6 +826,48 @@ function Layout()  -- (the local declared at the top)
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     if laterCount > 0 then summary = summary .. ", " .. laterCount .. " for later" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
+    -- a long summary wraps to a second line inside the card, and the list moves down to fit
+    -- (it ran past the edge in Stormwind, Dec 13). The title starts 40 in; the gear and close
+    -- buttons take the top right, but the second line sits below them.
+    card.subtitle:SetWidth(W() - 40 - 16)
+    card.subtitle:SetJustifyH("LEFT")
+    card.subtitle:SetWordWrap(true)
+    if card.subtitle.SetMaxLines then card.subtitle:SetMaxLines(2) end
+    local headExtra = (card.subtitle:GetStringHeight() or 14) > 18 and 13 or 0
+
+    -- Compact: the list below the bar is only the open category's (or nothing)
+    local compact = ns.db.compactCard and true or false
+    local full = currentList
+    local list = full
+    for _, tab in ipairs(card.tabs) do tab:Hide() end
+    card.tabGear:Hide()
+    card.gear:SetShown(not compact)
+    if compact then
+        local recipes, mail = {}, {}
+        for _, e in ipairs(full) do
+            if e.mailed or e.kind == "mail" then mail[#mail + 1] = e else recipes[#recipes + 1] = e end
+        end
+        local byKey = { recipes = recipes, mail = mail }
+        if compactTab and #byKey[compactTab] == 0 then compactTab = nil end
+        list = compactTab and byKey[compactTab] or {}
+        local x = 14
+        for _, tab in ipairs(card.tabs) do
+            local n = #byKey[tab.key]
+            if n > 0 then
+                tab:ClearAllPoints()
+                tab:SetPoint("TOPLEFT", x, -50 - headExtra)
+                tab.count:SetText(tostring(n))
+                tab.border:SetShown(compactTab == tab.key)
+                tab:Show()
+                x = x + 42
+            end
+        end
+        card.tabGear:ClearAllPoints()
+        card.tabGear:SetPoint("TOPLEFT", x, -50 - headExtra)
+        card.tabGear:Show()
+    end
+    local sReady, sAlt, sNew, sSale, sDungeon, sMailed, sLater, sSoon = Counts(list)
+    currentList = list   -- (the sections below read the shown list; put back at the end)
 
     for _, sec in ipairs(card.sections) do sec.header:Hide(); sec.line:Hide() end
     for _, b in ipairs(heads) do b:Hide() end
@@ -789,14 +923,14 @@ function Layout()  -- (the local declared at the top)
         return section
     end
     -- "Available now" over the first part once other parts follow it (Cookie, Dec 12)
-    if readyCount > 0 and (soonCount + altCount + mailedCount + newCount + saleCount + dungeonCount + laterCount) > 0 then
+    if sReady > 0 and (sSoon + sAlt + sMailed + sNew + sSale + sDungeon + sLater) > 0 then
         local head = { kind = "soon", h = 32, text = "Available now", tip = "Waypoints for everything available now" }
         items[#items + 1] = head
         head.members = Collect(true, nil, true)
     else
         Collect(true)
     end
-    if soonCount > 0 then
+    if sSoon > 0 then
         local head = { kind = "soon", h = 32, text = "Coming soon", tip = "Waypoints for everything coming soon" }
         items[#items + 1] = head
         head.members = Collect(false, nil, true)
@@ -807,11 +941,12 @@ function Layout()  -- (the local declared at the top)
         items[#items + 1] = head
         head.members = Collect(nil, wantFor, true)
     end
-    Section(dungeonCount, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
-    Section(altCount + mailedCount, "For your other characters", "Waypoints for everything for your other characters", "alt")
-    Section(newCount, "For a new character", "Waypoints for everything for a new character", "new")
-    Section(saleCount, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
-    Section(laterCount, "Later, for your other characters", "Waypoints for what your other characters will need later", "later")
+    Section(sDungeon, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
+    Section(sAlt + sMailed, "For your other characters", "Waypoints for everything for your other characters", "alt")
+    Section(sNew, "For a new character", "Waypoints for everything for a new character", "new")
+    Section(sSale, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
+    Section(sLater, "Later, for your other characters", "Waypoints for what your other characters will need later", "later")
+    currentList = full
     local totalRows = #currentList
 
     -- What counts as something on the card: a row, or a folded heading (which stands for its
@@ -851,7 +986,8 @@ function Layout()  -- (the local declared at the top)
         while last > 1 and not Content(items[last]) do last = last - 1 end
     end
 
-    local y = -48
+    local top = -48 - headExtra
+    local y = compact and (top - TABS_HEIGHT) or top
     local drawn = {}                  -- what this layout put on the card, top to bottom (for the tests)
     local rowIndex, groupIndex, shownRows = 0, 0, 0
     for i = first, math.min(last, #items) do
@@ -875,10 +1011,8 @@ function Layout()  -- (the local declared at the top)
                 char = ns.me
             end
             local known, total
-            if currentList.demo and e.demoCount then
-                -- the preview's own numbers (the setting still decides whether they show)
-                if ns.db.showCollection ~= false then known, total = e.demoCount[1], e.demoCount[2] end
-            elseif char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
+            if char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
+            if e.demoCollection and ns.db.showCollection ~= false then known, total = e.demoCollection[1], e.demoCollection[2] end
             group:ShowCount(known, total, y - 2)
             if group.button.collection then group.button.collection.who, group.button.collection.prof = who, e.prof end
             if not item.noWay then
@@ -945,7 +1079,7 @@ function Layout()  -- (the local declared at the top)
     if expanded then
         local total = 0
         for _, it in ipairs(items) do total = total + it.h end
-        if total > VIEW_HEIGHT then y = math.min(y, -48 - VIEW_HEIGHT) end
+        if total > VIEW_HEIGHT then y = math.min(y, top - (compact and TABS_HEIGHT or 0) - VIEW_HEIGHT) end
     end
 
     local displayRows = 0
@@ -990,9 +1124,13 @@ function Layout()  -- (the local declared at the top)
     end
 
     card.allButton:SetEnabled(#currentList > 0)
-    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or card.allButton
+    -- compact with nothing open: just the bar and its buttons, no footer
+    local slim = compact and not compactTab and #full > 0
+    card.allButton:SetShown(not slim)
+    card.doneButton:SetShown(not slim)
+    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or (slim and card.tabs[1]) or card.allButton
     if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
-    card:SetHeight(-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0))
+    card:SetHeight(slim and (-y + 8) or (-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0)))
     local others = altCount + newCount + saleCount + dungeonCount
     pill.summary = (readyCount == 0 and others > 0)
         and string.format("%d for later", others) or string.format("%d ready now", readyCount)
@@ -1033,10 +1171,10 @@ function ns.ShowCard(list, zone, opened)
     if opened and ns.Gamepad then ns.Gamepad.WantFocus(card) end
     currentList, currentZone = list or {}, zone
     expanded, offset = false, 0      -- a new arrival starts short and sweet
+    compactTab = nil                 -- (compact: just the bar)
     wipe(openGroups)
     Layout()
     PlaceAtSaved(card)
-    PlaceAtSaved(pill)
     pill:Hide()
     card:SetAlpha(0)
     card:Show()
@@ -1048,7 +1186,7 @@ function ns.Collapse()
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
     card.quietHide = true; card:Hide(); card.quietHide = nil
-    if #currentList > 0 and ns.db.keepPill then pill:Show() end
+    if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
 end
 
 function ns.Expand()
@@ -1092,137 +1230,83 @@ function ns.RefreshCard(force)
     if #currentList == 0 and pill:IsShown() then pill:Hide() end
 end
 
--- Preview: every kind of row the card can show, in a few scenes, so anyone can see (and
--- screenshot) features their own characters don't meet the conditions for (Paula, Dec 13).
--- Each press of "Preview the card" (or /omt demo) shows the next scene; /omt demo 3 jumps.
--- Made-up rows: nothing here reads or changes what the addon knows.
-local demoScene = 0
-local DEMO_ICON = {
-    scroll = "Interface\\Icons\\INV_Scroll_05", scrollB = "Interface\\Icons\\INV_Scroll_03",
-    chest = "Interface\\Icons\\Spell_Holy_GreaterHeal", bandage = "Interface\\Icons\\INV_Misc_Bandage_15",
-    food = "Interface\\Icons\\INV_Misc_Food_15", banner = "Interface\\Icons\\INV_BannerPVP_02",
-    leather = "Interface\\Icons\\INV_Chest_Leather_01", cloth = "Interface\\Icons\\INV_Chest_Cloth_21",
-    potion = "Interface\\Icons\\INV_Potion_51", bot = "Interface\\Icons\\INV_Gizmo_08",
-    herb = "Interface\\Icons\\INV_Misc_Flower_02", fish = "Interface\\Icons\\Trade_Fishing",
-    mining = "Interface\\Icons\\Trade_Mining",
-}
-function ns.DemoScenes()
+-- The preview: one example of everything the card can say (Paula, Dec 13: "an example detail
+-- for each of our features"). Your own name and ranks where we can read them, and one of your
+-- other characters' names (Rime if there isn't one yet).
+function ns.ShowDemo()
     local mapID, _, _, zone = ns.Here()
     local profs = ns.Professions and ns.Professions() or {}
-    local function P(name, fallbackRank, fallbackIcon)
-        local p = profs[name]
-        return (p and p.rank) or fallbackRank, (p and p.icon) or fallbackIcon
-    end
-    local enchRank, enchIcon = P("Enchanting", 190, "Interface\\Icons\\Trade_Engraving")
-    local faRank, faIcon = P("First Aid", 90, "Interface\\Icons\\Spell_Holy_SealOfSacrifice")
-    local cookRank, cookIcon = P("Cooking", 130, "Interface\\Icons\\INV_Misc_Food_15")
-    -- one of your own alts' names when there is one, so the shot looks like yours
+    local function Rank(name, fallback) local p = profs[name] return (p and p.rank) or fallback end
+    local function Icon(name, fallback) local p = profs[name] return (p and p.icon) or fallback end
+    local me = (UnitName and UnitName("player")) or "Kaldares"
     local alt = "Rime"
-    for key, char in pairs((ns.db and ns.db.chars) or {}) do
-        if key ~= ns.charKey and type(char) == "table" and type(char.name) == "string" and char.name ~= "" then alt = char.name break end
+    for key, char in pairs(ns.db.chars or {}) do
+        local n = char.name or key:match("^[^-]+")
+        if n and n ~= me then alt = n break end
     end
+    local level = (UnitLevel and tonumber(UnitLevel("player"))) or 12
+    local cook, aid = Rank("Cooking", 115), Rank("First Aid", 83)
+    local alch = Rank("Alchemy", 100)
+    local cookIcon = Icon("Cooking", "Interface\\Icons\\INV_Misc_Food_15")
+    local aidIcon = Icon("First Aid", "Interface\\Icons\\Spell_Holy_SealOfSacrifice")
+    local alchIcon = Icon("Alchemy", "Interface\\Icons\\Trade_Alchemy")
+    local scroll = "Interface\\Icons\\INV_Scroll_03"
     local n = 0
-    local function R(fields)
+    local function E(t)
         n = n + 1
-        local e = { kind = "vendor", quality = 1, exactPrice = true, who = "Example Vendor",
-            mapID = mapID, x = 0.5, y = 0.5, ignoreKey = "demo" .. n }
-        for k, v in pairs(fields) do e[k] = v end
-        if e.req and e.rank and e.ready == nil and not e.forAlt then e.ready = e.req <= e.rank end
-        return e
+        t.ignoreKey, t.mapID = "demo" .. n, mapID
+        t.x, t.y = t.x or (0.48 + n * 0.004), t.y or 0.5
+        t.icon = t.icon or scroll
+        t.quality = t.quality or 1
+        return t
     end
-    local E = { prof = "Enchanting", rank = enchRank, profIcon = enchIcon, demoCount = { 42, 118 } }
-    local function Ench(t) for k, v in pairs(E) do if t[k] == nil then t[k] = v end end return R(t) end
-    local AltE = { { name = alt, rank = 120 } }
-    local scenes = {
-        { title = "In town", list = {
-            Ench({ recipe = "Enchant Bracer - Lesser Strength", req = 140, cost = ns.Money(646), quality = 2, icon = DEMO_ICON.scroll,
-                yellowAt = 165, grayAt = 185, only = "Example Vendor", limited = true, pinned = true }),
-            Ench({ kind = "trainer", recipe = "Enchant Chest - Greater Intellect", req = 185, cost = ns.Money(9000),
-                icon = DEMO_ICON.chest, who = "Example Trainer", yellowAt = 205, grayAt = 225, section = "Chest" }),
-            R({ recipe = "Heavy Silk Bandage", prof = "First Aid", rank = faRank, profIcon = faIcon, req = 90, cost = ns.Money(1000),
-                icon = DEMO_ICON.bandage, yellowAt = 115, grayAt = 135, demoCount = { 9, 16 } }),
-            Ench({ recipe = "Enchant Cloak - Minor Agility", req = enchRank + 9, ready = false, reqSure = true, cost = ns.Money(650),
-                quality = 2, icon = DEMO_ICON.scroll, yellowAt = enchRank + 30, grayAt = enchRank + 50 }),
-            Ench({ recipe = "Enchant Boots - Minor Speed", req = enchRank + 15, ready = false, cost = ns.Money(1200), exactPrice = false,
-                quality = 2, icon = DEMO_ICON.scroll, yellowAt = enchRank + 35, grayAt = enchRank + 55 }),
-            R({ kind = "trainer", recipe = "Journeyman Cooking", prof = "Cooking", rank = cookRank, profIcon = cookIcon, req = 0,
-                ready = false, levelAhead = (UnitLevel and tonumber(UnitLevel("player")) or 8) + 2, rankUp = 150, who = "Example Trainer",
-                icon = DEMO_ICON.food, cost = ns.Money(500), demoCount = { 23, 61 } }),
-            Ench({ recipe = "Enchant Shield - Lesser Protection", req = 155, ready = false, cost = ns.Money(1500), quality = 2,
-                icon = DEMO_ICON.scroll, blockedBy = "Requires Timbermaw Hold - Friendly" }),
-        } },
-        { title = "Your other characters", list = {
-            Ench({ recipe = "Enchant Bracer - Minor Agility", req = 80, rank = 120, forAlt = alt, alts = AltE, cost = ns.Money(500),
-                quality = 2, icon = DEMO_ICON.scroll, yellowAt = 100, grayAt = 120, bind = "use", demoCount = { 31, 118 } }),
-            Ench({ recipe = "Enchant Cloak - Lesser Protection", req = 115, rank = 120, forAlt = alt, alts = AltE, inBags = true,
-                quality = 2, icon = DEMO_ICON.scroll, yellowAt = 135, grayAt = 155, bind = "use", demoCount = { 31, 118 } }),
-            Ench({ recipe = "Enchant Gloves - Mining", req = 120, rank = 120, forAlt = alt, alts = AltE, cost = ns.Money(1100),
-                quality = 2, icon = DEMO_ICON.scroll, bind = "pickup", blockedBy = "soulbound, " .. alt .. " must buy it",
-                demoCount = { 31, 118 } }),
-            Ench({ kind = "mail", recipe = "Enchant Boots - Minor Stamina", req = 125, forAlt = alt, mailed = alt,
-                alts = { { name = alt } }, prof = "In the mail", icon = DEMO_ICON.scroll, mapID = false, demoCount = false }),
-            Ench({ recipe = "Enchant Bracer - Greater Stamina", req = 265, rank = 120, forAlt = alt, alts = AltE, later = true,
-                itemID = 1, bind = "equip", cost = ns.Money(4000), quality = 2, icon = DEMO_ICON.scroll, demoCount = { 31, 118 } }),
-            Ench({ recipe = "Enchant Weapon - Superior Striking", req = 300, rank = 120, forAlt = alt, alts = AltE, later = true,
-                bind = "pickup", cost = ns.Money(9000), quality = 3, icon = DEMO_ICON.scroll, demoCount = { 31, 118 } }),
-        } },
-        { title = "Out in the world", list = {
-            Ench({ kind = "drop", recipe = "Enchant Bracer - Minor Spirit", req = 60, cost = ns.ChanceText(333), quality = 2,
-                icon = DEMO_ICON.scroll, who = "Greymist Coastrunner", yellowAt = 105, grayAt = 145 }),
-            R({ kind = "drop", recipe = "Cookie's Feast", prof = "Cooking", rank = cookRank, profIcon = cookIcon, req = 75,
-                cost = ns.ChanceText(0), dungeon = "The Deadmines", who = "Cookie", icon = DEMO_ICON.food, quality = 2,
-                yellowAt = 100, grayAt = 125 }),
-            R({ kind = "quest", recipe = "First Aid Kit", prof = "First Aid", rank = faRank, profIcon = faIcon, req = 1,
-                quest = "Camping 101: First Aid", questLevel = 4, who = "Example Quest Giver", icon = DEMO_ICON.bandage,
-                yellowAt = 20, grayAt = 20, demoCount = { 9, 16 } }),
-            R({ kind = "trainer", recipe = "Expert Cook", prof = "Cooking", rank = 150, profIcon = cookIcon, req = 150, ready = true,
-                rankUp = 225, capped = true, who = "Example Trainer", icon = DEMO_ICON.food, demoCount = { 23, 61 } }),
-            R({ kind = "trainer", recipe = "Herb Gathering", prof = "Herbalism", rank = 1, req = 0, ready = true, rankUp = 75,
-                untrained = true, who = "Example Trainer", icon = DEMO_ICON.herb, cost = ns.Money(10) }),
-            R({ kind = "trainer", recipe = "Fishing", prof = "Fishing", rank = 0, req = 0, ready = true, rankUp = 75,
-                learnProf = true, who = "Example Trainer", icon = DEMO_ICON.fish, cost = ns.Money(10) }),
-            R({ kind = "trainer", recipe = "Journeyman Miner", prof = "Mining", rank = 50, req = 50, ready = true, rankUp = 150,
-                levelUnsure = 10, who = "Example Trainer", icon = DEMO_ICON.mining, cost = ns.Money(500) }),
-        } },
-        { title = "Resale and a new character", list = {
-            Ench({ recipe = "Enchant 2H Weapon - Lesser Intellect", req = 100, cost = ns.Money(500), quality = 2, icon = DEMO_ICON.scroll,
-                yellowAt = 130, grayAt = 150, resale = 8400 }),
-            R({ recipe = "Pattern: Red Linen Vest", prof = "Tailoring", req = 55, forAlt = "sale", alts = {}, sale = true,
-                margin = 2150, cost = ns.Money(200), icon = DEMO_ICON.cloth, quality = 2 }),
-            R({ recipe = "Recipe: Elixir of Wisdom", prof = "Alchemy", req = 90, forAlt = "sale", alts = {}, sale = true,
-                margin = 1240, cost = ns.Money(225), icon = DEMO_ICON.potion, quality = 2, limited = true }),
-            R({ recipe = "Pattern: Embossed Leather Gloves", prof = "Leatherworking", req = 55, forAlt = "new", alts = {}, newChar = true,
-                cost = ns.Money(450), icon = DEMO_ICON.leather, quality = 2 }),
-            R({ recipe = "Pattern: Fine Leather Belt", prof = "Leatherworking", req = 80, forAlt = "new", alts = {}, newChar = true,
-                cost = ns.Money(800), icon = DEMO_ICON.leather, quality = 2, only = "Example Vendor" }),
-        } },
-        { title = "Three versions and a tip", list = {
-            R({ kind = "trainer", recipe = "Horde Faction Banner", prof = "Tailoring", rank = 40, req = 9, icon = DEMO_ICON.banner,
-                who = "Example Trainer", yellowAt = 20, grayAt = 20, demoCount = { 18, 92 } }),
-            R({ kind = "trainer", recipe = "Alliance Faction Banner", prof = "Tailoring", rank = 40, req = 9, icon = DEMO_ICON.banner,
-                who = "Example Trainer", yellowAt = 20, grayAt = 20, demoCount = { 18, 92 } }),
-            R({ kind = "trainer", recipe = "Neutral Faction Banner", prof = "Tailoring", rank = 40, req = 9, icon = DEMO_ICON.banner,
-                who = "Example Trainer", yellowAt = 20, grayAt = 20, demoCount = { 18, 92 } }),
-            R({ kind = "trainer", recipe = "Sneed's Repair Bot", prof = "Engineering", rank = 140, req = 140, icon = DEMO_ICON.bot,
-                who = "Example Trainer", quality = 3, yellowAt = 150, grayAt = 160, demoCount = { 5, 77 } }),
-        }, unread = { "Alchemy" } },
+    local altAlts = { { name = alt, rank = 192 } }
+    local list = {
+        demo = true,
+        -- yours, now: a vendor recipe with a skill-up, a price and an auction margin; pinned
+        E{ kind = "vendor", recipe = "Succulent Pork Ribs", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 110,
+           ready = true, cost = ns.Money(360), exactPrice = true, margin = 370, pinned = true, yellowAt = 130, grayAt = 150,
+           who = "Kendor Kabonka", demoCollection = { 17, 100 } },
+        -- taught by a quest
+        E{ kind = "vendor", recipe = "Strider Stew", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 85, ready = true,
+           quest = "Easy Strider Living", questLevel = 9, who = "Alanndarian Nightsong", yellowAt = 110, grayAt = 130 },
+        -- a trainer, and one that raises your skill cap
+        E{ kind = "trainer", recipe = "Wool Bandage", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 80, ready = true,
+           cost = ns.Money(250), who = "Shaina Fuller", yellowAt = 105, grayAt = 125, demoCollection = { 3, 25 } },
+        E{ kind = "trainer", recipe = "Expert First Aid", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 75, ready = true,
+           capped = true, rankUp = 225, cost = ns.Money(10000), who = "Shaina Fuller" },
+        -- limited stock
+        E{ kind = "vendor", recipe = "Elixir of Wisdom", prof = "Alchemy", rank = alch, profIcon = alchIcon, req = 90, ready = true,
+           cost = ns.Money(225), exactPrice = true, limited = true, who = "Ulthir", yellowAt = 110, grayAt = 130,
+           demoCollection = { 28, 136 } },
+        -- coming soon: skill to go, the gem (only one vendor sells it), and your level
+        E{ kind = "vendor", recipe = "Superior Mana Potion", prof = "Alchemy", rank = alch, profIcon = alchIcon, req = 260,
+           reqSure = true, ready = false, only = "Ulthir", limited = true, cost = ns.Money(12000), exactPrice = true,
+           quality = 2, who = "Ulthir" },
+        E{ kind = "trainer", recipe = "Heavy Wool Bandage", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 80,
+           ready = false, levelAhead = level + 2, cost = ns.Money(500), who = "Shaina Fuller" },
+        -- in a dungeon here
+        E{ kind = "drop", recipe = "Recipe: Rumsey Rum", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 100,
+           ready = true, dungeon = "The Deadmines", who = "Defias Pirate" },
+        -- for your other characters: a mob drop, one in the mail, one for later
+        E{ kind = "drop", recipe = "Enchant Bracer - Minor Spirit", prof = "Enchanting", forAlt = alt, alts = altAlts,
+           rank = 192, req = 60, who = "Greymist Coastrunner", resale = 4500, demoCollection = { 47, 176 } },
+        E{ kind = "vendor", recipe = "Enchant Bracer - Deflection", prof = "Enchanting", forAlt = alt, alts = altAlts,
+           mailed = alt, rank = 192, req = 235, who = "Mythrin'dir" },
+        E{ kind = "vendor", recipe = "Lesser Wizard Oil", prof = "Enchanting", forAlt = alt, later = true, alts = altAlts,
+           rank = 192, req = 200, itemID = 1, bind = "equip", who = "Vaean" },
+        -- for a character you haven't made yet
+        E{ kind = "vendor", recipe = "Fine Leather Gloves", prof = "Leatherworking", forAlt = "new", newChar = true,
+           alts = {}, req = 75, who = "Telonis" },
+        -- to resell on the auction house
+        E{ kind = "vendor", recipe = "Blue Linen Robe", prof = "Tailoring", forAlt = "sale", sale = true, alts = {},
+           margin = 5341, cost = ns.Money(300), who = "Elynna" },
     }
-    for _, sc in ipairs(scenes) do
-        sc.list.demo = true
-        sc.list.unread = sc.unread
-        for _, e in ipairs(sc.list) do if e.mapID == false then e.mapID = nil end end
-    end
-    return scenes, zone
-end
-
-function ns.ShowDemo(which)
-    local scenes, zone = ns.DemoScenes()
-    which = tonumber(which)
-    if which and which >= 1 and which <= #scenes then demoScene = math.floor(which)
-    else demoScene = demoScene % #scenes + 1 end
-    local sc = scenes[demoScene]
-    ns.ShowCard(sc.list, string.format("Preview %d of %d: %s", demoScene, #scenes, sc.title), nil)
-    return demoScene, #scenes
+    for _, e in ipairs(list) do if e.rank and e.req and e.ready ~= false and not e.forAlt then e.ready = e.req <= e.rank or e.capped end end
+    ns.db.opened = ns.db.opened or {}
+    ns.db.opened["later:Enchanting"] = true      -- (so the "later" example shows)
+    ns.ShowCard(list, (zone or "Somewhere") .. " (preview)")
+    if not ns.db.compactCard then expanded, offset = true, 0; Layout() end   -- (all of it, scrolling)
 end
 
 -- For the tests (tests/harness.lua)
@@ -1239,5 +1323,12 @@ function ns._ShownHeadings()
 end
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
 function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() } end end return out end
+function ns._PillFrame() return pill end
+function ns._RowTop()   -- (tests: where the first thing under the header sits; the y of its last SetPoint)
+    local f = card.sections[1].line:IsShown() and card.sections[1].line or rows[1]
+    local p = f and f._points and f._points[#f._points]
+    return p and p[#p]
+end
+function ns._Tabs() local out = {} for _, t in ipairs(card.tabs) do if t:IsShown() then out[#out + 1] = { key = t.key, count = t.count:GetText(), open = t.border:IsShown(), button = t } end end return out end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

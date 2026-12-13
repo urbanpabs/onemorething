@@ -41,7 +41,14 @@ local function Obj(kind)
       CreateAnimationGroup = function(s) return Obj("ag") end,
       CreateAnimation = function(s) return Obj("anim") end,
       IsMouseOver = function() return false end,
-      GetStringHeight = function() return 14 end,
+      -- one line is 14; a string wider than its set width wraps to more lines, like the game's
+      SetBackdrop = function(s, b) s._backdrop = b end,
+      GetStringHeight = function(s)
+        local w = s._w
+        if not w or w <= 0 or s._wrap == false then return 14 end
+        local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ")
+        return 14 * math.max(1, math.ceil(#t * 6.5 / w))
+      end,
       -- about 6.5 points a letter at the card's font, color codes and textures left out
       GetStringWidth = function(s) local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ") return #t * 6.5 end,
       RegisterEvent = function(s, e) local ev = rawget(s, "_events") or {}; rawset(s, "_events", ev); ev[e] = true end,
@@ -296,7 +303,7 @@ print("SW with low filter 40: " .. #filtered .. " rows; first: " .. (filtered[1]
 -- learned via spell ID even when names differ
 ns.me.knownIDs[7428] = true
 print("LOW FILTER + ID TESTS PASSED")
-SlashCmdList.ONEMORETHING("demo 1")
+SlashCmdList.ONEMORETHING("demo")
 local c = _G.OneMoreThingCard
 assert(c.sections[1].header._shown and c.sections[1].header._text == "Available now", "available header over the first part")
 assert(c.sections[2].header._shown and c.sections[2].header._text == "Coming soon", "soon header")
@@ -966,6 +973,17 @@ do
   for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do if e.newChar and e.ignoreKey == watched.ignoreKey then again = e end end
   assert(again and again.pinned, "a new-character row stays starred")
   ns.TogglePin(watched)
+  -- bought for a character you haven't made yet: the row says where you have it (Paula, Dec 13)
+  if watched.itemID then
+    local realCount = C_Item.GetItemCount
+    C_Item.GetItemCount = function(id, withBank) return (id == watched.itemID and withBank) and 1 or 0 end
+    local held
+    for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do if e.ignoreKey == watched.ignoreKey then held = e end end
+    assert(held and held.held == "bank" and ns._SubLine(held):find("you have it in your bank", 1, true), "new character: you have it in your bank")
+    C_Item.GetItemCount = realCount
+  end
+  assert(ns._SubLine({ kind = "vendor", recipe = "x", who = "y", forAlt = "new", newChar = true, held = "bags" }):find("you have it in your bags", 1, true),
+    "new character: you have it in your bags")
   ns.db.watchProfs.Leatherworking, ns.db.forNew = nil, false
   ns.db.includeDrops = false
   for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do assert(e.kind ~= "drop", "drops off") end
@@ -1824,6 +1842,17 @@ do
   ns.ShowCard({ mine }, "Darnassus")
   assert(not ns._HeadCounts()[1].count, "setting off")
   ns.db.showCollection = true
+  -- a mailed recipe (in the mail, from anywhere) shows the alt's count too (Paula, Dec 13:
+  -- Enchanting had no bar under Rime's Deflection)
+  local savedSent = ns.db.sent
+  ns.db.sent = { ["11223:rime"] = { recipe = "Enchant Bracer - Deflection", to = "Rime", at = 1 } }
+  local mailRow
+  for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.37, 0.44)) do if e.kind == "mail" then mailRow = e end end
+  assert(mailRow and mailRow.alts[1].key == "Rime-Test", "mailed row knows which character")
+  ns.ShowCard({ mailRow }, "Darkshore")
+  local mh = ns._HeadCounts()[1]
+  assert(mh and mh.count == "1 of " .. enchTotal, "Rime's Enchanting count on the mailed row's heading: " .. tostring(mh and mh.count))
+  ns.db.sent = savedSent
   ns.db.chars["Rime-Test"] = nil
   ns.db.opened = {}
   ns.me.known, ns.me.knownIDs, ns.me.knownProf = savedKnown, savedIDs, savedKP
@@ -1860,6 +1889,419 @@ do
   assert(not ns.HolidayOpen("darkmoon"), "another event today: not shown")
   C_Calendar, C_DateAndTime = savedCal, nil
 end
+
+-- Lunar Festival (Dec 13): Fariel Starsong's quests in Moonglade reward recipes, but she's only
+-- there during the festival. Every holiday in the data must be one the game side knows, or it
+-- would show all year.
+do
+  for _, qid in ipairs({ 8877, 8878, 8882 }) do
+    assert(ns.SEED.quests[qid] and ns.SEED.quests[qid][7] == "lunar", "Lunar Festival quest " .. qid)
+  end
+  local savedCal = C_Calendar
+  C_Calendar = nil
+  local seen = {}
+  for _, v in pairs(ns.SEED.vendors) do if v[5] then seen[v[5]] = true end end
+  for _, q in pairs(ns.SEED.quests) do if q[7] then seen[q[7]] = true end end
+  for holiday in pairs(seen) do
+    assert(ns.HolidayOpen(holiday) == false, holiday .. ": no calendar, no dates in December: must not show (is it in HOLIDAYS?)")
+  end
+  -- standing at Fariel in Moonglade with Tailoring 210
+  local savedProfs, savedKP = ns.Professions, ns.me.knownProf.Tailoring
+  ns.Professions = function() return { Tailoring = { rank = 210, max = 225 } } end
+  ns.me.knownProf.Tailoring = true
+  C_DateAndTime = { GetCurrentCalendarTime = function() return { month = 12, monthDay = 13, hour = 10 } end }
+  local function FarielRows()
+    local n = 0
+    for _, e in ipairs(ns.Errands(1450, "Moonglade", 0.5379, 0.3532)) do if e.who == "Fariel Starsong" then n = n + 1 end end
+    return n
+  end
+  assert(FarielRows() == 0, "December: Fariel isn't there, nothing on the card")
+  C_Calendar = { GetNumDayEvents = function() return 1 end,
+    GetDayEvent = function() return { title = "Lunar Festival", calendarType = "HOLIDAY" } end }
+  assert(FarielRows() > 0, "during the Lunar Festival: Festive Recipes shows")
+  ns.Professions, ns.me.knownProf.Tailoring = savedProfs, savedKP
+  C_Calendar, C_DateAndTime = savedCal, nil
+end
+print("LUNAR FESTIVAL PASSED")
+
+-- Later: the pill comes back exactly where it was, whatever the card does (Paula, Dec 13: "it
+-- moves all over the place or disappears")
+do
+  local row = { kind = "vendor", recipe = "Pill Test", prof = "Cooking", rank = 1, req = 1, ready = true, who = "x", ignoreKey = "pilltest" }
+  local savedPos, savedPill, savedKeep = ns.db.pos, ns.db.pillPos, ns.db.keepPill
+  ns.db.keepPill = true
+  -- first time: the pill takes the card's top-left corner, in screen units (the card scaled 1.2)
+  ns.db.pillPos = nil
+  ns.ShowCard({ row }, "Here")
+  local c, p = ns._CardFrame(), ns._PillFrame()
+  rawset(c, "GetLeft", function() return 100 end); rawset(c, "GetTop", function() return 700 end)
+  rawset(c, "GetEffectiveScale", function() return 1.2 end)
+  local savedUIScale = rawget(UIParent, "GetEffectiveScale")
+  rawset(UIParent, "GetEffectiveScale", function() return 1 end)
+  ns.Collapse()
+  assert(p:IsShown(), "Later: the pill shows")
+  local pp = ns.db.pillPos
+  assert(pp and pp[1] == "TOPLEFT" and pp[3] == 120 and pp[4] == 840, "first spot: the card's corner on screen")
+  local function PillAt()
+    local pt = p._points[#p._points]
+    return pt and pt[1] == ns.db.pillPos[1] and pt[3] == ns.db.pillPos[2] and pt[4] == ns.db.pillPos[3] and pt[5] == ns.db.pillPos[4]
+  end
+  assert(PillAt(), "the pill is placed there")
+  -- move the card: the pill stays
+  ns.Expand()
+  ns.db.pos = { "CENTER", "CENTER", 10, 10 }
+  c._scripts.OnDragStop(c)
+  ns.Collapse()
+  assert(ns.db.pillPos[3] == 120 and ns.db.pillPos[4] == 840 and PillAt(), "card moved: the pill didn't")
+  -- move the pill: the card's spot is untouched, and the pill returns to its new spot every time
+  local cardPos = ns.db.pos
+  p._scripts.OnDragStop(p)
+  assert(ns.db.pos == cardPos, "pill moved: the card's spot is its own")
+  local mine = ns.db.pillPos
+  for _ = 1, 3 do ns.ShowCard({ row }, "Here"); ns.Collapse() end
+  assert(ns.db.pillPos == mine and PillAt() and p:IsShown(), "same spot after three arrivals")
+  rawset(UIParent, "GetEffectiveScale", savedUIScale)
+  ns.HideAll()
+  ns.db.pos, ns.db.pillPos, ns.db.keepPill = savedPos, savedPill, savedKeep
+end
+print("PILL STAYS PASSED")
+
+-- The summary line stays inside the card: a long one wraps to a second line and the list
+-- moves down to make room (Paula, Dec 13, Stormwind: it ran past the edge)
+do
+  local function R(name, extra)
+    local e = { kind = "vendor", recipe = name, prof = "Cooking", rank = 80, req = 75, ready = true, who = "x", ignoreKey = "sum:" .. name }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local long = { R("A"), R("B", { ready = false }), R("C", { forAlt = "Rime", mailed = "Rime", alts = { { name = "Rime" } } }),
+    R("D", { sale = true, forAlt = "sale", alts = {} }), R("F", { forAlt = "Rime", alts = { { name = "Rime" } } }) }
+  -- wide: one line
+  local savedWidth = ns.db.cardWidth
+  ns.db.cardWidth = 720
+  ns.ShowCard(long, "Stormwind City")
+  local c = ns._CardFrame()
+  c:SetWidth(720)
+  ns.RefreshCardList(long)
+  assert(c.subtitle:GetStringHeight() <= 18, "wide card: the summary fits on one line")
+  local wideTop = ns._RowTop()
+  -- narrow: two lines, and everything below moves down
+  ns.db.cardWidth = nil
+  c:SetWidth(380)
+  ns.RefreshCardList(long)
+  assert(c.subtitle:GetWidth() > 0 and c.subtitle:GetWidth() <= c:GetWidth() - 40, "the summary has the card's width, less its margins")
+  assert(c.subtitle:GetStringHeight() > 18, "narrow card: Stormwind's summary wraps to two lines")
+  assert(ns._RowTop() < wideTop, "the list starts lower to make room: " .. tostring(ns._RowTop()) .. " vs " .. tostring(wideTop))
+  ns.db.cardWidth = savedWidth
+  ns.HideAll()
+end
+print("SUMMARY FITS PASSED")
+
+-- The preview shows one example of every feature (Paula, Dec 13), with your own name and an
+-- alt's. If a feature is added, add it to the preview and here.
+do
+  local savedChars = ns.db.chars
+  ns.db.chars = {}                     -- (no other characters yet: the preview says Rime)
+  ns.ShowDemo()
+  local items = ns._CardItems()
+  local subs, names, heads, counts = {}, {}, {}, 0
+  for _, it in ipairs(items) do
+    if it.kind == "row" then subs[#subs + 1] = ns._SubLine(it.e); names[#names + 1] = it.e.recipe .. (it.e.only and ns.ONLY_ICON or "")
+    elseif it.kind == "soon" then heads[it.text] = true end
+  end
+  local all = table.concat(subs, "\n")
+  for _, want in ipairs({ " AH", "quest: Easy Strider Living", "trainer", "you're at your cap", "limited", "to go (needs 260)",
+      "at level ", "in The Deadmines", "for Rime", "mailed to Rime", "buy now and mail it to Rime", "buy from Elynna",
+      "on the AH", "or resell" }) do
+    assert(all:find(want, 1, true), "the preview shows: " .. want)
+  end
+  assert(table.concat(names, "|"):find(ns.ONLY_ICON, 1, true), "the preview shows the gem")
+  for _, h in ipairs({ "Available now", "Coming soon", "In a dungeon here", "For your other characters", "For a new character",
+      "Buy to resell on the auction house", "Later, for your other characters" }) do
+    assert(heads[h], "the preview has the section: " .. h)
+  end
+  for _, h in ipairs(ns._HeadCounts()) do if h.count then counts = counts + 1 end end
+  assert(counts >= 2, "the preview shows collection bars")
+  local pinned
+  for _, it in ipairs(items) do if it.kind == "row" and it.e.pinned then pinned = true end end
+  assert(pinned, "the preview has a pinned row")
+  -- compact: the preview arrives slim too, with both buttons
+  ns.db.compactCard = true
+  ns.ShowDemo()
+  assert(#ns._Tabs() == 2 and #ns._RowNames() == 0, "compact preview: the slim bar")
+  ns.db.compactCard = false
+  -- with a character of your own, the preview uses that name
+  ns.db.chars = { ["Shadow-Realm"] = { name = "Shadow" } }
+  ns.ShowDemo()
+  local saw
+  for _, it in ipairs(ns._CardItems()) do if it.kind == "row" and ns._SubLine(it.e):find("for Shadow", 1, true) then saw = true end end
+  assert(saw, "the preview uses your own other character's name")
+  ns.db.chars = savedChars
+  ns.HideAll()
+end
+print("PREVIEW SHOWS EVERYTHING PASSED")
+
+-- Two looks (Paula, Dec 13): modern (slim dark panel, gold line) and Forever (the game's dialog
+-- background and gold border), for every window of ours at once
+do
+  ns.ShowDemo()
+  ns.ShowWelcome()
+  ns.ShowBugReport()
+  -- (this copy's own windows: an earlier test loaded a second copy, whose frames hold the global names)
+  local card = ns._CardFrame()
+  local frames, count = {}, 0
+  for f in pairs(ns.styled) do frames[#frames + 1] = f; count = count + 1 end
+  assert(count >= 3, "card, welcome and bug report all take the style: " .. count)
+  for _, f in ipairs(frames) do
+    assert(f._backdrop and f._backdrop.edgeFile:find("WHITE8x8", 1, true), "modern by default")
+  end
+  assert(card.accent:IsShown(), "modern: the gold line on top")
+  ns.db.cardStyle = "forever"
+  ns.RestyleAll()
+  for _, f in ipairs(frames) do
+    assert(f._backdrop.edgeFile:find("DialogBox", 1, true) and f._backdrop.bgFile:find("DialogBox-Background", 1, true),
+      "Forever look")
+    assert(f.omtStyle == "forever", "marked")
+  end
+  assert(not card.accent:IsShown(), "Forever: no modern line on top of the gold border")
+  -- a new arrival keeps it
+  ns.ShowDemo()
+  assert(card._backdrop.edgeFile:find("DialogBox", 1, true), "stays Forever on the next card")
+  ns.db.cardStyle = "modern"
+  ns.RestyleAll()
+  assert(card._backdrop.edgeFile:find("WHITE8x8", 1, true) and card.accent:IsShown(), "back to modern")
+  ns.HideAll()
+  for _, f in ipairs(frames) do if f ~= card then f:Hide() end end
+end
+print("TWO LOOKS PASSED")
+
+-- Mailed recipes: the card says only what it has seen happen (Paula, Dec 13: "we don't want to
+-- assume they will sell"). Iron Shield Spike went to Rime, who has no Blacksmithing; she might
+-- keep it, bank it, sell it or auction it.
+do
+  local realPrint, realSend, realItem = ns.Print, GetSendMailItem, C_Item.GetItemCount
+  local said
+  ns.Print = function(m) said = m end
+  local bags, bank = {}, {}
+  C_Item.GetItemCount = function(id, withBank) return (bags[id] or 0) + (withBank and (bank[id] or 0) or 0) end
+  local savedSent = ns.db.sent
+  ns.db.sent = {}
+  ns.db.chars["Rime-Test"] = { name = "Rime", profs = { Enchanting = { rank = 192 }, Tailoring = { rank = 157 } },
+    knownProf = { Enchanting = true }, known = {}, knownIDs = {} }
+  local bsID, enID
+  for id in pairs(ns.SEED.items) do
+    local info = ns.RecipeInfoForItem(id)
+    if info and info.prof == "Blacksmithing" and not bsID then bsID = id end
+    if info and info.prof == "Enchanting" and not enID then enID = id end
+  end
+  local function Mail(id) GetSendMailItem = function(i) if i == 1 then return "x", id, 0, 1, 1 end end; ns.OnSendMail("Rime Amperwhistle"); ns.OnMailSent() end
+  Mail(bsID); Mail(enID)
+  local bs, en = ns.db.sent[bsID .. ":rime"], ns.db.sent[enID .. ":rime"]
+  assert(bs.noProf and not en.noProf, "Rime can't learn the plans (no Blacksmithing), can learn the formula")
+  assert(not said:find("sell", 1, true), "never says she'll sell it: " .. said)
+  local function Line(id)
+    for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.37, 0.44)) do if e.kind == "mail" and e.itemID == id then return ns._SubLine(e) end end
+  end
+  local function Has(id, text) local l = Line(id) or "(no row)"; assert(l:find(text, 1, true), text .. " / got: " .. l) end
+  Has(bsID, "mailed to Rime"); assert(not Line(bsID):find("learn", 1, true), "plans: no talk of learning")
+  Has(enID, "mailed to Rime, waiting for them to learn it")
+  -- on Rime
+  local myName = ns.me.name
+  ns.me.name = "Rime"
+  local reminders = {}
+  ns.Print = function(m) reminders[#reminders + 1] = m end
+  ns.CheckSentToMe()
+  local text = table.concat(reminders, "\n")
+  assert(not text:find(bs.recipe, 1, true) and text:find(en.recipe, 1, true), "a learn reminder only for the one she can learn")
+  ns.Print = function(m) said = m end
+  -- still in the mail, then picked up, then banked
+  GetInboxNumItems = function() return 1 end
+  GetInboxItemLink = function(i, a) if a == 1 then return "|Hitem:" .. bsID .. ":|h" elseif a == 2 then return "|Hitem:" .. enID .. ":|h" end end
+  ns.OnInbox()
+  ns.me.name = myName; Has(bsID, "mailed to Rime"); ns.me.name = "Rime"
+  bags[bsID], bags[enID] = 1, 1
+  GetInboxNumItems = function() return 0 end
+  ns.OnInbox()
+  ns.me.name = myName; Has(bsID, "in Rime's bags"); Has(enID, "in Rime's bags, not learned yet"); ns.me.name = "Rime"
+  bags[bsID], bank[bsID] = nil, 1
+  ns.ObserveSent()
+  ns.me.name = myName; Has(bsID, "in Rime's bank"); assert(not Line(bsID):find("not learned", 1, true), "plans: no 'not learned yet'"); ns.me.name = "Rime"
+  -- she auctions the formula (old window: sell slot, then PostAuction)
+  local realSell = GetAuctionSellItemInfo
+  GetAuctionSellItemInfo = function() return ns.SEED.items[enID][1] end
+  ns.OnSellSlot()
+  bags[enID] = nil
+  ns.OnAuctionPosted(nil, ns.SEED.items[enID][1])
+  assert(en.auctioned, "auctioned: noted")
+  ns.me.name = myName; Has(enID, "Rime put it up for auction instead of learning it"); ns.me.name = "Rime"
+  -- the plans: taken out of the bank and sold to a vendor (on the buyback tab)
+  bank[bsID] = nil
+  GetNumBuybackItems = function() return 1 end
+  GetBuybackItemLink = function(i) return "|Hitem:" .. bsID .. ":|h" end
+  ns.OnMerchantBuyback()
+  assert(bs.vendored, "sold to a vendor: noted")
+  ns.me.name = myName; Has(bsID, "Rime sold it to a vendor"); ns.me.name = "Rime"
+  -- gone without a trace (mailed on, traded): said only for one she can't learn
+  bs.vendored, bs.where = nil, "bags"
+  GetNumBuybackItems = function() return 0 end
+  ns.OnInbox()
+  assert(bs.gone, "gone: noted")
+  en.auctioned, en.where, en.held = nil, "bags", true
+  ns.OnInbox()
+  assert(not en.gone, "never guesses for one she can learn (learning it empties the bags too)")
+  ns.me.name = myName; Has(bsID, "Rime doesn't have it anymore")
+  -- a day later the row has said so long enough
+  bs.gone = time() - 2 * 86400
+  assert(not Line(bsID) and not ns.db.sent[bsID .. ":rime"], "a day later: gone from the card")
+  -- the hooks themselves: posting through the game's functions reaches us
+  hooksecurefunc = function(a, b, c)
+    if type(a) == "table" then local orig = a[b]; a[b] = function(...) orig(...); c(...) end
+    else local orig = _G[a]; _G[a] = function(...) orig(...); b(...) end end
+  end
+  PostAuction = function() end
+  local realAH, realGetID = C_AuctionHouse, C_Item.GetItemID
+  C_AuctionHouse = { PostItem = function() end, PostCommodity = function() end }
+  ns.HookAuctions()
+  ns.db.sent[bsID .. ":rime"] = bs
+  bs.gone, bs.auctioned, en.auctioned = nil, nil, nil
+  ns.me.name = "Rime"
+  ns.OnSellSlot()
+  PostAuction(100, 200, 1)
+  assert(en.auctioned, "PostAuction (old window): noted")
+  C_Item.GetItemID = function() return bsID end
+  C_AuctionHouse.PostItem({ bagID = 0, slotIndex = 1 }, 1, 1, 100, 200)
+  assert(bs.auctioned, "C_AuctionHouse.PostItem (new window): noted")
+  ns.me.name = myName
+  Has(bsID, "Rime put it up for auction"); assert(not Line(bsID):find("instead of learning", 1, true), "plans: just auctioned")
+  -- what it was listed at (Paula, Dec 13: "say auction and what I listed it at"): buyout,
+  -- else the starting bid, from either auction window
+  ns.me.name = "Rime"
+  bs.auctioned, bs.price, en.auctioned, en.price = nil, nil, nil, nil
+  PostAuction(5000, 12000, 1)
+  assert(en.price == 12000, "old window: the buyout")
+  C_AuctionHouse.PostItem({ bagID = 0, slotIndex = 1 }, 1, 1, 8000, 0)
+  assert(bs.price == 8000, "new window, no buyout: the bid")
+  ns.me.name = myName
+  Has(bsID, "Rime put it up for auction at " .. ns.Money(8000))
+  Has(enID, "Rime put it up for auction at " .. ns.Money(12000) .. " instead of learning it")
+  -- listed before we watched (Paula's Iron Shield Spike): her auctions, when the auction house shows them
+  ns.me.name = "Rime"
+  bs.auctioned, bs.price = nil, nil
+  C_AuctionHouse.GetNumOwnedAuctions = function() return 1 end
+  C_AuctionHouse.GetOwnedAuctionInfo = function() return { itemKey = { itemID = bsID }, buyoutAmount = 15000 } end
+  ns.OnOwnedAuctions()
+  assert(bs.auctioned and bs.price == 15000, "found among her auctions (new window)")
+  C_AuctionHouse.GetNumOwnedAuctions, C_AuctionHouse.GetOwnedAuctionInfo = nil, nil
+  local savedAH = C_AuctionHouse
+  C_AuctionHouse = nil
+  bs.auctioned, bs.price = nil, nil
+  GetNumAuctionItems = function() return 1 end
+  GetAuctionItemInfo = function() return ns.SEED.items[bsID][1], nil, 1, 1, true, 1, nil, 9000, 0, 0 end
+  ns.OnOwnedAuctions()
+  assert(bs.auctioned and bs.price == 9000, "found among her auctions (old window, no buyout: the bid)")
+  GetNumAuctionItems, GetAuctionItemInfo = nil, nil
+  C_AuctionHouse = savedAH
+  -- the auction house's mail: sold, with the price on its invoice
+  GetInboxNumItems = function() return 1 end
+  GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction successful: " .. ns.SEED.items[bsID][1] end
+  GetInboxInvoiceInfo = function() return "seller", ns.SEED.items[bsID][1], "Someone", 9000, 14000 end
+  GetInboxItemLink = function() return nil end
+  ns.OnInbox()
+  assert(bs.soldAH and bs.price == 14000, "sold: noted, with the price")
+  ns.me.name = myName
+  Has(bsID, "Rime sold it on the auction house for " .. ns.Money(14000))
+  -- expired: back in the mail, no longer "up for auction"
+  ns.me.name = "Rime"
+  en.auctioned, en.soldAH = 1, nil
+  GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction expired: " .. ns.SEED.items[enID][1] end
+  GetInboxItemLink = function(i, a) if a == 1 then return "|Hitem:" .. enID .. ":|h" end end
+  ns.OnInbox()
+  assert(not en.auctioned and en.where == "mail", "expired: back in her mail")
+  ns.me.name = myName
+  Has(enID, "mailed to Rime, waiting for them to learn it")
+  GetInboxHeaderInfo, GetInboxInvoiceInfo = nil, nil
+  -- a listing stays while the auction could run, then goes; a sale goes a day later
+  en.auctioned, en.where = time() - 2 * 86400, nil
+  assert(Line(enID), "listed two days ago: still on the card")
+  en.auctioned = time() - 4 * 86400
+  assert(not Line(enID), "listed four days ago: gone")
+  bs.soldAH = time() - 2 * 86400
+  assert(not Line(bsID), "sold two days ago: gone")
+  hooksecurefunc, PostAuction, C_AuctionHouse = nil, nil, realAH
+  ns.Print, GetSendMailItem, C_Item.GetItemCount, GetAuctionSellItemInfo, C_Item.GetItemID = realPrint, realSend, realItem, realSell, realGetID
+  GetInboxNumItems, GetInboxItemLink, GetNumBuybackItems, GetBuybackItemLink = nil, nil, nil, nil
+  ns.db.chars["Rime-Test"] = nil
+  ns.db.sent = savedSent
+end
+print("MAILED: ONLY WHAT WE SAW PASSED")
+
+-- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
+-- category's list when you open it. Mail rows have their own button.
+do
+  local function R(name, extra)
+    local e = { kind = "vendor", recipe = name, prof = "Cooking", rank = 80, req = 75, ready = true, who = "x",
+      mapID = 1439, x = 0.4, y = 0.4, ignoreKey = "cc:" .. name }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local list = { R("Strider Stew"), R("Crab Cake"),
+    R("Fillet of Frenzy", { forAlt = "Rime", mailed = "Rime", alts = { { name = "Rime" } } }),
+    R("Blue Linen Vest", { kind = "mail", forAlt = "Rime", mailed = "Rime", prof = "Tailoring", alts = { { name = "Rime" } } }) }
+  local saved = ns.db.compactCard
+  ns.db.compactCard = true
+  ns.ShowCard(list, "Darkshore")
+  local c = ns._CardFrame()
+  local tabs = ns._Tabs()
+  assert(#tabs == 2 and tabs[1].key == "recipes" and tabs[1].count == "2" and tabs[2].key == "mail" and tabs[2].count == "2",
+    "two buttons: 2 recipes, 2 in the mail")
+  assert(#ns._RowNames() == 0, "arrival: just the bar, no rows")
+  -- settings sits at the end of the row, and the corner gear steps aside (Paula, Dec 13)
+  assert(c.tabGear:IsShown() and not c.gear:IsShown(), "compact: settings next to the envelope, not in the corner")
+  local gp = c.tabGear._points[#c.tabGear._points]
+  local lastTab = tabs[#tabs].button._points[#tabs[#tabs].button._points]
+  assert(gp[2] > lastTab[2], "settings comes after the last category button")
+  local opened
+  local realOpen = ns.OpenSettings
+  ns.OpenSettings = function() opened = true end
+  c.tabGear:GetScript("OnClick")(c.tabGear)
+  assert(opened, "it opens settings")
+  ns.OpenSettings = realOpen
+  assert(not c.doneButton:IsShown() and not c.allButton:IsShown(), "the slim bar has no footer")
+  local slimHeight = c:GetHeight()
+  assert(slimHeight < 120, "slim: " .. slimHeight)
+  assert(c.subtitle:GetText():find("2 ready now", 1, true) and c.subtitle:GetText():find("2 in the mail", 1, true),
+    "the bar still sums up everything: " .. c.subtitle:GetText())
+  -- open recipes: only those two
+  tabs[1].button:GetScript("OnClick")(tabs[1].button)
+  local names = table.concat(ns._RowNames(), "|")
+  assert(names:find("Strider Stew") and names:find("Crab Cake") and not names:find("Fillet") and not names:find("Blue Linen"),
+    "recipes only: " .. names)
+  assert(ns._Tabs()[1].open and c.doneButton:IsShown(), "open: marked, footer back")
+  assert(c:GetHeight() > slimHeight, "grows to fit")
+  -- mail: only the mailed ones
+  ns._Tabs()[2].button:GetScript("OnClick")(ns._Tabs()[2].button)
+  names = table.concat(ns._RowNames(), "|")
+  assert(names:find("Fillet") and names:find("Blue Linen") and not names:find("Strider"), "mail only: " .. names)
+  -- the same button again closes it
+  ns._Tabs()[2].button:GetScript("OnClick")(ns._Tabs()[2].button)
+  assert(#ns._RowNames() == 0 and math.abs(c:GetHeight() - slimHeight) < 1, "closed again: back to the bar")
+  -- a category that empties closes itself; a new arrival starts slim
+  ns._Tabs()[1].button:GetScript("OnClick")(ns._Tabs()[1].button)
+  ns.ShowCard({ list[1] }, "Darkshore")
+  assert(#ns._Tabs() == 1 and #ns._RowNames() == 0, "new arrival: slim, only the button with something")
+  ns.ShowCard({ list[3] }, "Darkshore")
+  ns._Tabs()[1].button:GetScript("OnClick")(ns._Tabs()[1].button)
+  ns.RefreshCardList({ list[1] })
+  assert(not ns._Tabs()[1].open and #ns._RowNames() == 0, "mail emptied while open: closes itself")
+  -- off: the full card as before
+  ns.db.compactCard = false
+  ns.ShowCard(list, "Darkshore")
+  assert(#ns._Tabs() == 0 and #ns._RowNames() == 4, "setting off: full card")
+  assert(c.gear:IsShown() and not c.tabGear:IsShown(), "full card: the gear is back in the corner")
+  ns.db.compactCard = saved
+  ns.HideAll()
+end
+print("COMPACT CARD PASSED")
 
 -- Scale the card: Ctrl + mouse wheel (issue #4, p1xel8ted), remembered; BlizzMove gets it too
 do
@@ -2015,70 +2457,24 @@ do
       end
     end
   end
-  -- The preview's scenes (Paula, Dec 13: screenshots of features her characters don't meet the
-  -- conditions for): each one keeps the same rules, folded or not, showing all or not
-  do
-    local function Snapshot(t) local out = {} for k, v in pairs(t or {}) do out[k] = v end return out end
-    local beforeIgnored, beforePins = Snapshot(ns.db.ignored), Snapshot(ns.db.pins)
-    local scenes = ns.DemoScenes()
-    local want = {
-      { "Available now", "Coming soon" },
-      { "For your other characters", "Later, for your other characters" },
-      { "Available now", "In a dungeon here" },
-      { "Available now", "For a new character", "Buy to resell on the auction house" },
-      {},
-    }
-    assert(#scenes == #want, "five preview scenes")
-    for i = 1, #scenes do
-      for _, opened in ipairs({ false, true }) do
-        wipe(ns.db.folded); wipe(ns.db.opened)
-        if opened then ns.db.opened["later:Enchanting"] = true end
-        local shown, total = ns.ShowDemo(i)
-        assert(shown == i and total == #scenes, "preview scene " .. i)
-        local where = "preview " .. i .. (opened and ", later open" or "")
+  -- the compact card: the same mixes with each category open (Dec 13)
+  ns.db.compactCard = true
+  for _, perSection in ipairs({ 1, 8 }) do
+    for mask = 1, 2 ^ #SECTIONS - 1, 7 do
+      local list = MakeList(mask, perSection)
+      wipe(ns.db.folded); wipe(ns.db.opened)
+      ns.ShowCard(list, "Stormwind City")
+      for _, tab in ipairs(ns._Tabs()) do
+        tab.button:GetScript("OnClick")(tab.button)
+        local where = string.format("compact %s, sections %d, %d each", tab.key, mask, perSection)
         Check(where, false); layouts = layouts + 1
-        local heads = {}
-        for _, it in ipairs(ns._CardDrawn()) do if it.kind == "soon" then heads[it.text] = true end end
-        for _, h in ipairs(want[i]) do assert(heads[h], where .. ": shows " .. h) end
-        for _, it in ipairs(ns._CardItems()) do
-          if it.kind == "row" then
-            local sub = ns._SubLine(it.e)
-            assert(not sub:find("^%?") and not sub:find("%?  ·"), where .. ": every row says who (" .. tostring(it.e.recipe) .. "): " .. sub)
-          end
-        end
-        ns._ShowAll(true); Check(where .. ", showing all", true); layouts = layouts + 1; ns._ShowAll(false)
+        ns._ShowAll(true); Check(where .. ", showing all", true); ns._ShowAll(false); layouts = layouts + 1
+        tab.button:GetScript("OnClick")(tab.button)
+        assert(#ns._RowNames() == 0, where .. ": closed again")
       end
     end
-    -- what each scene is for
-    ns.ShowDemo(1)
-    local bars = 0
-    for _, h in ipairs(ns._HeadCounts()) do if h.bar then bars = bars + 1 end end
-    assert(bars >= 2, "the preview shows the collection bars: " .. bars)
-    -- its own numbers, the same for everyone (not the character's, which may have none)
-    local counts = {}
-    for _, h in ipairs(ns._HeadCounts()) do if h.count then counts[#counts + 1] = h.count end end
-    assert(table.concat(counts, ","):find("42 of 118", 1, true), "the preview's own count: " .. table.concat(counts, ","))
-    ns.db.showCollection = false; ns.RefreshCardList()
-    bars = 0 for _, h in ipairs(ns._HeadCounts()) do if h.bar then bars = bars + 1 end end
-    assert(bars == 0, "and follows the setting that hides them")
-    ns.db.showCollection = nil
-    local function rowText(pattern)
-      for _, nm in ipairs(ns._RowNames()) do if nm:find(pattern) then return nm end end
-    end
-    local gem
-    for _, nm in ipairs(ns._RowNames()) do if nm:find(ns.ONLY_ICON, 1, true) then gem = true end end
-    assert(gem, "scene 1: the gem for a recipe only one vendor sells")
-    ns.ShowDemo(5)
-    assert(rowText("3 versions"), "scene 5: three versions grouped on one row")
-    assert(_G.OneMoreThingCard.hint._shown, "scene 5: the tip to open a profession window")
-    -- pressing again goes round
-    local back = ns.ShowDemo()
-    assert(back == 1, "after the last scene, back to the first")
-    -- made-up rows only: nothing saved changed
-    for k in pairs(ns.db.ignored) do assert(beforeIgnored[k], "the preview didn't hide anything") end
-    for k in pairs(ns.db.pins) do assert(beforePins[k], "the preview didn't star anything") end
-    print("PREVIEW SCENES PASSED")
   end
+  ns.db.compactCard = false
   wipe(ns.db.folded)
   ns.HideAll()
   print("CARD SWEEP: " .. layouts .. " layouts checked")

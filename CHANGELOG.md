@@ -1,8 +1,16 @@
 # One More Thing
 
-## Unreleased
+## v0.10.11
 
-- "Preview the card" in the settings now shows everything the card can do, in five examples: in town, your other characters, out in the world, resale and a new character, and grouped versions. Each click shows the next one, so you can see features your characters haven't run into yet.
+- Recipes you mail to another character: the card says only what it has seen happen. Still in the mail, in their bags, in their bank, put up for auction (with what it's listed at), sold on the auction house (with what it sold for), back from an expired auction, sold to a vendor, or no longer with them ("in Rime's bank", "Rime put it up for auction at 1g 20s"). Auctions listed before this update show up once that character opens the auction house. If they don't have the profession, there's no "learn it" reminder and no guessing what they'll do with it.
+- Recipes for a character you haven't made yet: once you've bought one, the row says you have it in your bags or bank.
+- Preview the card shows an example of everything it can tell you: skill-ups, prices, auction margins, quests, trainers, a skill cap, limited stock, the gem, points and levels to go, dungeon drops, recipes for your other characters (in the mail, and for later), a character you haven't made yet, resale, and the collection bars. It uses your own name and one of your other characters'.
+- New option, Forever-style frame: the card and our other windows in the game's own look, its dark dialog background and gold border. Untick it for the slim modern panel.
+- The summary line under the title stays inside the card: when there's a lot here (Stormwind!), it wraps to a second line and the list moves down to fit.
+- New option, Compact card: the card arrives as one slim line saying what's here, with a button for each category (recipes, and recipes in the mail). Click one to open just that list, click it again to fold it away. Settings sits at the end of the row. Turn it on in settings: "Compact card: a slim bar, lists on a click".
+- Later shrinks the card back to the small round reminder in the same spot every time. The reminder keeps its own place: moving or resizing the card doesn't move it, and you can drag it wherever you like.
+- A recipe in the mail to another character now shows that character's collection bar on its profession heading too.
+- Lunar Festival recipes (Fariel Starsong's quests in Moonglade) only show during the festival, and so does anything else tied to a holiday: Hallow's End, Love is in the Air, Children's Week and the Harvest Festival, by the game's calendar.
 
 ## v0.10.10
 

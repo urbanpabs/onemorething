@@ -210,6 +210,13 @@ local function BuildPanel()
     controls.only = Checkbox(panel, "Mark recipes only one vendor sells",
         "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
         function() return db.markOnly end, function(v) db.markOnly = v end)
+    controls.style = Checkbox(panel, "Forever-style frame (the game's gold border)",
+        "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
+        function() return db.cardStyle == "forever" end,
+        function(v) db.cardStyle = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end)
+    controls.compact = Checkbox(panel, "Compact card: a slim bar, lists on a click",
+        "The card arrives as one slim line with a button per category (recipes, mail). Click one to open just that list.",
+        function() return db.compactCard end, function(v) db.compactCard = v; if ns.RefreshCard then ns.RefreshCard() end end)
     controls.collection = Checkbox(panel, "How much of each profession I've collected",
         "On each profession heading: a thin bar and \"42 of 118\", out of the recipes found so far. Under your other characters' sections, it's theirs.",
         function() return db.showCollection end, function(v) db.showCollection = v; if ns.RefreshCard then ns.RefreshCard() end end)
@@ -226,7 +233,7 @@ local function BuildPanel()
     controls.soonSuffix:SetText("points ahead")
 
     local leftList = { when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.collection, controls.showSoon }
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.collection, controls.compact, controls.style, controls.showSoon }
     Stack(leftList, panel, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
     ns.SettingsLayout.leftList = leftList   -- (tests: it has to end above the buttons too)
 
@@ -310,13 +317,6 @@ local function BuildPanel()
     local BAR_Y = 36
     controls.preview = Button(panel, "Preview the card", 140, function() ns.ShowDemo() end)
     controls.preview:SetPoint("BOTTOMLEFT", LEFT_X, BAR_Y)
-    controls.preview:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Preview the card", 1, 1, 1)
-        GameTooltip:AddLine("Examples of everything the card can show. Each click shows the next one.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
-    end)
-    controls.preview:SetScript("OnLeave", GameTooltip_Hide)
     controls.welcome = Button(panel, "Getting started", 130, function() ns.ShowWelcome() end)
     controls.welcome:SetPoint("LEFT", controls.preview, "RIGHT", 6, 0)
     controls.bug = Button(panel, "Report a bug", 120, function() ns.ShowBugReport() end)
