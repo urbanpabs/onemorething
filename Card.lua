@@ -338,12 +338,15 @@ local function PlaceHeadWay(index, y, members, tip)
 end
 
 local function SubLine(e)
+    -- in the mail, away from any vendor: just that
+    if e.kind == "mail" then return "|cff9d9d9dmailed to " .. (e.mailed or "?") .. ", waiting for them to learn it|r" end
     -- To resell: say what to do, so it can't read as "sell it to this vendor"
     if e.sale then
         local parts = { "|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r" }
         if e.margin and ns.Money then parts[#parts + 1] = "|cff80ff80make " .. (ns.Money(e.margin) or "") .. " on the AH|r" end
         if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
         if e.limited then parts[#parts + 1] = "limited" end
+        if e.laterFor then parts[#parts + 1] = "|cff9d9d9d" .. e.laterFor .. " will want it later|r" end
         return table.concat(parts, "  ·  ")
     end
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }

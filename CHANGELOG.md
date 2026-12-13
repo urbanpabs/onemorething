@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A recipe you mailed to an alt now shows wherever you are, under "For your other characters", until they learn it (it only showed near a vendor that sells it).
+- A recipe worth reselling stays under resale even when an alt wants it later, with a note saying so (it had moved under Later).
 - At a skill cap you could raise (Fishing 75 of 75, say), wherever you are, one message tells you which rank and which trainer, and /omt cap sets the waypoint. Once per cap; part of the "Trainers who can raise my skill cap" setting.
 
 ## v0.10.6

@@ -1276,10 +1276,33 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         list = kept
     end
 
+    -- In the mail: a recipe you sent an alt shows wherever you are until they learn it (Paula,
+    -- Dec 13: mailed in Dolanaar, gone from the card in Darnassus)
+    if db.altRecipes then
+        local here = {}
+        for _, e in ipairs(list) do if e.mailed and e.itemID then here[e.itemID] = true end end
+        local myName = me and me.name and me.name:lower()
+        for key, sent in pairs(db.sent or {}) do
+            local itemID, to = key:match("^(%d+):(.+)$")
+            itemID = tonumber(itemID)
+            if itemID and to ~= myName and not here[itemID] and not db.ignored["m" .. key] then
+                local info = ns.RecipeInfoForItem(itemID) or {}
+                local icon = C_Item and C_Item.GetItemIconByID and select(2, pcall(C_Item.GetItemIconByID, itemID)) or nil
+                list[#list + 1] = {
+                    kind = "mail", itemID = itemID, recipe = sent.recipe or info.recipe, name = info.name or sent.recipe,
+                    prof = info.prof or "In the mail", req = info.req, forAlt = sent.to, mailed = sent.to,
+                    alts = { { name = sent.to } }, ignoreKey = "m" .. key, icon = Clean(icon), quality = 1,
+                }
+                here[itemID] = true
+            end
+        end
+    end
+
     -- The same recipe from several NPCs: keep the nearest (your own scans win a tie)
     local best, order = {}, {}
     for _, errand in ipairs(list) do
-        local key = (errand.sale and "sale:" or errand.newChar and "new:" or errand.forAlt and "alt:" or "") .. (errand.recipe or errand.name or "")
+        local key = (errand.sale and "sale:" or errand.later and "later:" or errand.newChar and "new:" or errand.forAlt and "alt:" or "")
+            .. (errand.recipe or errand.name or "")
         local have = best[key]
         if not have then
             best[key] = errand
@@ -1291,11 +1314,17 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local unique = { unread = list.unread }
     for _, key in ipairs(order) do
         local e = best[key]
-        -- one row per recipe: your own, else a character of yours, else a new character, else to sell
+        -- one row per recipe: your own, else a character of yours, else a new character, else to
+        -- sell, else for later. Something you can act on now beats "later" (Paula, Dec 13:
+        -- Deflection, worth reselling, had moved under Later for Rime)
         local name = e.recipe or e.name or ""
-        local covered = (e.newChar or e.sale) and (best[name] or best["alt:" .. name])
-            or e.sale and best["new:" .. name]
-        if not covered then unique[#unique + 1] = e end
+        local covered = (e.newChar or e.sale or e.later) and (best[name] or best["alt:" .. name])
+            or (e.sale or e.later) and best["new:" .. name]
+            or e.later and best["sale:" .. name]
+        if not covered then
+            if e.sale and best["later:" .. name] then e.laterFor = best["later:" .. name].forAlt end
+            unique[#unique + 1] = e
+        end
     end
     list = unique
 

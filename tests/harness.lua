@@ -1612,6 +1612,21 @@ do
   assert(heads[1] == "Later, for your other characters", "its own heading: " .. table.concat(heads, ", "))
   assert(rowsShown == 0, "folded by default")
   ns.HideAll()
+  -- worth reselling and wanted later: the resale row stays, noting who wants it later
+  -- (Paula, Dec 13: Deflection moved from resale to Later)
+  local savedSale, savedMin = ns.db.forSale, ns.db.saleMin
+  ns.db.forSale, ns.db.saleMin = true, 1
+  Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 50000000 end } } }
+  local saleRow, laterSame
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.sale and e.laterFor == "Laterwing" then saleRow = e end
+  end
+  assert(saleRow, "a recipe worth reselling that Laterwing wants later: under resale, with a note")
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.later and e.recipe == saleRow.recipe then laterSame = e end end
+  assert(not laterSame, "and not again under Later")
+  assert(ns._SubLine(saleRow):find("Laterwing will want it later", 1, true), "the note says so")
+  Auctionator = nil
+  ns.db.forSale, ns.db.saleMin = savedSale, savedMin
   ns.db.chars["Laterwing-Test"] = saved
 end
 
@@ -1647,6 +1662,19 @@ do
   assert(#said == 0, "setting off: nothing")
   ns.db.trainRanks = true
   ns.Professions, ns.Print = savedProfs, savedPrint
+end
+
+-- In the mail, anywhere (Paula, Dec 13: mailed Longjaw Mud Snapper to Rime in Dolanaar, and
+-- in Darnassus the card didn't say so): shown until Rime learns it, wherever you are
+do
+  local saved = ns.db.sent
+  ns.db.sent = { ["6325:rime"] = { recipe = "Brilliant Smallfish", to = "Rime", from = "Kaldares", at = time() } }
+  local mailRow
+  for _, e in ipairs(ns.Errands(1416, "Alterac Mountains", 0.5, 0.5)) do if e.kind == "mail" then mailRow = e end end
+  assert(mailRow and mailRow.mailed == "Rime" and mailRow.recipe == "Brilliant Smallfish", "in the mail, far from any vendor")
+  assert(ns._SubLine(mailRow):find("mailed to Rime", 1, true) and not ns._SubLine(mailRow):find("?", 1, true), "says so: " .. ns._SubLine(mailRow))
+  assert(not ns.WorthPopping(mailRow), "never pops the card up")
+  ns.db.sent = saved
 end
 
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
