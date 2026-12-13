@@ -941,36 +941,38 @@ do
   assert(type(OneMoreThing_Binding) == "function" and BINDING_NAME_ONEMORETHING_TOGGLE, "key bindings")
 end
 print("CONTROLLER PASSED")
--- Mob drops: Felpaw Wolves in Felwood drop Enchanting formulas; and a new character's profession
+-- Mob drops: Torn Fin Muckdwellers in Hillsbrad drop an Enchanting formula; and a new character's
+-- profession. (Until Dec 13 this used Felpaw Wolves in Felwood, whose "drops" were really Raw
+-- Spinefin Halibut's list: item 8959, NPC 8959. They drop no recipes.)
 do
   local savedMap, savedZone, savedX, savedY = MAPID, ZONE, PX, PY
-  MAPID, ZONE, PX, PY = 1448, "Felwood", 0.5631, 0.9178
+  MAPID, ZONE, PX, PY = 1424, "Hillsbrad Foothills", 0.2652, 0.7411
   local savedLow = ns.db.lowWindow
   ns.db.lowWindow = -1
   local drop, watched
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do
+  for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do
     if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt then drop = e end
     if e.newChar then watched = e end
   end
-  assert(drop and drop.who == "Felpaw Wolf" and drop.cost:find("%% drop") and drop.ready, "a drop here: " .. tostring(drop and drop.cost))
+  assert(drop and drop.who == "Torn Fin Muckdweller" and drop.cost:find("%% drop") and drop.ready, "a drop here: " .. tostring(drop and drop.cost))
   assert(not watched, "no new character planned yet")
   ns.db.watchProfs.Leatherworking = true
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(not e.newChar, "picked, but the setting is off") end
+  for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do assert(not e.newChar, "picked, but the setting is off") end
   ns.db.forNew = true
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.newChar then watched = e end end
+  for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do if e.newChar then watched = e end end
   assert(watched and watched.forAlt == "new" and watched.prof == "Leatherworking", "a new character's profession")
   ns.TogglePin(watched)
   local again
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do if e.newChar and e.ignoreKey == watched.ignoreKey then again = e end end
+  for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do if e.newChar and e.ignoreKey == watched.ignoreKey then again = e end end
   assert(again and again.pinned, "a new-character row stays starred")
   ns.TogglePin(watched)
   ns.db.watchProfs.Leatherworking, ns.db.forNew = nil, false
   ns.db.includeDrops = false
-  for _, e in ipairs(ns.Errands(1448, "Felwood", PX, PY)) do assert(e.kind ~= "drop", "drops off") end
+  for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do assert(e.kind ~= "drop", "drops off") end
   ns.db.includeDrops = true
   assert(ns.ChanceText(1077) == "11% drop" and ns.ChanceText(258) == "2.6% drop" and ns.ChanceText(100) == "1% drop", "chance text " .. ns.ChanceText(100))
-  -- far from the wolves: nothing
-  for _, e in ipairs(ns.Errands(1448, "Felwood", 0.1, 0.1)) do assert(e.who ~= "Felpaw Wolf", "not near the wolves") end
+  -- far from the murlocs: nothing
+  for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", 0.9, 0.1)) do assert(e.who ~= "Torn Fin Muckdweller", "not near the murlocs") end
   MAPID, ZONE, PX, PY = savedMap, savedZone, savedX, savedY
   ns.db.lowWindow = savedLow
 end
@@ -1518,6 +1520,32 @@ do
   assert(heads[1] == "In a dungeon here", "under its own heading: " .. table.concat(heads, ", "))
   ns.HideAll()
   ns.me.knownProf.Tailoring = savedRead
+end
+
+-- ForeverDB's drops are listed per item (Paula, Dec 13: Recipe: Cooked Crab Claw dropped from a
+-- Greymist Raider). Reading them as per mob made drops up wherever an item's number was also
+-- an NPC's, and lost the real mobs of a recipe whose number was also an NPC's.
+do
+  local S = ns.SEED
+  local function dropsFrom(name)
+    for _, d in pairs(S.drops) do
+      if d[1] == name then local t = {} for _, r in ipairs(d[4]) do t[S.items[r[1]][1]] = r[4] end return t end
+    end
+  end
+  -- made up: Lumberjack Axe is item 768 and Shadow Panther is NPC 768
+  assert(not dropsFrom("Shadow Panther"), "Shadow Panther drops no recipe (that was Lumberjack Axe's list)")
+  local murk = dropsFrom("Murkgill Warrior")
+  assert(not (murk and murk["Pattern: Shadow Hood"]), "Murkgill Warrior doesn't drop Pattern: Shadow Hood")
+  local web = dropsFrom("Night Web Matriarch")
+  assert(not (web and web["Recipe: Westfall Stew"]), "Night Web Matriarch doesn't drop Recipe: Westfall Stew")
+  -- lost: Schematic: Portable Bronze Mortar is 4414, and so is an NPC (Darkfang Venomspitter)
+  local araga = dropsFrom("Araga")
+  assert(araga and araga["Schematic: Portable Bronze Mortar"], "Araga drops Schematic: Portable Bronze Mortar")
+  -- Paula's farm in Darkshore: the Coastrunner's formula stays, and Cooked Crab Claw (under 1%
+  -- from dozens of mobs) stays off the card
+  local coast = dropsFrom("Greymist Coastrunner")
+  assert(coast and coast["Formula: Enchant Bracer - Minor Spirit"] == 333, "Greymist Coastrunner: Minor Spirit, 3.33%")
+  assert(not dropsFrom("Greymist Raider"), "Greymist Raider: nothing at 1% or better")
 end
 
 -- Camping Blueprints from dungeon bosses, classic and new dungeons alike, gathering ones too
