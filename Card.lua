@@ -169,6 +169,9 @@ local function GetRow(index)
                 tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
                     ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
             end
+            if e.resale and ns.Money then
+                tt:AddLine("Also worth reselling: you'd make " .. (ns.Money(e.resale) or "") .. " on the auction house after the 5% cut.", 0.5, 1, 0.5, true)
+            end
             if e.blockedBy then tt:AddLine("You can't buy this yet: " .. e.blockedBy .. ".", 1, 0.45, 0.45, true) end
             if e.forAlt and e.alts and not e.itemID then
                 for _, alt in ipairs(e.alts) do
@@ -346,7 +349,6 @@ local function SubLine(e)
         if e.margin and ns.Money then parts[#parts + 1] = "|cff80ff80make " .. (ns.Money(e.margin) or "") .. " on the AH|r" end
         if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
         if e.limited then parts[#parts + 1] = "limited" end
-        if e.laterFor then parts[#parts + 1] = "|cff9d9d9d" .. e.laterFor .. " will want it later|r" end
         return table.concat(parts, "  ·  ")
     end
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
@@ -368,13 +370,21 @@ local function SubLine(e)
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
+    -- also worth reselling: said on the row that won
+    if e.resale and ns.Money then parts[#parts + 1] = "|cff80ff80or resell: make " .. (ns.Money(e.resale) or "") .. "|r" end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
         -- (rows for a new character sit under that heading: no need to say it on each one)
         if e.later then
-            -- needs more skill first: say how much
-            line = string.format("|cff9d9d9dneeds %s %d, %s has %d|r  ·  ", e.prof or "", e.req or 0,
-                e.alts and e.alts[1] and e.alts[1].name or e.forAlt or "", e.rank or 0) .. line
+            local who = e.alts and e.alts[1] and e.alts[1].name or e.forAlt or ""
+            if e.itemID and (e.bind == "equip" or e.bind == "use") then
+                -- confirmed not soulbound: something to do now, while you're here
+                line = string.format("|cff80c0ff%s, %s can learn it at %d|r  ·  ",
+                    e.inBags and ("in your bags, mail it to " .. who) or ("buy now and mail it to " .. who), who, e.req or 0) .. line
+            else
+                -- soulbound: they'll have to come back with more skill
+                line = string.format("|cff9d9d9dneeds %s %d, %s has %d|r  ·  ", e.prof or "", e.req or 0, who, e.rank or 0) .. line
+            end
         elseif e.mailed then
             -- sent: waiting for them to learn it
             line = "|cff9d9d9dmailed to " .. e.mailed .. ", waiting for them to learn it|r  ·  " .. line

@@ -1617,14 +1617,21 @@ do
   local savedSale, savedMin = ns.db.forSale, ns.db.saleMin
   ns.db.forSale, ns.db.saleMin = true, 1
   Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 50000000 end } } }
-  local saleRow, laterSame
+  -- (Paula, Dec 13: the order follows the collection journey; resale rides along as a note)
+  local savedBind = ns.BindType
+  ns.BindType = function() return "equip" end   -- the game has loaded it: binds when equipped, so it can be mailed
+  local laterRow, saleSame
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
-    if e.sale and e.laterFor == "Laterwing" then saleRow = e end
+    if e.later and e.forAlt == "Laterwing" and e.resale then laterRow = e end
   end
-  assert(saleRow, "a recipe worth reselling that Laterwing wants later: under resale, with a note")
-  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.later and e.recipe == saleRow.recipe then laterSame = e end end
-  assert(not laterSame, "and not again under Later")
-  assert(ns._SubLine(saleRow):find("Laterwing will want it later", 1, true), "the note says so")
+  assert(laterRow, "wanted later and worth reselling: under Later, with the resale noted")
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.sale and e.recipe == laterRow.recipe then saleSame = e end end
+  assert(not saleSame, "and not again under resale")
+  local laterSub = ns._SubLine(laterRow)
+  assert(laterSub:find("or resell: make", 1, true), "the note says so: " .. laterSub)
+  assert(laterSub:find("buy now and mail it to Laterwing, Laterwing can learn it at " .. laterRow.req, 1, true),
+    "not soulbound: buy now and mail it: " .. laterSub)
+  ns.BindType = savedBind
   Auctionator = nil
   ns.db.forSale, ns.db.saleMin = savedSale, savedMin
   ns.db.chars["Laterwing-Test"] = saved

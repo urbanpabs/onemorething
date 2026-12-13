@@ -1318,11 +1318,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         -- sell, else for later. Something you can act on now beats "later" (Paula, Dec 13:
         -- Deflection, worth reselling, had moved under Later for Rime)
         local name = e.recipe or e.name or ""
-        local covered = (e.newChar or e.sale or e.later) and (best[name] or best["alt:" .. name])
-            or (e.sale or e.later) and best["new:" .. name]
-            or e.later and best["sale:" .. name]
-        if not covered then
-            if e.sale and best["later:" .. name] then e.laterFor = best["later:" .. name].forAlt end
+        -- The order follows the collection journey (Paula, Dec 13): you, an alt now, an alt later,
+        -- a new character, then resale. One row, under the strongest reason; resale rides along
+        -- as a note ("or resell: make 84s") on the row that wins.
+        local covered = (e.later or e.newChar or e.sale) and (best[name] or best["alt:" .. name])
+            or (e.newChar or e.sale) and best["later:" .. name]
+            or e.sale and best["new:" .. name]
+        if covered then
+            if e.sale and e.margin and not covered.resale then covered.resale = e.margin end
+        else
             unique[#unique + 1] = e
         end
     end
