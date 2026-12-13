@@ -1540,6 +1540,24 @@ do
   ns.me.knownProf.Tailoring = savedRead
 end
 
+-- A dungeon drop for your alt says which dungeon too (Paula, Dec 13, Dun Morogh: Crimson Silk
+-- Shoulders "for Rime · Crowd Pummeler 9-60 · mob", as if it walked around outside; it's a
+-- Gnomeregan boss)
+do
+  local savedChar = ns.db.chars["Rime-Test"]
+  ns.db.chars["Rime-Test"] = { name = "Rime", class = "MAGE", faction = ns.me.faction,
+    profs = { Tailoring = { rank = 160, max = 225 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
+  local row
+  for _, e in ipairs(ns.Errands(1426, "Dun Morogh", 0.50, 0.50)) do
+    if e.forAlt == "Rime" and e.who == "Crowd Pummeler 9-60" then row = e end
+  end
+  assert(row, "Rime's Gnomeregan drop on the card in Dun Morogh")
+  assert(row.dungeon == "Gnomeregan", "the alt's row knows the dungeon: " .. tostring(row.dungeon))
+  local sub = ns._SubLine(row)
+  assert(sub:find("in Gnomeregan", 1, true) and not sub:find("mob", 1, true), "says the dungeon, not a mob out here: " .. sub)
+  ns.db.chars["Rime-Test"] = savedChar
+end
+
 -- ForeverDB's drops are listed per item (Paula, Dec 13: Recipe: Cooked Crab Claw dropped from a
 -- Greymist Raider). Reading them as per mob made drops up wherever an item's number was also
 -- an NPC's, and lost the real mobs of a recipe whose number was also an NPC's.
