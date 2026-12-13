@@ -1748,8 +1748,9 @@ local function NextRankFor(name, p)
     local S = ns.SEED
     if not (S and p and p.max and p.rank and p.rank >= p.max and p.max < 300) then return nil end
     local level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or 60
-    local mapID = ns.Here and select(1, ns.Here())
-    local best, bestScore
+    local mapID, px, py
+    if ns.Here then mapID, px, py = ns.Here() end
+    local best, bestScore, bestDist
     for npcID, t in pairs(S.trainers) do
         if FactionOK(t[2]) then
             for _, spellID in ipairs(t[4]) do
@@ -1759,8 +1760,11 @@ local function NextRankFor(name, p)
                     for _, spot in ipairs(t[3]) do
                         -- here first, then a capital, then anywhere
                         local score = (spot[1] == mapID and 3) or (S.cities and S.cities[spot[1]] and 2) or 1
-                        if not bestScore or score > bestScore then
-                            bestScore = score
+                        -- on your map, the nearest one (Cookie, Dec 13: two Herbalism trainers on
+                        -- Zephras Isle, and the card picked the far one)
+                        local dist = (score == 3 and px and py) and ((spot[2] / 10000 - px) ^ 2 + (spot[3] / 10000 - py) ^ 2) or nil
+                        if not bestScore or score > bestScore or (score == bestScore and dist and bestDist and dist < bestDist) then
+                            bestScore, bestDist = score, dist
                             best = { recipe = sp[1], who = t[1], mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000,
                                 prof = name, cap = p.max }
                         end

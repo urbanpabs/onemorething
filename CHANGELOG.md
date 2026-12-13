@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- At a skill cap, the card now points to the nearest trainer on your map. On Zephras Isle it sent Herbalists at 75 to Malorne Bladeleaf in Teldrassil, and the waypoint did nothing. 28 gathering and starting-area trainers the built-in data was missing are in now, like Halassa Fernbreeze in Shen'dar Village (thanks, CookieCurse).
+
 ## v0.10.11
 
 - Recipes you mail to another character: the card says only what it has seen happen. Still in the mail, in their bags, in their bank, put up for auction (with what it's listed at), sold on the auction house (with what it sold for), back from an expired auction, sold to a vendor, or no longer with them ("in Rime's bank", "Rime put it up for auction at 1g 20s"). Auctions listed before this update show up once that character opens the auction house. If they don't have the profession, there's no "learn it" reminder and no guessing what they'll do with it.
