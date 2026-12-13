@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Lunar Festival recipes (Fariel Starsong's quests in Moonglade) only show during the festival, and so does anything else tied to a holiday: Hallow's End, Love is in the Air, Children's Week and the Harvest Festival, by the game's calendar.
+
 ## v0.10.10
 
 - Mob drops on the card are right now. The built-in data was reading part of its drop list backwards, so about 400 drops it showed were made up (Felpaw Wolves "dropping" Enchanting formulas, say) and about 380 real ones were missing. Those are now fixed. Recipes that drop at under 1% from dozens of mobs, like Recipe: Cooked Crab Claw, still stay off the card (thanks, Paula).

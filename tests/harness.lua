@@ -1861,6 +1861,40 @@ do
   C_Calendar, C_DateAndTime = savedCal, nil
 end
 
+-- Lunar Festival (Dec 13): Fariel Starsong's quests in Moonglade reward recipes, but she's only
+-- there during the festival. Every holiday in the data must be one the game side knows, or it
+-- would show all year.
+do
+  for _, qid in ipairs({ 8877, 8878, 8882 }) do
+    assert(ns.SEED.quests[qid] and ns.SEED.quests[qid][7] == "lunar", "Lunar Festival quest " .. qid)
+  end
+  local savedCal = C_Calendar
+  C_Calendar = nil
+  local seen = {}
+  for _, v in pairs(ns.SEED.vendors) do if v[5] then seen[v[5]] = true end end
+  for _, q in pairs(ns.SEED.quests) do if q[7] then seen[q[7]] = true end end
+  for holiday in pairs(seen) do
+    assert(ns.HolidayOpen(holiday) == false, holiday .. ": no calendar, no dates in December: must not show (is it in HOLIDAYS?)")
+  end
+  -- standing at Fariel in Moonglade with Tailoring 210
+  local savedProfs, savedKP = ns.Professions, ns.me.knownProf.Tailoring
+  ns.Professions = function() return { Tailoring = { rank = 210, max = 225 } } end
+  ns.me.knownProf.Tailoring = true
+  C_DateAndTime = { GetCurrentCalendarTime = function() return { month = 12, monthDay = 13, hour = 10 } end }
+  local function FarielRows()
+    local n = 0
+    for _, e in ipairs(ns.Errands(1450, "Moonglade", 0.5379, 0.3532)) do if e.who == "Fariel Starsong" then n = n + 1 end end
+    return n
+  end
+  assert(FarielRows() == 0, "December: Fariel isn't there, nothing on the card")
+  C_Calendar = { GetNumDayEvents = function() return 1 end,
+    GetDayEvent = function() return { title = "Lunar Festival", calendarType = "HOLIDAY" } end }
+  assert(FarielRows() > 0, "during the Lunar Festival: Festive Recipes shows")
+  ns.Professions, ns.me.knownProf.Tailoring = savedProfs, savedKP
+  C_Calendar, C_DateAndTime = savedCal, nil
+end
+print("LUNAR FESTIVAL PASSED")
+
 -- Scale the card: Ctrl + mouse wheel (issue #4, p1xel8ted), remembered; BlizzMove gets it too
 do
   ns.ShowCard({ { kind = "vendor", recipe = "Scale Test", prof = "Cooking", rank = 1, req = 1, ready = true, who = "x", ignoreKey = "scale" } }, "Here")

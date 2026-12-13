@@ -96,6 +96,11 @@ end
 -- which recipe, as one more witness. Not used for levels: it carries Classic's (Journeyman Cook
 -- at 10, where Forever has none).
 local ATT = {}
+-- AllTheThings' holiday headers carry the game's event (e=): quests and NPCs under one only
+-- happen during it (Fariel Starsong's Lunar Festival quests, Dec 13). Their event numbers:
+local ATT_EVENT = { [1] = "darkmoon", [9] = "loveintheair", [13] = "childrensweek", [14] = "winterveil",
+  [16] = "hallowsend", [17] = "harvest", [18] = "lunar" }
+local ATT_HOLIDAY_QUEST, ATT_HOLIDAY_NPC = {}, {}
 do
   local dirATT = os.getenv("ATT_DATA") or "data/sources/att"
   local handlers = {}
@@ -120,17 +125,22 @@ do
     end
   end
   local n = 0
-  local function walk(t, npc)
+  local function walk(t, npc, ev)
     if type(t) ~= "table" then return end
+    if t.p and type(t.p.e) == "number" then ev = t.p.e end
     if t.k == "NPC" and type(t.id) == "number" and t.id > 0 then npc = t.id end
+    if ev and ATT_EVENT[ev] and type(t.id) == "number" and t.id > 0 then
+      if t.k == "Quest" then ATT_HOLIDAY_QUEST[t.id] = ATT_EVENT[ev] end
+      if t.k == "NPC" then ATT_HOLIDAY_NPC[t.id] = ATT_EVENT[ev] end
+    end
     local itemID = (t.k == "Item" and type(t.id) == "number" and t.id) or (t.k == "Recipe" and t.p and type(t.p.itemID) == "number" and t.p.itemID)
     if itemID then
       if npc and not ATT[npc .. ":" .. itemID] then ATT[npc .. ":" .. itemID] = true; n = n + 1 end
       for _, cr in ipairs(t.p and t.p.crs or {}) do if not ATT[cr .. ":" .. itemID] then ATT[cr .. ":" .. itemID] = true; n = n + 1 end end
     end
-    if t.p and t.p.g then for _, ch in ipairs(t.p.g) do walk(ch, npc) end end
-    if t.p then for _, ch in ipairs(t.p) do walk(ch, npc) end end   -- (some headers list children directly)
-    if not t.k then for _, ch in pairs(t) do walk(ch, npc) end end
+    if t.p and t.p.g then for _, ch in ipairs(t.p.g) do walk(ch, npc, ev) end end
+    if t.p then for _, ch in ipairs(t.p) do walk(ch, npc, ev) end end   -- (some headers list children directly)
+    if not t.k then for _, ch in pairs(t) do walk(ch, npc, ev) end end
   end
   walk(cats, nil)
   print("AllTheThings: files", files, "npc:item pairs", n)
@@ -589,7 +599,10 @@ if netDir then
     -- the Darkmoon Faire's vendors stand there only while the Faire is in town (issue #2)
     if n and type(n[2]) == "string" and n[2]:find("Darkmoon") then v[5] = "darkmoon"; seasonal = seasonal + 1 end
   end
-  print("ForeverDB.net: holiday vendors marked (Winter Veil, Darkmoon Faire)", seasonal)
+  for npc, v in pairs(vendors) do
+    if not v[5] and ATT_HOLIDAY_NPC[npc] then v[5] = ATT_HOLIDAY_NPC[npc]; seasonal = seasonal + 1 end
+  end
+  print("ForeverDB.net and AllTheThings: holiday vendors marked", seasonal)
   print("ForeverDB.net: trainer skills taken from it", skillFromNet, "skills from where they turn yellow", skillFromYellow,
     "vendor recipes it marks as not in Forever, dropped", dropped)
 end
@@ -786,14 +799,19 @@ for spell, src in pairs(WT.srcOf) do
   end
 end
 print("What's Training: quests that teach recipes", nq)
-w("-- [questID] = { quest name, quest level, who starts it, faction, spots, recipes { {itemID (0: taught directly), prof, skill, recipe spellID, yellow, gray, name} } }")
+local holidayQuests = 0
+for qid, q in pairs(quests) do
+  if ATT_HOLIDAY_QUEST[qid] then q[7] = ATT_HOLIDAY_QUEST[qid]; holidayQuests = holidayQuests + 1 end
+end
+print("AllTheThings: holiday quests marked", holidayQuests)
+w("-- [questID] = { quest name, quest level, who starts it, faction, spots, recipes { {itemID (0: taught directly), prof, skill, recipe spellID, yellow, gray, name} }, holiday (only during it: lunar, winterveil, ...) }")
 w("S.quests = {")
 keys = {} for k in pairs(quests) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do
   local v = quests[k]
   local rows = {}
   for _, r in ipairs(v[6]) do rows[#rows+1] = "{" .. r[1] .. "," .. r[2] .. "," .. r[3] .. "," .. r[4] .. "," .. r[5] .. "," .. r[6] .. "," .. q(r[7]) .. "}" end
-  w("[" .. k .. "]={" .. q(v[1]) .. "," .. v[2] .. "," .. q(v[3]) .. "," .. q(v[4]) .. "," .. spots(v[5]) .. ",{" .. table.concat(rows, ",") .. "}},")
+  w("[" .. k .. "]={" .. q(v[1]) .. "," .. v[2] .. "," .. q(v[3]) .. "," .. q(v[4]) .. "," .. spots(v[5]) .. ",{" .. table.concat(rows, ",") .. "}" .. (v[7] and ("," .. q(v[7])) or "") .. "},")
 end
 w("}")
 w("-- [npcID] = { name, faction, spots, recipes { {itemID, prof, skill, chance in hundredths of a percent (0: not recorded), recipe spellID, yellow, gray} }, dungeon (its spots are the entrance) }")

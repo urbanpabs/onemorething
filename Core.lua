@@ -720,6 +720,13 @@ local AH_CUT = 0.05
 local HOLIDAYS = {
     winterveil = { from = { 12, 15, 6 }, to = { 1, 2, 6 } },   -- Dec 15 6:00 to Jan 2 6:00
     darkmoon = { calendar = "Darkmoon" },                       -- whenever the game's calendar has it today
+    -- the rest of Forever's holidays (AllTheThings marks their quests and NPCs; Dec 13): by the
+    -- calendar too, so a year's dates never need updating. Hidden when the calendar can't say.
+    lunar = { calendar = "Lunar Festival" },
+    hallowsend = { calendar = "Hallow's End" },
+    loveintheair = { calendar = "Love is in the Air" },
+    childrensweek = { calendar = "Children's Week" },
+    harvest = { calendar = "Harvest Festival" },
 }
 -- Does the game's calendar have an event today whose title has this word? nil: can't tell
 local function CalendarToday(word)
@@ -1295,7 +1302,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         -- Quests that teach a recipe, near whoever starts them (Camping 101 in every starting
         -- area); not once you've done the quest
         for questID, qd in pairs(S.quests or {}) do
-            if FactionOK(qd[4]) and not ns.QuestDone(questID) then
+            if FactionOK(qd[4]) and not ns.QuestDone(questID) and ns.HolidayOpen(qd[7]) then
                 local x, y = NearestSeedSpot(qd[5], mapID, px, py)
                 if x and Here(mapID, x, y) then
                     local place = { name = qd[3], mapID = mapID, x = x, y = y, key = "quest" .. questID }
