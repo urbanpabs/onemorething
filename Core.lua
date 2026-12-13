@@ -891,6 +891,16 @@ local function AltNames(alts)
 end
 ns.AltNames = AltNames
 
+-- A level requirement above yours: hidden when the game showed it (your own scan, or a
+-- player saw it), but only the data's guess keeps the row with "may need level N"
+-- (Journeyman Cook was hidden over a wrong level 10, Dec 12). Returns false to hide,
+-- the level to say "may need", or nil when the level is no obstacle.
+local function LevelUnsure(entry, level, builtIn)
+    if not (entry.level and entry.level > 0 and type(level) == "number" and entry.level > level) then return nil end
+    if builtIn and not entry.levelSure then return entry.level end
+    return false
+end
+
 -- cx, cy (optional): a second center, the NPC that just came into range, so a whole
 -- camp shows up together even if you're still at its edge
 function ns.Errands(mapID, zone, px, py, cx, cy)
@@ -1002,14 +1012,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             if cap ~= 75 or not ns.SECONDARY[profName] then return end
             learning = true
         end
-        if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
+        local levelUnsure = LevelUnsure(entry, level, builtIn)
+        if levelUnsure == false then return end
         local rank, req = prof and prof.rank or 0, untrained and 0 or entry.req or 0
         local starred = db.pins[ignoreKey]
         if not starred and req > rank + (db.showSoon and db.soonWindow or 0) then return end
         list[#list + 1] = {
             kind = "trainer", recipe = entry.recipe, name = entry.recipe, prof = profName,
             rank = rank, profIcon = prof and prof.icon, req = req, ready = req <= rank,
-            rankUp = cap, learnProf = learning or nil, untrained = untrained or nil,
+            rankUp = cap, learnProf = learning or nil, untrained = untrained or nil, levelUnsure = levelUnsure,
             cost = entry.cost, icon = entry.icon, who = place.name, mapID = place.mapID, x = place.x, y = place.y,
             ignoreKey = ignoreKey, builtIn = builtIn, npcKey = place.key, exactPrice = not builtIn or nil,
             learnID = entry.learnID, pinned = starred or nil,
@@ -1049,12 +1060,13 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local starred = db.pins[ignoreKey]
         if not starred and req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
         if not starred and (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
-        if entry.level and entry.level > 0 and type(level) == "number" and entry.level > level then return end
+        local levelUnsure = LevelUnsure(entry, level, builtIn)
+        if levelUnsure == false then return end
         local blockedBy = ns.MissingRequirement(entry)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
-            ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy,
+            ready = req <= prof.rank and not blockedBy, blockedBy = blockedBy, levelUnsure = levelUnsure,
             bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
@@ -1174,6 +1186,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = req,
                                 cost = Money(spell[4]), level = spell[5], learnID = spell[6],
+                                levelSure = S.levelSure and S.levelSure[spellID] == 1 or nil,
                                 yellowAt = spell[7], grayAt = spell[8],
                                 cap = (spell[9] or 0) > 0 and spell[9] or nil,
                                 reqSure = spell[10] == 1 or nil,      -- two sources agree, or a player saw it

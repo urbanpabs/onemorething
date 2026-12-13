@@ -1447,6 +1447,26 @@ do
   ns.db.trainers["npc999001"] = nil
 end
 
+-- A level only the data claims (no player has seen it): the row stays, saying "may need
+-- level N", instead of vanishing (Journeyman Cook hid over a wrong level 10, Dec 12)
+do
+  local row
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.kind == "trainer" and e.builtIn and e.ready then row = e break end end
+  assert(row, "a built-in trainer row in Stormwind")
+  local id
+  for k, sp in pairs(ns.SEED.spells) do if sp[1] == row.recipe then id = k end end
+  local savedLevel = ns.SEED.spells[id][5]
+  ns.SEED.spells[id][5] = 99
+  local function find() for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.recipe == row.recipe and e.kind == "trainer" then return e end end end
+  local e = find()
+  assert(e and e.levelUnsure == 99, "unconfirmed level 99: the row stays, marked")
+  assert(ns._SubLine(e):find("may need level 99", 1, true), "and says so")
+  ns.SEED.levelSure[id] = 1
+  assert(not find(), "a level a player saw: hidden until you reach it")
+  ns.SEED.levelSure[id] = nil
+  ns.SEED.spells[id][5] = savedLevel
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do

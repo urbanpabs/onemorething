@@ -6,6 +6,7 @@
 - Report a bug: says how "nearby" is measured on your map.
 - Journeyman Cooking shows from any level, and Journeyman Fishing waits for level 10, as the trainers really have it (the built-in data had them the other way round).
 - Share what you've seen (/omt export) now includes each trainer recipe's level requirement.
+- When only the built-in data says a trainer recipe needs a higher level (no player has seen it), the card keeps the row and says "may need level N" instead of hiding it.
 
 ## v0.10.3
 

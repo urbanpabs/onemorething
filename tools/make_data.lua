@@ -18,6 +18,7 @@ local D, F = env.ForeverDB, fenv.ForeverDBFull
 -- [spellID] = { yellow from, gray from }
 local SLA = {}
 local SLAFAC = {}   -- [spellID] = "A" or "H": only that faction can learn it
+local levelSure = {}   -- [trainer spellID] = true: a player saw its level requirement in game
 do
   local f = io.open(os.getenv("SLA_CSV") or "SkillLineAbility.csv")
   if f then
@@ -444,6 +445,7 @@ if #seenFiles > 0 then
     if req then sp[10] = 1 end                           -- a player saw it: confirmed
     local lvl = recipeLevel[sp[1]]
     if lvl and sp[5] ~= lvl then sp[5] = lvl; levelFixed = levelFixed + 1 end
+    if lvl then levelSure[key] = true end                -- a player saw the level
   end
   for npc, seenHere in pairs(trainerSeen) do
     local t = trainers[npc]
@@ -520,6 +522,11 @@ keys = {} for k in pairs(spells) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local s = spells[k]
   local tail = s[10] and ("," .. (s[9] or 0) .. ",1") or (s[9] and ("," .. s[9]) or "")
   w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. tail .. "},") end
+w("}")
+w("-- [trainer spellID] = 1: a player saw its level requirement in game (others are the data's guess)")
+w("S.levelSure = {")
+keys = {} for k in pairs(levelSure) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do w("[" .. k .. "]=1,") end
 w("}")
 w("-- [trainer spellID] = \"A\" or \"H\": only that faction can learn it (Faction Banner)")
 w("S.spellFaction = {")

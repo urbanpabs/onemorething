@@ -1724,6 +1724,11 @@ S.spells = {
 [1259347]={"Woolen Tourniquet",6,120,1200,0,1259347,120,190,0,1},
 [1263425]={"Faction Banner",9,20,100,0,1263425,20,20},
 }
+-- [trainer spellID] = 1: a player saw its level requirement in game (others are the data's guess)
+S.levelSure = {
+[3412]=1,
+[7734]=1,
+}
 -- [trainer spellID] = "A" or "H": only that faction can learn it (Faction Banner)
 S.spellFaction = {
 [1229504]="H",
