@@ -299,6 +299,8 @@ local function SubLine(e)
     end
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
+    -- where it is in the trainer's window, whose sections can be folded shut (Blackmouth Oil)
+    if e.section and e.kind == "trainer" then parts[#parts + 1] = "under " .. e.section end
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
     elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end

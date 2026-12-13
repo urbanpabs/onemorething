@@ -1120,6 +1120,31 @@ do
   MERCHANT, NPC_NAME, NPC_GUID = realMerchant, realName, realGUID
 end
 print("EMPTY VENDOR PASSED")
+-- A trainer recipe says which section of the window it's under, since sections can be folded
+-- shut (Paula couldn't find Blackmouth Oil under Sylvanna's closed "Reagents")
+do
+  local realT, realName, realGUID = TRAINER, NPC_NAME, NPC_GUID
+  TRAINER = {
+    { "Reagents", "header", "", 0, 0 },
+    { "Blackmouth Oil", "available", "Alchemy", 80, 250 },
+  }
+  NPC_NAME, NPC_GUID = "Sylvanna Forestmoon", "Creature-0-1-2-3-11042-0000"
+  MAPID, ZONE, PX, PY = 1457, "Darnassus", 0.5, 0.5
+  ns.ScanTrainer()
+  local svc = ns.db.trainers.npc11042 and ns.db.trainers.npc11042.services["Blackmouth Oil"]
+  assert(svc and svc.section == "Reagents", "section recorded: " .. tostring(svc and svc.section))
+  ns.ShowCard({ { recipe = "Blackmouth Oil", prof = "Alchemy", rank = 97, req = 80, ready = true, reqSure = true,
+    who = "Sylvanna Forestmoon", kind = "trainer", section = "Reagents", mapID = 1457, x = 0.5, y = 0.5,
+    ignoreKey = "tBlackmouth Oil" } }, "Darnassus")
+  local sub
+  for _, f in ipairs(frames) do
+    local e = rawget(f, "errand")
+    if e and f._shown and e.recipe == "Blackmouth Oil" then sub = rawget(f, "sub") and f.sub._text end
+  end
+  assert(sub and sub:find("under Reagents", 1, true), "row says where: " .. tostring(sub))
+  ns.db.trainers.npc11042 = nil
+  TRAINER, NPC_NAME, NPC_GUID = realT, realName, realGUID
+end
 -- The pill: a round button with a count of what's waiting, and the summary on hover
 do
   ns.ShowCard({ { recipe = "Crab Cake", prof = "Cooking", rank = 75, req = 75, ready = true, reqSure = true,

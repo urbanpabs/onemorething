@@ -544,6 +544,7 @@ function ns.ScanTrainer()
     if count == 0 then diag.stop = "the list was empty (still loading?)" return end
 
     local services, used, headers, noSkill = {}, 0, 0, 0
+    local section       -- the heading a service sits under ("Reagents"): it can be folded shut
     for index = 1, count do
         -- Classic gives (name, rank, type); Forever gives (name, type, icon, ...).
         -- Take whichever of the two is a service type.
@@ -555,6 +556,7 @@ function ns.ScanTrainer()
         end
         if category == "header" then
             headers = headers + 1
+            section = type(name) == "string" and name or nil
         elseif name then
             local okReq, skill, rank = pcall(GetTrainerServiceSkillReq, index)
             skill, rank = okReq and Clean(skill), okReq and Clean(rank)
@@ -577,6 +579,7 @@ function ns.ScanTrainer()
                     services[name] = {
                         recipe = name, prof = skill, req = tonumber(Clean(rank)),
                         cost = Money(Clean(cost)), level = tonumber(Clean(level)), icon = Clean(icon),
+                        section = section,
                     }
                 end
             end
@@ -988,6 +991,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             pinned = db.pins[ignoreKey] or nil,
             reqSure = (not builtIn) or entry.reqSure or (kind ~= "trainer") or nil,
+            section = entry.section,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
