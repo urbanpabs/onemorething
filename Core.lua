@@ -614,10 +614,53 @@ local function IsCity(mapID)
     return ns.SEED and ns.SEED.cities[mapID] or false
 end
 
+-- Outside cities "here" is measured in yards: a share of the map was much more on big zones
+-- (Teldrassil: the card came up in the woods, ~290 yards from Dolanaar, Dec 12). The game
+-- gives each map's size in yards; without it, the old share of the map.
+local NEAR_YARDS = 120   -- about the edge of a town (200 yards out felt like the woods, Dec 12)
+local mapYards = {}
+local function MapYards(mapID)
+    local known = mapYards[mapID]
+    if known ~= nil then return known or nil end
+    local w, h
+    if C_Map and C_Map.GetMapWorldSize then
+        local ok, a, b = pcall(C_Map.GetMapWorldSize, mapID)
+        if ok and type(a) == "number" and type(b) == "number" and a > 0 and b > 0 then w, h = a, b end
+    end
+    if not w and C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D then
+        local ok1, _, p0 = pcall(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(0, 0))
+        local ok2, _, p1 = pcall(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(1, 1))
+        if ok1 and ok2 and type(p0) == "table" and type(p1) == "table" and p0.x and p1.x then
+            -- the game's world x runs along the map's height, its y along the width
+            w, h = math.abs(p1.y - p0.y), math.abs(p1.x - p0.x)
+            if w == 0 or h == 0 then w, h = nil, nil end
+        end
+    end
+    mapYards[mapID] = w and { w, h } or false
+    return mapYards[mapID] or nil
+end
+function ns._ForgetMapSizes() wipe(mapYards) end   -- (tests)
+-- For the bug report: how "nearby" is measured on this map
+function ns.NearMeasure(mapID)
+    if IsCity(mapID) then return "the whole city" end
+    local size = MapYards(mapID)
+    return size and string.format("%d yards (map %dx%d)", NEAR_YARDS, size[1], size[2]) or "a share of the map (no map size from the game)"
+end
+
+-- Distance from (px, py) to (x, y) in "nearby" units: 1 = the edge of nearby
+local function Reach(mapID, x, y, px, py)
+    local size = MapYards(mapID)
+    if size then
+        local dx, dy = (x - px) * size[1], (y - py) * size[2]
+        return math.sqrt(dx * dx + dy * dy) / NEAR_YARDS
+    end
+    local dx, dy = x - px, y - py
+    return math.sqrt(dx * dx + dy * dy) / NEAR
+end
+
 local function Near(mapID, x, y, px, py)
     if IsCity(mapID) or not (x and y and px and py) then return true end
-    local dx, dy = x - px, y - py
-    return (dx * dx + dy * dy) <= NEAR * NEAR
+    return Reach(mapID, x, y, px, py) <= 1
 end
 
 local function FactionOK(faction)
@@ -1313,8 +1356,7 @@ local REARM = 2      -- "well away" = this many times the nearby distance
 
 local function FarFrom(mapID, x, y, px, py)
     if IsCity(mapID) or not (x and y and px and py) then return false end
-    local dx, dy, far = x - px, y - py, NEAR * REARM
-    return (dx * dx + dy * dy) > far * far
+    return Reach(mapID, x, y, px, py) > REARM
 end
 
 -- Built-in NPC spots, indexed by map once

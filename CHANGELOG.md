@@ -1,5 +1,10 @@
 # One More Thing
 
+## Unreleased
+
+- Outside cities, "nearby" is now about 120 yards, measured with the game's map sizes. On big zones the card could pop up out in the woods, a couple hundred yards from town.
+- Report a bug: says how "nearby" is measured on your map.
+
 ## v0.10.3
 
 - Settings: the resale minimum ("at least") fits inside the page again, and the right column no longer runs into the buttons at the bottom when you pick professions for a new character.

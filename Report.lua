@@ -37,6 +37,8 @@ function ns.BugReport()
     Add(string.format("Where: map %s (%s) %.1f, %.1f · level %s %s %s", tostring(mapID), tostring(zone),
         (px or 0) * 100, (py or 0) * 100, tostring(level), tostring(faction), tostring(Clean(class))))
 
+    if ns.NearMeasure and mapID then Add("Nearby means: " .. ns.NearMeasure(mapID)) end
+
     local names = {}
     for name, p in pairs(ns.Professions()) do
         local read = (ns.me and ns.me.knownProf[name]) and "" or " (window not read)"

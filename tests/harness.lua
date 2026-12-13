@@ -1406,6 +1406,34 @@ do
   assert(ns.me.knownProf.Enchanting, "learned again from the window")
 end
 
+-- "Near" is in yards, not a share of the map (Paula, Dec 12: the card popped up at Teldrassil
+-- 60.7, 67.9, out in the woods some 290 yards from Dolanaar's cooking vendor and trainer)
+do
+  local saved = C_Map.GetMapWorldSize
+  C_Map.GetMapWorldSize = function(m) if m == 1438 then return 5091.66, 3393.75 end end
+  local function cookingHere(x, y)
+    for _, e in ipairs(ns.Errands(1438, "Teldrassil", x, y)) do if e.who == "Nyoma" or e.who == "Zarrin" then return true end end
+  end
+  assert(not cookingHere(0.6069, 0.6793), "out in the woods: Dolanaar's cooks aren't 'here'")
+  assert(cookingHere(0.5690, 0.6110), "in Dolanaar: they are")
+  -- 200 yards east of Nyoma (5718, 6127): not here; 100 yards: here
+  assert(not cookingHere(0.5718 + 200 / 5091.66, 0.6127), "200 yards out: not here")
+  assert(cookingHere(0.5718 + 100 / 5091.66, 0.6127), "100 yards out: here")
+  -- a game without GetMapWorldSize: the map's corners in world yards work too
+  C_Map.GetMapWorldSize = nil
+  C_Map.GetWorldPosFromMapPos = function(m, v)
+    if m ~= 1438 then return nil end
+    return 0, { x = v.x * 3393.75, y = v.y * 5091.66 }   -- (the game's world x runs along the map's height)
+  end
+  CreateVector2D = function(x, y) return { x = x, y = y } end
+  ns._ForgetMapSizes()
+  assert(not cookingHere(0.6069, 0.6793), "fallback: out in the woods, not here")
+  assert(cookingHere(0.5690, 0.6110), "fallback: in Dolanaar, here")
+  C_Map.GetWorldPosFromMapPos, CreateVector2D = nil, nil
+  C_Map.GetMapWorldSize = saved
+  ns._ForgetMapSizes()
+end
+
 -- SWEEPS (Dec 12: two bugs lived in situations no single test tried). Instead of one
 -- example, try every combination and check the rules that must always hold.
 do
