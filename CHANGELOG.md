@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.5
 
 - Mailing a recipe to your alt by their full Forever name ("Rime Amperwhistle") is now noticed, so the card stops asking. It only matched the first name before.
 
