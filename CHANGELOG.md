@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- The small auction-margin notes on recipe rows ("+13s AH", "or resell") only show when the profit clears your "Selling on the auction house: at least" amount, so pocket change stays off the card.
+
 ## v0.10.14
 
 - Tailoring and Mining ranks use the game's own names too ("Journeyman Tailoring", "Journeyman Mining"). The built-in data now takes every trainer recipe's name from Forever itself.

@@ -191,7 +191,7 @@ local function GetRow(index)
                 tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
                     ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
             end
-            if e.resale and ns.Money then
+            if ns.WorthNoting(e.resale) and ns.Money then
                 tt:AddLine("Also worth reselling: you'd make " .. (ns.Money(e.resale) or "") .. " on the auction house after the 5% cut.", 0.5, 1, 0.5, true)
             end
             if e.only then
@@ -438,7 +438,9 @@ local function SubLine(e)
     if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
     -- taught by a quest: say which (and its level)
     if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
-    if e.margin and ns.Money then
+    -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
+    -- (Paula, Dec 14: "13s is nothing ... it would be meaningless in 5 min")
+    if ns.WorthNoting(e.margin) and ns.Money then
         parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " AH|r"
     end
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
@@ -454,7 +456,7 @@ local function SubLine(e)
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     -- also worth reselling: said on the row that won
-    if e.resale and ns.Money then parts[#parts + 1] = "|cff80ff80or resell: make " .. (ns.Money(e.resale) or "") .. "|r" end
+    if ns.WorthNoting(e.resale) and ns.Money then parts[#parts + 1] = "|cff80ff80or resell: make " .. (ns.Money(e.resale) or "") .. "|r" end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
         -- (rows for a new character sit under that heading: no need to say it on each one)
@@ -1265,7 +1267,7 @@ function ns.ShowDemo()
         demo = true,
         -- yours, now: a vendor recipe with a skill-up, a price and an auction margin; pinned
         E{ kind = "vendor", recipe = "Succulent Pork Ribs", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 110,
-           ready = true, cost = ns.Money(360), exactPrice = true, margin = 370, pinned = true, yellowAt = 130, grayAt = 150,
+           ready = true, cost = ns.Money(360), exactPrice = true, margin = 7400, pinned = true, yellowAt = 130, grayAt = 150,
            who = "Kendor Kabonka", demoCollection = { 17, 100 } },
         -- taught by a quest
         E{ kind = "vendor", recipe = "Strider Stew", prof = "Cooking", rank = cook, profIcon = cookIcon, req = 85, ready = true,
@@ -1290,7 +1292,7 @@ function ns.ShowDemo()
            ready = true, dungeon = "The Deadmines", who = "Defias Pirate" },
         -- for your other characters: a mob drop, one in the mail, one for later
         E{ kind = "drop", recipe = "Enchant Bracer - Minor Spirit", prof = "Enchanting", forAlt = alt, alts = altAlts,
-           rank = 192, req = 60, who = "Greymist Coastrunner", resale = 4500, demoCollection = { 47, 176 } },
+           rank = 192, req = 60, who = "Greymist Coastrunner", resale = 9500, demoCollection = { 47, 176 } },
         E{ kind = "vendor", recipe = "Enchant Bracer - Deflection", prof = "Enchanting", forAlt = alt, alts = altAlts,
            mailed = alt, rank = 192, req = 235, who = "Mythrin'dir" },
         E{ kind = "vendor", recipe = "Lesser Wizard Oil", prof = "Enchanting", forAlt = alt, later = true, alts = altAlts,
