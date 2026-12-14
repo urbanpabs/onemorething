@@ -827,14 +827,14 @@ local realProfs = GetProfessions
 GetProfessions = function() return 7, 8, 5, 9, 6 end
 IsPlayerSpell = function(id) return id ~= 2366 end
 local herb
-for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.recipe == "Apprentice Herbalist" then herb = e end end
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.recipe == "Apprentice Herbalism" then herb = e end end
 assert(herb and herb.untrained and herb.ready, "untrained Herbalism: Apprentice here")
 IsPlayerSpell = function() return true end
-for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalist", "trained: nothing to do") end
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalism", "trained: nothing to do") end
 -- Journeyman trained: the Apprentice spell is replaced, but that's not "untrained" (CookieCurse, Fishing)
 profInfo[9] = {"Herbalism", 5, 60, 150}
 IsPlayerSpell = function(id) return id ~= 2366 end
-for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalist", "journeyman: no apprentice row") end
+for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do assert(e.recipe ~= "Apprentice Herbalism", "journeyman: no apprentice row") end
 GetProfessions, IsPlayerSpell, profInfo[9] = realProfs, nil, nil
 -- a master trainer turns you away below Expert: Ainethil sends you to Sylvanna (Paula, Darnassus)
 do
@@ -1780,6 +1780,53 @@ do
   n = ns.NextRanks()[1]
   assert(n and n.mapID == 2521 and n.who ~= "Halassa Fernbreeze", "the nearest trainer on your map: " .. tostring(n and n.who))
   ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
+end
+
+-- CookieCurse, Dec 14, Shen'dar Village at Herbalism 75: after speaking with Halassa, the card
+-- showed "Journeyman Herbalism" (her window's name, herbalism icon) AND "Journeyman Herbalist"
+-- (the skill-cap row, the built-in name, a generic recipe icon). One rank, one row, and a rank
+-- row wears its profession's icon.
+do
+  local savedProfs, savedMap, savedX, savedY = ns.Professions, MAPID, PX, PY
+  local savedTrainer = ns.db.trainers["npc257021"]
+  local HERB_ICON = 136065
+  ns.Professions = function() return { Herbalism = { rank = 75, max = 75, icon = HERB_ICON } } end
+  MAPID, PX, PY = 2521, 0.43, 0.435
+  local function rankRows()
+    local out = {}
+    for _, e in ipairs(ns.Errands(2521, "Zephras Isle", PX, PY)) do
+      if e.prof == "Herbalism" and e.rankUp == 150 then out[#out + 1] = e end
+    end
+    return out
+  end
+  -- before speaking with her: the cap row alone, with the herbalism icon
+  ns.db.trainers["npc257021"] = nil
+  local rows = rankRows()
+  assert(#rows == 1, "one Journeyman Herbalism row, got " .. #rows)
+  assert(rows[1].icon == HERB_ICON, "the skill-cap row wears the profession's icon: " .. tostring(rows[1].icon))
+  -- after speaking with her: her window's name, still one row
+  ns.db.trainers["npc257021"] = { name = "Halassa Fernbreeze", mapID = 2521, x = 0.43, y = 0.435, zone = "Zephras Isle",
+    seen = 1, services = { ["Journeyman Herbalism"] = { recipe = "Journeyman Herbalism", prof = "Herbalism", req = 50,
+    cost = "5s", level = 10, icon = HERB_ICON } } }
+  rows = rankRows()
+  local names = {}
+  for _, e in ipairs(rows) do names[#names + 1] = e.recipe end
+  assert(#rows == 1, "one row for the rank once you've spoken with her: " .. table.concat(names, ", "))
+  assert(rows[1].icon == HERB_ICON, "with the profession's icon")
+  ns.db.trainers["npc257021"] = savedTrainer
+  ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
+end
+
+-- The built-in data names ranks the way players saw them in the game (Paula, Dec 14: Forever's
+-- trainers say "Journeyman Herbalism", the old data said "Journeyman Herbalist", and a player's
+-- export already showed it)
+do
+  local names = {}
+  for _, sp in pairs(ns.SEED.spells) do if sp[1]:find("Herbalis") then names[sp[1]] = true end end
+  for _, rank in ipairs({ "Apprentice", "Journeyman", "Expert", "Artisan" }) do
+    assert(not names[rank .. " Herbalist"], rank .. " Herbalist is called " .. rank .. " Herbalism in the game")
+  end
+  assert(names["Journeyman Herbalism"] and names["Expert Herbalism"] and names["Artisan Herbalism"], "the game's names are in the data")
 end
 
 -- Only one vendor sells it, limited stock (Paula, Dec 13, at Ulthir with Alchemy 100): marked

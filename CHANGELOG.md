@@ -1,5 +1,10 @@
 # One More Thing
 
+## v0.10.13
+
+- Herbalism ranks use the game's own names ("Journeyman Herbalism", not "Journeyman Herbalist"), as players saw them at the trainer.
+- Training for the next rank (Journeyman, Expert and so on) shows once, with its profession's icon. After you'd spoken with the trainer it could show twice, once under the trainer's name for it and once under ours, and the second row had a plain recipe icon (thanks, CookieCurse).
+
 ## v0.10.12
 
 - At a skill cap, the card now points to the nearest trainer on your map. On Zephras Isle it sent Herbalists at 75 to Malorne Bladeleaf in Teldrassil, and the waypoint did nothing. 28 gathering and starting-area trainers the built-in data was missing are in now, like Halassa Fernbreeze in Shen'dar Village (thanks, CookieCurse).

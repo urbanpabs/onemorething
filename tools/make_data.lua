@@ -697,6 +697,33 @@ if #seenFiles > 0 then
       end
     end
   end
+  -- Profession ranks by the game's own name: Forever's trainers say "Journeyman Herbalism" where
+  -- the old data says "Journeyman Herbalist" (Paula, Dec 14: a player's export already showed it,
+  -- and the card listed both). When players saw a profession's ranks under another noun, every
+  -- rank of that profession takes it: the game names them all the same way.
+  local RANK_WORD = { Apprentice = 75, Journeyman = 150, Expert = 225, Artisan = 300 }
+  local seenNoun = {}   -- [profession index] = the noun players saw
+  for name in pairs(recipeReq) do
+    local word, noun = name:match("^(%a+) (.+)$")
+    if word and RANK_WORD[word] then
+      for _, sp in pairs(spells) do
+        local w, n = sp[1]:match("^(%a+) (.+)$")
+        if w == word and sp[9] == RANK_WORD[word] and n ~= noun and name ~= sp[1] then
+          -- the same profession? the seen noun has to name it ("Herbalism" for Herbalism)
+          if PROFS[sp[2]] and (noun == PROFS[sp[2]] or PROFS[sp[2]]:find(noun, 1, true)) then seenNoun[sp[2]] = noun end
+        end
+      end
+    end
+  end
+  local renamed = 0
+  for _, sp in pairs(spells) do
+    local w = sp[1]:match("^(%a+) ")
+    local noun = seenNoun[sp[2]]
+    if noun and w and RANK_WORD[w] and sp[9] == RANK_WORD[w] and sp[1] ~= w .. " " .. noun then
+      sp[1] = w .. " " .. noun; renamed = renamed + 1
+    end
+  end
+  print("seen in game: profession ranks renamed to the game's names", renamed)
   local skillFixed, added, dropped, vendorFixed, notInData, levelFixed = 0, 0, 0, 0, 0, 0
   local keyByName = {}
   for key, sp in pairs(spells) do

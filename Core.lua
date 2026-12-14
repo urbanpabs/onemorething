@@ -1241,7 +1241,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             rank = rank, profIcon = prof and prof.icon, req = req, ready = req <= rank and not levelAhead,
             rankUp = cap, learnProf = learning or nil, untrained = untrained or nil, levelUnsure = levelUnsure,
             levelAhead = levelAhead,
-            cost = entry.cost, icon = entry.icon, who = place.name, mapID = place.mapID, x = place.x, y = place.y,
+            cost = entry.cost, icon = entry.icon or (prof and prof.icon) or (db.profIcons and db.profIcons[profName]) or nil,
+            who = place.name, mapID = place.mapID, x = place.x, y = place.y,
             ignoreKey = ignoreKey, builtIn = builtIn, npcKey = place.key, exactPrice = not builtIn or nil,
             learnID = entry.learnID, pinned = starred or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
@@ -1467,6 +1468,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                     ignoreKey = "cap" .. n.recipe, builtIn = true, npcKey = "cap" .. n.prof, capped = true,
                     profIcon = ns.Professions()[n.prof] and ns.Professions()[n.prof].icon,
                 }
+                -- a rank wears its profession's icon, not a recipe scroll (CookieCurse, Dec 14)
+                local row = list[#list]
+                row.icon = row.profIcon or (db.profIcons and db.profIcons[n.prof]) or nil
             end
         end
     end
@@ -1501,6 +1505,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     for _, errand in ipairs(list) do
         local key = (errand.sale and "sale:" or errand.later and "later:" or errand.newChar and "new:" or errand.forAlt and "alt:" or "")
             .. (errand.recipe or errand.name or "")
+        -- one row per rank, whatever it's called: a trainer's window says "Journeyman Herbalism",
+        -- the built-in data "Journeyman Herbalist" (CookieCurse, Dec 14: both showed)
+        if errand.rankUp and errand.prof and not errand.forAlt then key = "rank:" .. errand.prof .. ":" .. errand.rankUp end
         local have = best[key]
         if not have then
             best[key] = errand
