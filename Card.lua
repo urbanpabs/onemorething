@@ -232,13 +232,28 @@ local function GetRow(index)
             tt:AddLine(" ")
             tt:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
         end
-        if e.itemID and ns.rowTooltipHook then
-            self.omtLines = RowLines              -- drawn by the tooltip hook, every time it redraws
-            if GameTip(self, "SetItemByID", e.itemID) then GameTooltip:Show() return end
+        -- Vendor and drop recipes: the recipe's own tooltip (it shows what it makes). Trainer
+        -- recipes are spells: the tooltip of the item they make, with who teaches it and the
+        -- reagents (issue #21)
+        local tipItem = e.itemID or (e.kind == "trainer" and e.product) or nil
+        local function TrainerLines(tt)
+            if e.itemID or not e.product then return end
+            tt:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)
+            local reagents = ns.ReagentText and ns.ReagentText(e.reagents)
+            if reagents then tt:AddLine("Reagents: " .. reagents, 1, 1, 1, true) end
+        end
+        local drawn = false
+        if tipItem then
+            if ns.rowTooltipHook then
+                -- drawn by the tooltip hook, every time it redraws
+                self.omtLines = function(tt) TrainerLines(tt); RowLines(tt) end
+            end
+            drawn = GameTip(self, "SetItemByID", tipItem)
+            if drawn and ns.rowTooltipHook then GameTooltip:Show() return end
             self.omtLines = nil
         end
-        if e.itemID and not ns.rowTooltipHook and GameTip(self, "SetItemByID", e.itemID) then
-            -- recipe tooltips show what they make
+        if drawn then
+            TrainerLines(GameTooltip)
         elseif e.learnID and GameTip(self, "SetSpellByID", e.learnID) then
             -- the game's own tooltip for the recipe, with what it makes
             GameTooltip:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)

@@ -47,6 +47,7 @@ local DEFAULTS = {
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
+    trainerMakes = true,    -- trainer recipes show what they make: its icon, and its tooltip with the reagents
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
     showUncollected = true, -- the Collections journal shows what you haven't collected (Collections.lua)
     watchProfs = {},        -- professions none of your characters have, watched anyway
@@ -706,6 +707,78 @@ local function NearestSeedSpot(spots, mapID, px, py)
 end
 
 -- Auctionator's last scanned price for an item, in copper, or nil (not installed, never seen)
+-- What a trainer recipe makes (issue #21). Trainers teach spells, not recipe scrolls, so the row
+-- shows the item it makes: its icon, and its tooltip with the reagents. Works for built-in rows
+-- (their spell) and for trainers you've opened (found by profession and name, never name alone:
+-- Forever has recipes with the same name in two professions, issue #20). Nil when the setting
+-- is off or the data doesn't know.
+local seedSpellByName
+function ns.SeedTrainerSpell(prof, recipe)
+    local S = ns.SEED
+    if not (S and S.spells and prof and type(recipe) == "string") then return nil end
+    if not seedSpellByName then
+        seedSpellByName = {}
+        for id, sp in pairs(S.spells) do
+            local p = S.profs[sp[2]]
+            if p and not ((sp[9] or 0) > 0) then
+                local k = p .. ":" .. sp[1]:lower()
+                -- one per name: the lowest id, so it doesn't change from load to load
+                if not seedSpellByName[k] or id < seedSpellByName[k] then seedSpellByName[k] = id end
+            end
+        end
+    end
+    return seedSpellByName[prof .. ":" .. recipe:lower()]
+end
+
+function ns.ItemIcon(itemID)
+    if type(itemID) ~= "number" then return nil end
+    local icon
+    if C_Item and C_Item.GetItemIconByID then
+        local ok, v = pcall(C_Item.GetItemIconByID, itemID); if ok then icon = Clean(v) end
+    end
+    if not icon and GetItemIcon then
+        local ok, v = pcall(GetItemIcon, itemID); if ok then icon = Clean(v) end
+    end
+    return icon or nil
+end
+
+function ns.TrainerMakes(entry)
+    local S = ns.SEED
+    if not (db and db.trainerMakes and S and S.makes and entry) then return nil end
+    local spellID = entry.spellID or ns.SeedTrainerSpell(entry.prof, entry.recipe)
+    local mk = spellID and S.makes[spellID]
+    if not mk or not mk[1] then return nil end
+    local reagents
+    if mk[2] then
+        reagents = {}
+        for i = 2, #mk - 1, 2 do reagents[#reagents + 1] = { id = mk[i], count = mk[i + 1] } end
+    end
+    local sp = S.spells[spellID]
+    return { product = mk[1], reagents = reagents, icon = ns.ItemIcon(mk[1]), learnID = sp and sp[6] }
+end
+
+-- "Crocolisk Meat, Small Flame Sac (2)", or nil until the game has every name (it loads them on
+-- request; the tooltip asks again next time)
+function ns.ReagentText(reagents)
+    if type(reagents) ~= "table" or #reagents == 0 then return nil end
+    local out = {}
+    for _, r in ipairs(reagents) do
+        local name
+        if C_Item and C_Item.GetItemNameByID then
+            local ok, v = pcall(C_Item.GetItemNameByID, r.id); if ok then name = Clean(v) end
+        end
+        if not name and GetItemInfo then
+            local ok, v = pcall(GetItemInfo, r.id); if ok then name = Clean(v) end
+        end
+        if type(name) ~= "string" or name == "" then
+            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, r.id) end
+            return nil
+        end
+        out[#out + 1] = (r.count or 1) > 1 and string.format("%s (%d)", name, r.count) or name
+    end
+    return table.concat(out, ", ")
+end
+
 function ns.AuctionPrice(itemID)
     local api = Auctionator and Auctionator.API and Auctionator.API.v1
     if not (api and api.GetAuctionPriceByItemID and type(itemID) == "number") then return nil end
@@ -1291,7 +1364,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local hideForLevel, levelUnsure, levelAhead = LevelGate(entry, level, builtIn)
         if hideForLevel then return end
         local blockedBy = ns.MissingRequirement(entry)
+        local makes = kind == "trainer" and ns.TrainerMakes(entry) or nil
         list[#list + 1] = {
+            product = makes and makes.product, reagents = makes and makes.reagents,
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
             ready = req <= prof.rank and not blockedBy and not levelAhead, blockedBy = blockedBy, levelUnsure = levelUnsure,
@@ -1299,11 +1374,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel,
             bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
-            icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
+            icon = (makes and makes.icon) or entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
             builtIn = builtIn, npcKey = place.key,
             exactPrice = entry.exactPrice or not builtIn or (entry.currencyID and true) or nil,  -- Favor costs are exact
-            yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
+            yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID or (makes and makes.learnID),
             pinned = db.pins[ignoreKey] or nil, only = only,
             reqSure = (not builtIn) or entry.reqSure or (kind ~= "trainer") or nil,
             section = entry.section,
@@ -1443,6 +1518,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                                 yellowAt = spell[7], grayAt = spell[8],
                                 cap = (spell[9] or 0) > 0 and spell[9] or nil,
                                 reqSure = spell[10] == 1 or nil,      -- two sources agree, or a player saw it
+                                spellID = spellID,
                             }, place, "trainer", "t" .. spell[1], true)
                         end
                     end
