@@ -1,7 +1,8 @@
 # One More Thing
 
-## Unreleased
+## v0.10.13
 
+- Herbalism ranks use the game's own names ("Journeyman Herbalism", not "Journeyman Herbalist"), as players saw them at the trainer.
 - Training for the next rank (Journeyman, Expert and so on) shows once, with its profession's icon. After you'd spoken with the trainer it could show twice, once under the trainer's name for it and once under ours, and the second row had a plain recipe icon (thanks, CookieCurse).
 
 ## v0.10.12
