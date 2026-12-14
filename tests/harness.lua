@@ -1749,6 +1749,39 @@ do
   ns.Professions, ns.Print = savedProfs, savedPrint
 end
 
+-- Cookie, Dec 13, Shen'dar Village on Zephras Isle at Herbalism 75: the card sent her to Malorne
+-- Bladeleaf (Teldrassil) and the waypoint did nothing. Malorne had a spot on Forever's spare
+-- Kalimdor map (1464), which the data took for a capital; the trainer there, Halassa
+-- Fernbreeze, wasn't in the data at all (ForeverDB has no spot for her; ForeverDB.net does).
+do
+  local S = ns.SEED
+  -- no vendor, trainer or mob sits on a whole-continent or world map (waypoints there go nowhere)
+  local CONTINENT = { [947] = true, [1414] = true, [1415] = true, [1463] = true, [1464] = true }
+  for _, tbl in ipairs({ "vendors", "trainers", "drops" }) do
+    for npc, v in pairs(S[tbl]) do
+      for _, spot in ipairs(v[3]) do
+        assert(not CONTINENT[spot[1]], tbl .. ": " .. tostring(v[1]) .. " has a spot on continent map " .. spot[1])
+      end
+    end
+  end
+  for m in pairs(CONTINENT) do assert(not (S.cities and S.cities[m]), "continent map " .. m .. " isn't a capital") end
+  local halassa
+  for npc, t in pairs(S.trainers) do if t[1] == "Halassa Fernbreeze" then halassa = t end end
+  assert(halassa and halassa[3][1][1] == 2521, "Halassa Fernbreeze trains in Shen'dar Village (Zephras Isle)")
+  -- at the cap on Zephras Isle: the trainer right there
+  local savedProfs, savedMap = ns.Professions, MAPID
+  ns.Professions = function() return { Herbalism = { rank = 75, max = 75 } } end
+  local savedX, savedY = PX, PY
+  MAPID, PX, PY = 2521, 0.44, 0.44      -- Shen'dar Village
+  local n = ns.NextRanks()[1]
+  assert(n and n.who == "Halassa Fernbreeze" and n.mapID == 2521, "Journeyman Herbalism from Halassa, right here: " .. tostring(n and n.who))
+  -- the island has two: across it, the other one is nearer
+  PX, PY = 0.58, 0.75
+  n = ns.NextRanks()[1]
+  assert(n and n.mapID == 2521 and n.who ~= "Halassa Fernbreeze", "the nearest trainer on your map: " .. tostring(n and n.who))
+  ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
+end
+
 -- Only one vendor sells it, limited stock (Paula, Dec 13, at Ulthir with Alchemy 100): marked
 -- with a gem, and shown before you have the skill. Free Action Potion isn't: Soolie sells it too.
 do

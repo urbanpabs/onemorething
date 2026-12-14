@@ -152,7 +152,11 @@ for _, r in pairs(D.umaa) do
   if r[8] and not bounds[r[1]] then bounds[r[1]] = { inst = r[2], minX = r[8], minY = r[9], maxX = r[11], maxY = r[12] } end
 end
 local SKIP_MAPS = { [947] = true, [1414] = true, [1415] = true }
-for m, u in pairs(D.umap) do if u[4] == 0 then cities[m] = true end end
+-- Whole-world and continent maps (type 0 to 2) are never "here", and a waypoint on one goes
+-- nowhere. Forever has spare copies, 1463 Eastern Kingdoms and 1464 Kalimdor, that were read as
+-- capitals (Cookie, Dec 13: Malorne Bladeleaf's spot on 1464 beat the trainer on Zephras Isle).
+for m, u in pairs(D.umap) do if type(u[3]) == "number" and u[3] <= 2 then SKIP_MAPS[m] = true end end
+for m, u in pairs(D.umap) do if u[4] == 0 and not SKIP_MAPS[m] then cities[m] = true end end
 local function Spots(npc)
   local out = {}
   local w = D.spw["c" .. npc]
@@ -540,6 +544,38 @@ if netDir then
       sp[3] = sp[7]; skillFromYellow = skillFromYellow + 1
     end
   end
+  -- Profession trainers ForeverDB has no spot for (Cookie, Dec 13: Halassa Fernbreeze, the
+  -- Herbalism trainer in Shen'dar Village on Zephras Isle). ForeverDB.net lists her as one, with
+  -- her spot. She gets the Apprentice and Journeyman ranks most trainers of that profession
+  -- teach, nothing higher: some trainers stop at Journeyman, and a rank she doesn't teach would
+  -- send players to her for nothing.
+  local addedTrainers = 0
+  for profName, list in pairs(net.profTrainers or {}) do
+    local pi = PI[profName]
+    local count = {}
+    for _, t in pairs(trainers) do
+      for _, sid in ipairs(t[4]) do
+        local sp = spells[sid]
+        if sp and sp[2] == pi and (sp[9] == 75 or sp[9] == 150) then count[sid] = (count[sid] or 0) + 1 end
+      end
+    end
+    local bestFor = {}
+    for sid, c in pairs(count) do
+      local cap = spells[sid][9]
+      if not bestFor[cap] or c > count[bestFor[cap]] or (c == count[bestFor[cap]] and sid < bestFor[cap]) then bestFor[cap] = sid end
+    end
+    local ranks = {}
+    for _, sid in pairs(bestFor) do ranks[#ranks + 1] = sid end
+    table.sort(ranks)
+    for _, npc in ipairs(list) do
+      local n = net.npcs and net.npcs[npc]
+      if pi and #ranks > 0 and not trainers[npc] and n and n[3] and n[4] and n[5] and not SKIP_MAPS[n[3]] then
+        trainers[npc] = { n[1], n[6] or "", { { n[3], math.floor(n[4] * 100 + 0.5), math.floor(n[5] * 100 + 0.5) } }, ranks }
+        addedTrainers = addedTrainers + 1
+      end
+    end
+  end
+  print("ForeverDB.net: profession trainers ForeverDB had no spot for, added", addedTrainers)
   for npc, v in pairs(vendors) do
     local keep = {}
     for _, row in ipairs(v[4]) do
