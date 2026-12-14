@@ -1782,6 +1782,41 @@ do
   ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
 end
 
+-- CookieCurse, Dec 14, Shen'dar Village at Herbalism 75: after speaking with Halassa, the card
+-- showed "Journeyman Herbalism" (her window's name, herbalism icon) AND "Journeyman Herbalist"
+-- (the skill-cap row, the built-in name, a generic recipe icon). One rank, one row, and a rank
+-- row wears its profession's icon.
+do
+  local savedProfs, savedMap, savedX, savedY = ns.Professions, MAPID, PX, PY
+  local savedTrainer = ns.db.trainers["npc257021"]
+  local HERB_ICON = 136065
+  ns.Professions = function() return { Herbalism = { rank = 75, max = 75, icon = HERB_ICON } } end
+  MAPID, PX, PY = 2521, 0.43, 0.435
+  local function rankRows()
+    local out = {}
+    for _, e in ipairs(ns.Errands(2521, "Zephras Isle", PX, PY)) do
+      if e.prof == "Herbalism" and e.rankUp == 150 then out[#out + 1] = e end
+    end
+    return out
+  end
+  -- before speaking with her: the cap row alone, with the herbalism icon
+  ns.db.trainers["npc257021"] = nil
+  local rows = rankRows()
+  assert(#rows == 1, "one Journeyman Herbalism row, got " .. #rows)
+  assert(rows[1].icon == HERB_ICON, "the skill-cap row wears the profession's icon: " .. tostring(rows[1].icon))
+  -- after speaking with her: her window's name, still one row
+  ns.db.trainers["npc257021"] = { name = "Halassa Fernbreeze", mapID = 2521, x = 0.43, y = 0.435, zone = "Zephras Isle",
+    seen = 1, services = { ["Journeyman Herbalism"] = { recipe = "Journeyman Herbalism", prof = "Herbalism", req = 50,
+    cost = "5s", level = 10, icon = HERB_ICON } } }
+  rows = rankRows()
+  local names = {}
+  for _, e in ipairs(rows) do names[#names + 1] = e.recipe end
+  assert(#rows == 1, "one row for the rank once you've spoken with her: " .. table.concat(names, ", "))
+  assert(rows[1].icon == HERB_ICON, "with the profession's icon")
+  ns.db.trainers["npc257021"] = savedTrainer
+  ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
+end
+
 -- Only one vendor sells it, limited stock (Paula, Dec 13, at Ulthir with Alchemy 100): marked
 -- with a gem, and shown before you have the skill. Free Action Potion isn't: Soolie sells it too.
 do
