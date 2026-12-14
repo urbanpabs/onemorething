@@ -1782,6 +1782,41 @@ do
   ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
 end
 
+-- gingerbread2465, Dec 14 (issue #9), Orgrimmar at Alchemy 287: the card sent them to Yelmak for
+-- Troll's Blood Elixir, and he doesn't teach or sell it. It's learned from a recipe that drops
+-- (Recipe: Troll's Blood Elixir); only RecipeFinder put it on a trainer. What's Training is
+-- Forever's own recipe data: a recipe it knows only from drops, vendors or quests is no trainer's.
+do
+  local S = ns.SEED
+  local yelmak = S.trainers[3347]
+  assert(yelmak and yelmak[1] == "Yelmak", "Yelmak is the alchemy trainer in Orgrimmar")
+  for _, sid in ipairs(yelmak[4]) do
+    local sp = S.spells[sid]
+    assert(not (sp and sp[1] == "Troll's Blood Elixir"), "Yelmak doesn't teach Troll's Blood Elixir")
+  end
+  -- the rule for every trainer
+  local wenv = setmetatable({}, { __index = _G })
+  local c = assert(loadfile(ROOT .. "data/sources/whatstraining/sources/Data.lua")); setfenv(c, wenv); c()
+  for _, prof in ipairs({ "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "FirstAid", "Fishing",
+      "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring" }) do
+    local cp = loadfile(ROOT .. "data/sources/whatstraining/sources/" .. prof .. ".lua")
+    if cp then setfenv(cp, wenv); cp() end
+  end
+  local srcOf = wenv.WhatsTraining_RecipeSourcesData.recipes
+  local checked = 0
+  for npc, t in pairs(S.trainers) do
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      local src = srcOf[sp and sp[6] or sid] or srcOf[sid]
+      if src then
+        checked = checked + 1
+        assert(src.trainers, t[1] .. " lists " .. tostring(sp and sp[1] or sid) .. ", which What's Training says no trainer teaches")
+      end
+    end
+  end
+  assert(checked > 100, "trainer rows checked against What's Training: " .. checked)
+end
+
 -- CookieCurse, Dec 14, Shen'dar Village at Herbalism 75: after speaking with Halassa, the card
 -- showed "Journeyman Herbalism" (her window's name, herbalism icon) AND "Journeyman Herbalist"
 -- (the skill-cap row, the built-in name, a generic recipe icon). One rank, one row, and a rank
