@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Tailoring and Mining ranks use the game's own names too ("Journeyman Tailoring", "Journeyman Mining"). The built-in data now takes every trainer recipe's name from Forever itself.
+
 ## v0.10.13
 
 - Herbalism ranks use the game's own names ("Journeyman Herbalism", not "Journeyman Herbalist"), as players saw them at the trainer.

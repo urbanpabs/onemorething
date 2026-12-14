@@ -382,14 +382,22 @@ local trainers, spells, nt, nts = {}, {}, 0, 0
 local RANK = { Apprentice = 75, Journeyman = 150, Expert = 225, Artisan = 300 }
 local RANK_NOUN = { Alchemist = "Alchemy", Blacksmith = "Blacksmithing", Cook = "Cooking", Enchanting = "Enchanting",
   Engineer = "Engineering", ["First Aid"] = "First Aid", Fishing = "Fishing", Herbalist = "Herbalism",
-  Leatherworking = "Leatherworking", Miner = "Mining", Skinning = "Skinning", Tailor = "Tailoring" }
+  Leatherworking = "Leatherworking", Miner = "Mining", Skinning = "Skinning", Tailor = "Tailoring",
+  -- Forever's own client names its ranks by the profession ("Journeyman Mining")
+  Alchemy = "Alchemy", Blacksmithing = "Blacksmithing", Cooking = "Cooking", Engineering = "Engineering",
+  Herbalism = "Herbalism", Mining = "Mining", Tailoring = "Tailoring" }
 for npc, tr in pairs(D.trainer) do
   local list = {}
   for sid, s in pairs(tr.s or {}) do
     local prof = SKILLLINE[s[2]]
     local ts = D.tspell[sid]
     local sp = F.spell[sid]
-    local name = (ts and ts.n) or (sp and sp.n)
+    -- Forever's own client name first (its spell table), the Classic server's trainer table after
+    -- it: Forever renamed 21 of them, like "Journeyman Herbalist" to "Journeyman Herbalism" and
+    -- Mighty Troll's Blood Potion to Elixir (Paula, Dec 14: the card listed both names)
+    local clientName = sp and type(sp.n) == "string" and sp.n:match("^%s*(.-)%s*$") or nil
+    if clientName == "" then clientName = nil end
+    local name = clientName or (ts and ts.n)
     local rankWord, rankOf
     if name then rankWord, rankOf = name:match("^(%a+) (.+)$") end
     local cap = RANK[rankWord or ""] and RANK_NOUN[rankOf or ""] and RANK[rankWord] or nil
