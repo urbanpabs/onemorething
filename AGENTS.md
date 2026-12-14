@@ -22,6 +22,16 @@ When a player arrives near a vendor or trainer with recipes for them (any way of
 - Every change that players see gets a line in CHANGELOG.md.
 - Releases: follow RELEASING.md. Never commit API keys or tokens.
 
+## Shipping (Paula, Dec 14: keep it one simple path)
+Paula decides when to release; everything else is the agent's job, done in one go.
+- **"Ship it" or "push banked updates" ships everything that's ready.** Merge every open pull request of ours that is green, include anything already on main that isn't released, bump `## Version` once, push, and confirm the release ran. One release, never one per fix, and never a second "ship it" for work found along the way.
+- **Nothing waits half done.** Never leave a merged change unreleased without saying so. At the start of a live session, check for open pull requests and for commits on main since the last tag, and tell Paula in one line what is waiting.
+- **One owner per change.** Before starting work, check open pull requests and recent commits; if a change in flight touches the same thing, build on it instead of starting a parallel one.
+- **A fix that turns up a root cause goes in the same pull request**, not a new one, unless the first one has already shipped.
+- **Never merge Data.lua by hand.** After merging main into a branch, rebuild it from the merged `tools/make_data.lua` and the same ForeverDB version.
+- **Branches clean themselves up** (GitHub deletes them on merge). Don't push to a branch whose pull request is already merged.
+- The scheduled hourly job only opens pull requests. Paula's "ship it" in a live session releases them with everything else.
+
 ## Testing (what Dec 12, 2026 taught us)
 Every bug a player or Paula finds in game should have been caught here. When one gets through, fix the test world too, not just the code.
 - **Failing test first.** Before a fix, write the test that fails without it, run it, and confirm it fails for the right reason. Then fix.
