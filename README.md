@@ -105,6 +105,8 @@ Press **Report a bug** in the settings (or type `/omt bug`). The link is already
 
 (Report a bug and the error guard follow [Manners](https://github.com/fpsacha/Manners) by Sacha, MIT. Thank you.)
 
+(Showing uncollected mounts, pets, toys and appearances in the Collections journal is learned from Uncollected by Brandon Birkholz, MIT. If you have Uncollected installed, it does this and One More Thing stays out of its way. Thank you.)
+
 ## License
 GPL-3.0, because the built-in data comes from ForeverDB (GPL-3.0). LICENSE-DATA.txt lists
 ForeverDB's sources and their licenses. `tools/make_data.lua` rebuilds Data.lua from a

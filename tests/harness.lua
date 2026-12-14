@@ -149,7 +149,7 @@ SlashCmdList = {}
 local ns = {}
 UISpecialFrames = {}; tinsert = table.insert
 function IsPlayerSpell(id) return id == 13419 end
-for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua" }) do
+for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua", "Collections.lua" }) do
   local chunk = assert(loadfile(ROOT .. file))
   chunk("OneMoreThing", ns)
 end
@@ -1406,7 +1406,7 @@ for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
   for _, c in pairs(OneMoreThingDB.chars or {}) do c.faction = faction end
   local old = {}
   local firstFrame = #frames + 1
-  for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua" }) do
+  for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua", "Collections.lua" }) do
     assert(loadfile(ROOT .. file))("OneMoreThing", old)
   end
   local ev = frames[firstFrame]
@@ -2672,9 +2672,163 @@ do
       end
     end
   end
+  -- the left column: Uncollected installed or not, the journal setting on or off (issue #15)
+  local savedOn = ns.db.showUncollected
+  for _, installed in ipairs({ false, true }) do
+    for _, on in ipairs({ false, true }) do
+      C_AddOns = installed and { IsAddOnLoaded = function(n) return n == "Uncollected" end } or nil
+      ns.db.showUncollected = on
+      L.SetOpen(false, false)
+      local left = 0
+      for i, c in ipairs(L.leftList) do
+        left = left + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
+        if type(c.label) == "table" and not c.minus and not c.autoLabel then
+          assert(c.label:GetStringWidth() <= c.label._w, "settings text fits the left column: " .. tostring(c.label._text))
+        end
+      end
+      assert(left <= L.rightHeight, string.format("left column %d tall, room %d", left, L.rightHeight))
+      assert((L.uncollected.label._text:find("Uncollected", 1, true) ~= nil) == installed,
+        "the journal line says so when Uncollected handles it: " .. L.uncollected.label._text)
+      assert(L.uncollected:GetChecked() == (on and not installed), "ticked only when we're the ones doing it")
+      checked = checked + 1
+    end
+  end
+  C_AddOns, ns.db.showUncollected = nil, savedOn
   ns.db.forNew, ns.db.forSale, ns.Professions, Auctionator = savedNew, savedSale, savedProfs, nil
   L.SetOpen(false, false)
   print("SETTINGS SWEEP: " .. checked .. " combinations checked")
+end
+
+-- The Collections journal shows what you haven't collected (issue #15, Paula). Forever starts
+-- mounts, pets, toys and appearances on "collected only". Learned from Uncollected by Brandon
+-- Birkholz (MIT); our own code.
+do
+  local Col = ns.Collections
+  assert(Col and Col.frame, "a Collections journal module with its own events")
+  local function Fire(event, arg) Col.frame._scripts.OnEvent(Col.frame, event, arg) end
+  local state, cvars, loaded = {}, {}, {}
+  local savedHook = hooksecurefunc
+  hooksecurefunc = function(a, b, c)
+    if type(a) == "table" then local orig = a[b]; a[b] = function(...) orig(...); c(...) end
+    else local orig = _G[a]; _G[a] = function(...) orig(...); b(...) end end
+  end
+  -- Forever's journal, the way it starts: collected only, pet types off
+  LE_MOUNT_JOURNAL_FILTER_COLLECTED, LE_MOUNT_JOURNAL_FILTER_NOT_COLLECTED = 1, 2
+  LE_PET_JOURNAL_FILTER_COLLECTED, LE_PET_JOURNAL_FILTER_NOT_COLLECTED = 1, 2
+  local function Defaults()
+    state = { mount1 = true, mount2 = false, pet1 = false, pet2 = false, petTypes = false,
+      toyC = true, toyU = false, appC = true, appU = false }
+  end
+  C_MountJournal = { SetCollectedFilterSetting = function(i, v) state["mount" .. i] = v end,
+    SetDefaultFilters = function() state.mount1, state.mount2 = true, false end }
+  C_PetJournal = { SetFilterChecked = function(i, v) state["pet" .. i] = v end,
+    SetAllPetTypesChecked = function(v) state.petTypes = v end,
+    SetDefaultFilters = function() state.pet1, state.pet2, state.petTypes = false, false, false end }
+  C_ToyBox = { SetCollectedShown = function(v) state.toyC = v end, SetUncollectedShown = function(v) state.toyU = v end,
+    SetDefaultFilters = function() state.toyC, state.toyU = true, false end }
+  C_TransmogCollection = { SetCollectedShown = function(v) state.appC = v end, SetUncollectedShown = function(v) state.appU = v end,
+    SetDefaultFilters = function() state.appC, state.appU = true, false end }
+  C_CVar = { GetCVar = function(k) return cvars[k] end, SetCVar = function(k, v) cvars[k] = tostring(v) end }
+  C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] or false end }
+  local function AllShown(where)
+    for _, k in ipairs({ "mount1", "mount2", "pet1", "pet2", "petTypes", "toyC", "toyU", "appC", "appU" }) do
+      assert(state[k] == true, where .. ": " .. k .. " shown")
+    end
+  end
+  local function Untouched(where)
+    assert(state.mount2 == false and state.pet1 == false and state.toyU == false and state.appU == false,
+      where .. ": the journal's filters left alone")
+  end
+  assert(ns.db.showUncollected == true, "on by default")
+
+  -- at login: the setting is off before the journal loads, and every tab shows both
+  Defaults(); cvars.onlyShowCollectedItemsInJournal = "1"
+  Fire("PLAYER_LOGIN")
+  assert(cvars.onlyShowCollectedItemsInJournal == "0", "login: the collected-only setting is off")
+  AllShown("login")
+  -- on entering the world (zoning resets them), now and a moment later
+  Defaults(); Fire("PLAYER_ENTERING_WORLD"); AllShown("entering the world")
+  Defaults(); RunTimers(); AllShown("a moment after entering the world")
+  -- when the game loads the journal itself; another addon loading changes nothing
+  Defaults(); Fire("ADDON_LOADED", "SomeOtherAddon"); Untouched("another addon loaded")
+  Fire("ADDON_LOADED", "Blizzard_Collections"); AllShown("the journal loaded")
+  -- each tab's reset button keeps uncollected shown
+  C_MountJournal.SetDefaultFilters(); assert(state.mount2, "mount reset: not collected still shown")
+  C_PetJournal.SetDefaultFilters(); assert(state.pet2 and state.petTypes, "pet reset: still shown")
+  C_ToyBox.SetDefaultFilters(); assert(state.toyU, "toy reset: still shown")
+  C_TransmogCollection.SetDefaultFilters(); assert(state.appU, "appearance reset: still shown")
+  -- logging in again doesn't hook the resets twice
+  local calls = 0
+  local realSet = C_TransmogCollection.SetUncollectedShown
+  C_TransmogCollection.SetUncollectedShown = function(v) calls = calls + 1; realSet(v) end
+  Fire("PLAYER_LOGIN"); calls = 0
+  C_TransmogCollection.SetDefaultFilters()
+  assert(calls == 1, "one hook per reset button, however often we log in: " .. calls)
+
+  -- turned off: changes nothing, and puts back the one setting it changed
+  ns.db.showUncollected = false
+  Col.SettingChanged()
+  assert(cvars.onlyShowCollectedItemsInJournal == "1", "off: the game's collected-only setting is back as it was")
+  Defaults()
+  for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD" }) do Fire(e) end
+  Fire("ADDON_LOADED", "Blizzard_Collections"); RunTimers()
+  C_MountJournal.SetDefaultFilters(); C_PetJournal.SetDefaultFilters(); C_ToyBox.SetDefaultFilters(); C_TransmogCollection.SetDefaultFilters()
+  Untouched("setting off")
+  assert(cvars.onlyShowCollectedItemsInJournal == "1", "off: the collected-only setting untouched")
+  -- turned back on: at once
+  ns.db.showUncollected = true
+  Col.SettingChanged()
+  AllShown("turned back on"); assert(cvars.onlyShowCollectedItemsInJournal == "0", "on again: collected-only off")
+  Col.SettingChanged()   -- (and a second time: still remembers the player's own value)
+  ns.db.showUncollected = false; Col.SettingChanged()
+  assert(cvars.onlyShowCollectedItemsInJournal == "1", "remembers the player's own value, not ours")
+  ns.db.showUncollected = true
+
+  -- Uncollected installed: we step aside completely
+  loaded.Uncollected = true
+  Defaults(); cvars.onlyShowCollectedItemsInJournal = "1"
+  for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD" }) do Fire(e) end
+  Fire("ADDON_LOADED", "Blizzard_Collections"); RunTimers(); Col.SettingChanged()
+  C_MountJournal.SetDefaultFilters(); C_TransmogCollection.SetDefaultFilters()
+  Untouched("Uncollected installed")
+  assert(cvars.onlyShowCollectedItemsInJournal == "1", "Uncollected installed: the CVar is its business")
+  assert(Col.SteppedAside() == "Uncollected", "says who is handling it")
+  -- the old global way of asking works too
+  C_AddOns = nil; IsAddOnLoaded = function(name) return loaded[name] or false end
+  Defaults(); Fire("PLAYER_LOGIN"); Untouched("Uncollected, asked the old way")
+  loaded.Uncollected = nil
+  Defaults(); Fire("PLAYER_LOGIN"); AllShown("no C_AddOns: still works")
+  IsAddOnLoaded = nil
+
+  -- any of the journal's functions missing or broken: no errors, the rest still applied
+  local errorsBefore = #UNEXPECTED_ERRORS + #(ns.db.errors or {})
+  local savedPet, savedToy = C_PetJournal, C_ToyBox
+  C_PetJournal = nil
+  C_ToyBox = { SetCollectedShown = function() error("broken") end, SetUncollectedShown = function(v) state.toyU = v end }
+  LE_MOUNT_JOURNAL_FILTER_NOT_COLLECTED = nil
+  Defaults(); Fire("PLAYER_LOGIN")
+  assert(state.toyU and state.appU and state.mount1, "the rest still applied")
+  assert(state.mount2 == false, "no mount constant: that filter left alone, not guessed")
+  C_MountJournal, C_TransmogCollection, C_ToyBox, C_CVar, SetCVar, GetCVar = nil, nil, nil, nil, nil, nil
+  hooksecurefunc = nil
+  for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD" }) do Fire(e) end
+  Fire("ADDON_LOADED", "Blizzard_Collections"); RunTimers(); Col.SettingChanged()
+  ns.db.showUncollected = false; Col.SettingChanged(); ns.db.showUncollected = true
+  assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors with the journal's API missing")
+  C_PetJournal = savedPet
+  hooksecurefunc = savedHook
+  C_PetJournal, LE_MOUNT_JOURNAL_FILTER_COLLECTED, LE_PET_JOURNAL_FILTER_COLLECTED, LE_PET_JOURNAL_FILTER_NOT_COLLECTED = nil, nil, nil, nil
+
+  -- the settings page: one line, which says so when Uncollected handles it
+  local box = ns.SettingsLayout.uncollected
+  assert(box, "a setting for it")
+  ns.panel:Refresh()
+  assert(box:GetChecked() == true and box.label._text:find("haven't collected", 1, true), "settings: on, in plain words")
+  box:SetChecked(false); box:GetScript("OnClick")(box)
+  assert(ns.db.showUncollected == false, "unticking turns it off")
+  box:SetChecked(true); box:GetScript("OnClick")(box)
+  assert(ns.db.showUncollected == true, "ticking turns it on")
+  print("COLLECTIONS JOURNAL PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

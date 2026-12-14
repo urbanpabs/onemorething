@@ -48,6 +48,7 @@ local DEFAULTS = {
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
+    showUncollected = true, -- the Collections journal shows what you haven't collected (Collections.lua)
     watchProfs = {},        -- professions none of your characters have, watched anyway
     profOff = {},           -- [profession] = true to leave it out
     minimap = {},           -- LibDBIcon's saved position and hide flag
