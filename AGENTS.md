@@ -1,5 +1,7 @@
 # Notes for agents working on One More Thing
 
+**Why it exists (Paula, Dec 14):** we turn information into action. Less friction, less toil, less backtracking, so players spend their time, in game and out, on the parts they enjoy. Judge every change by that: does it save the player a step, a trip or a lookup? Data is the input, not the product.
+
 One More Thing is a World of Warcraft: Forever addon (client 1.60.1, Interface 16001) by urbanpabs.
 When a player arrives near a vendor or trainer with recipes for them (any way of arriving, no resting), it shows a small card of profession recipes they can pick up there. A once-a-second distance check in `ns.Check` drives it.
 
