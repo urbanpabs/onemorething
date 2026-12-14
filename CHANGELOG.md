@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lesser Healing Potion and Healing Potion from First Aid trainers show under First Aid, for players with First Aid. In Forever they're First Aid recipes, and the built-in data had mixed them up with Alchemy's potions of the same name, so they showed under Alchemy. Every recipe row now has a tooltip too, even when the game can't describe the recipe (thanks, CookieCurse).
 - The Collections journal shows what you haven't collected. Forever starts Mounts, Pets, Toys and Appearances on "collected only"; now each tab shows the ones you don't have yet too, and keeps them after its reset button or zoning. On by default; untick "Collections: show what I haven't collected" in settings to leave the journal as the game has it. If you use the Uncollected addon, it keeps doing this and we stay out of its way. Learned from Uncollected by Brandon Birkholz (MIT), thank you (thanks, Paula).
 
 ## v0.10.15

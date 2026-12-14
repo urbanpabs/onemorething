@@ -123,6 +123,20 @@ local function IconButton(parent, texture, size, tip)
     return button
 end
 
+-- Ask the game for its own tooltip (an item or a spell) for a row. True when it drew one for this
+-- row. An id the game doesn't know (an old one, or Forever moved the recipe) clears and hides the
+-- tooltip, which drops its owner: then we take it back so our plain lines still show (issue #20).
+local function GameTip(owner, method, id)
+    local fn = GameTooltip[method]
+    if type(fn) ~= "function" or not id then return false end
+    local ok = pcall(fn, GameTooltip, id)
+    local lines = ok and GameTooltip.NumLines and GameTooltip:NumLines() or 0
+    local owned = not GameTooltip.IsOwned or GameTooltip:IsOwned(owner)
+    if ok and owned and lines > 0 then return true end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    return false
+end
+
 local function GetRow(index)
     local row = rows[index]
     if row then return row end
@@ -218,16 +232,14 @@ local function GetRow(index)
             tt:AddLine(" ")
             tt:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
         end
-        if e.itemID then
-            if ns.rowTooltipHook then
-                self.omtLines = RowLines          -- drawn by the tooltip hook, every time it redraws
-                GameTooltip:SetItemByID(e.itemID)
-                GameTooltip:Show()
-                return
-            end
-            GameTooltip:SetItemByID(e.itemID)   -- recipe tooltips show what they make
-        elseif e.learnID and GameTooltip.SetSpellByID and pcall(GameTooltip.SetSpellByID, GameTooltip, e.learnID)
-            and GameTooltip:NumLines() > 0 then
+        if e.itemID and ns.rowTooltipHook then
+            self.omtLines = RowLines              -- drawn by the tooltip hook, every time it redraws
+            if GameTip(self, "SetItemByID", e.itemID) then GameTooltip:Show() return end
+            self.omtLines = nil
+        end
+        if e.itemID and not ns.rowTooltipHook and GameTip(self, "SetItemByID", e.itemID) then
+            -- recipe tooltips show what they make
+        elseif e.learnID and GameTip(self, "SetSpellByID", e.learnID) then
             -- the game's own tooltip for the recipe, with what it makes
             GameTooltip:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)
         else
@@ -1332,5 +1344,6 @@ function ns._RowTop()   -- (tests: where the first thing under the header sits; 
     return p and p[#p]
 end
 function ns._Tabs() local out = {} for _, t in ipairs(card.tabs) do if t:IsShown() then out[#out + 1] = { key = t.key, count = t.count:GetText(), open = t.border:IsShown(), button = t } end end return out end
+function ns._Rows() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.errand then out[#out + 1] = r end end return out end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end

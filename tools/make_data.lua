@@ -438,9 +438,11 @@ if rfPath then
   for rprof, list in pairs(R.trainers or {}) do
     for i = 1, #list, 2 do teaches[list[i]] = teaches[list[i]] or {}; teaches[list[i]][rprof] = true end
   end
-  -- spells we already have, by the recipe they teach and by name
+  -- spells we already have, by the recipe they teach and by profession and name. Never by name
+  -- alone: Forever moved some recipes to another profession under the same name (issue #20: First
+  -- Aid's Lesser Healing Potion was matched to Alchemy's and listed on First Aid trainers).
   local keyByLearn, keyByName = {}, {}
-  for key, sp in pairs(spells) do keyByLearn[sp[6]] = key; keyByName[sp[1]:lower()] = key end
+  for key, sp in pairs(spells) do keyByLearn[sp[6]] = key; keyByName[sp[2] .. ":" .. sp[1]:lower()] = key end
   local soldByVendor = {}
   for _, v in pairs(vendors) do for _, r in ipairs(v[4]) do if r[7] ~= 0 then soldByVendor[r[7]] = true end end end
   local fromForeverDB = {} for npc in pairs(trainers) do fromForeverDB[npc] = true end
@@ -451,7 +453,7 @@ if rfPath then
     local prof = RFPROF[r.prof]
     local name = r.name and r.name:gsub("^[^:]+:%s*", "")
     if prof and name and r.spell and not soldByVendor[r.spell] then
-      local key = keyByLearn[r.spell] or keyByName[name:lower()]
+      local key = keyByLearn[r.spell] or keyByName[PI[prof] .. ":" .. name:lower()]
       local isNew = key == nil
       -- What's Training is Forever's own recipe data: a recipe it knows only from drops, vendors
       -- or quests is no trainer's (issue #9: RecipeFinder put Troll's Blood Elixir, from a dropped

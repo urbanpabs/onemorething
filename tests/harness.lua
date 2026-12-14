@@ -2831,6 +2831,106 @@ do
   print("COLLECTIONS JOURNAL PASSED")
 end
 
+-- The game's tooltip, the way the real client behaves (taught by issue #20): SetOwner starts it
+-- fresh; Set*ByID with an id the game doesn't know clears and hides it, which drops its owner, so
+-- a Show() after that draws nothing. `known` = { items = { [id] = { name, lines... } }, spells = {...} }.
+-- Item tooltips run the addon's row hook (TooltipDataProcessor) after the game's lines, like the client.
+-- Returns the tooltip's state; call :Restore() when done. Reuse it for any tooltip test.
+function FakeTooltip(known)
+  known = known or {}
+  local tt = { lines = {} }
+  local m = {}
+  local function Drop() tt.lines, tt.owner, tt.shown, tt.kind, tt.id = {}, nil, false, nil, nil end
+  m.SetOwner = function(_, o) Drop(); tt.owner = o end
+  m.GetOwner = function() return tt.owner end
+  m.IsOwned = function(_, o) return tt.owner ~= nil and tt.owner == o end
+  m.NumLines = function() return #tt.lines end
+  m.ClearLines = function() tt.lines = {} end
+  m.SetText = function(_, t) if tt.owner then tt.lines = { t } end end
+  m.AddLine = function(_, t) if tt.owner then tt.lines[#tt.lines + 1] = t end end
+  m.AddDoubleLine = function(_, a) if tt.owner then tt.lines[#tt.lines + 1] = a end end
+  local function Set(kind)
+    return function(_, id)
+      local data = (known[kind] or {})[id]
+      if not data then Drop() return end
+      tt.lines, tt.kind, tt.id = {}, kind, id
+      for _, l in ipairs(type(data) == "table" and data or { data }) do tt.lines[#tt.lines + 1] = l end
+      local add = kind == "items" and ns.rowTooltipHook and tt.owner and rawget(tt.owner, "omtLines")
+      if type(add) == "function" then add(GameTooltip) end
+    end
+  end
+  m.SetItemByID = Set("items"); m.SetSpellByID = Set("spells")
+  m.SetHyperlink = function(_, link)
+    local id = tonumber(tostring(link):match("item:(%d+)")); if id then return m.SetItemByID(nil, id) end
+    id = tonumber(tostring(link):match("spell:(%d+)") or tostring(link):match("enchant:(%d+)")); if id then return m.SetSpellByID(nil, id) end
+    Drop()
+  end
+  m.Show = function() tt.shown = tt.owner ~= nil and #tt.lines > 0 end
+  m.Hide = function() Drop() end
+  m.IsShown = function() return tt.shown end
+  for k, f in pairs(m) do rawset(GameTooltip, k, f) end
+  function tt.Restore() for k in pairs(m) do rawset(GameTooltip, k, nil) end end
+  function tt.Text() return table.concat(tt.lines, "\n") end
+  return tt
+end
+-- Hover a card row: the first shown row whose name contains `name`
+function HoverRow(name)
+  for _, r in ipairs(ns._Rows()) do
+    if (r.name:GetText() or ""):find(name, 1, true) then r:GetScript("OnEnter")(r) return r end
+  end
+  error("no row on the card for " .. name)
+end
+
+-- CookieCurse, Dec 14 (issue #20), Shen'dar Village: "Lesser Healing Potion, 4 to go (needs 55),
+-- Naleeia Tattermend, trainer" showed under Alchemy, with no tooltip at all. In Forever, First Aid
+-- teaches Minor, Lesser and plain Healing Potion. The data build matched Forever's new First Aid
+-- recipes to Alchemy's by name alone, so four First Aid trainers listed Alchemy's two potions.
+do
+  local S = ns.SEED
+  local nal = S.trainers[257018]
+  assert(nal and nal[1] == "Naleeia Tattermend", "Naleeia Tattermend is in the data")
+  local lesser
+  for _, sid in ipairs(nal[4]) do local sp = S.spells[sid]; if sp and sp[1] == "Lesser Healing Potion" then lesser = sp end end
+  assert(lesser, "Naleeia teaches Lesser Healing Potion")
+  assert(S.profs[lesser[2]] == "First Aid", "Lesser Healing Potion from Naleeia is First Aid, not " .. tostring(S.profs[lesser[2]]))
+  -- the rule for every trainer: each one teaches one profession
+  for npc, t in pairs(S.trainers) do
+    local seen
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      local p = sp and S.profs[sp[2]]
+      assert(not seen or not p or p == seen, t[1] .. " (" .. npc .. ") teaches both " .. tostring(seen) .. " and " .. tostring(p))
+      seen = seen or p
+    end
+  end
+
+  -- Every row has a tooltip, even when the game doesn't know its recipe (an old id, an item not cached)
+  local tt = FakeTooltip({ spells = { [3373] = { "Crocolisk Gumbo", "Reagents: Crocolisk Meat" } } })
+  local function Row(t) t.mapID, t.x, t.y, t.ready, t.rank = 2521, 0.5, 0.5, false, 51; t.ignoreKey = "i20" .. t.recipe; return t end
+  local hookWas = ns.rowTooltipHook
+  for _, hook in ipairs({ false, true }) do
+    ns.rowTooltipHook = hook or nil
+    ns.ShowCard({
+      Row({ kind = "trainer", recipe = "Lesser Healing Potion", prof = "First Aid", req = 55, learnID = 2337, who = "Naleeia Tattermend" }),
+      Row({ kind = "vendor", recipe = "Elixir of Wisdom", name = "Recipe: Elixir of Wisdom", prof = "Alchemy", req = 90, itemID = 999001, who = "Ulthir" }),
+      Row({ kind = "drop", recipe = "Unknown Thing", prof = "Alchemy", req = 90, who = "A Mob" }),
+      Row({ kind = "trainer", recipe = "Crocolisk Gumbo", prof = "Cooking", req = 120, learnID = 3373, who = "Tomas" }),
+    }, "Shen'dar Village")
+    for _, c in ipairs({ { "Lesser Healing Potion", "Taught by Naleeia Tattermend" }, { "Elixir of Wisdom", "Sold by Ulthir" },
+      { "Unknown Thing", "Dropped by A Mob" }, { "Crocolisk Gumbo", "Taught by Tomas" } }) do
+      local row = HoverRow(c[1])
+      local why = c[1] .. (hook and " (row hook on)" or "") .. ": " .. tt.Text()
+      assert(tt.shown and tt.owner == row, "a tooltip shows for " .. why)
+      assert(tt.lines[1] and tt.lines[1]:find(c[1], 1, true), "it names the recipe: " .. why)
+      assert(tt.Text():find(c[2], 1, true) and tt.Text():find("Click for a waypoint", 1, true), "it has our lines: " .. why)
+      row:GetScript("OnLeave")(row)
+    end
+  end
+  ns.rowTooltipHook = hookWas
+  tt.Restore()
+  print("ISSUE 20 PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
