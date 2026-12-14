@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.15
 
 - The small auction-margin notes on recipe rows ("+13s AH", "or resell") only show when the profit clears your "Selling on the auction house: at least" amount, so pocket change stays off the card.
 
