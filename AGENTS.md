@@ -47,6 +47,7 @@ Paula owns the product and decides what ships. Everything else is ours.
 - **A fix that turns up a root cause goes in the same pull request**, not a new one, unless the first one is already merged.
 - **Never merge Data.lua by hand.** After merging main into a branch, rebuild it from the merged `tools/make_data.lua` and the same ForeverDB version.
 - **Never push to a branch whose pull request is merged** (GitHub deletes merged branches; a later push brings them back).
+- **Validate before every release (Paula, Dec 14).** A release package only goes to Paula when the full suite passes, including the data audit against Forever's own client data and the sweep over every card row (#23). The package says what those checks found.
 - Only a live session releases, on Paula's word. The scheduled jobs never change the version. The hourly issue job fixes and merges, then sends her the release package to approve.
 
 ## Testing (what Dec 12, 2026 taught us)
