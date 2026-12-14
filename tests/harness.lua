@@ -2375,6 +2375,24 @@ do
 end
 print("MAILED: ONLY WHAT WE SAW PASSED")
 
+-- An auction margin on a recipe row only when it clears the resale minimum (Paula, Dec 14:
+-- Rage Potion's +13s next to a 50s minimum: "13s is nothing")
+do
+  local saved = ns.db.saleMin
+  ns.db.saleMin = 5000
+  local row = { kind = "vendor", recipe = "Rage Potion", prof = "Alchemy", who = "Xandar Goodbeard", ready = true, margin = 1324, resale = 1324 }
+  local line = ns._SubLine(row)
+  assert(not line:find(" AH", 1, true) and not line:find("or resell", 1, true), "13s under a 50s minimum: no note: " .. line)
+  row.margin, row.resale = 74000, 74000
+  line = ns._SubLine(row)
+  assert(line:find(" AH", 1, true) and line:find("or resell", 1, true), "7g 40s: worth saying: " .. line)
+  ns.db.saleMin = 0
+  row.margin, row.resale = 1324, 1324
+  assert(ns._SubLine(row):find(" AH", 1, true), "minimum set to nothing: every margin shows")
+  ns.db.saleMin = saved
+end
+print("MARGIN MINIMUM PASSED")
+
 -- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
 -- category's list when you open it. Mail rows have their own button.
 do

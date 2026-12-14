@@ -999,6 +999,11 @@ function ns.ApplyStyle(frame, alpha)
 end
 function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
 
+-- A margin worth mentioning: at least the "Selling on the auction house: at least" amount
+function ns.WorthNoting(copper)
+    return type(copper) == "number" and copper > 0 and copper >= ((db and db.saleMin) or 0)
+end
+
 function ns.CharByKey(key) return key and db and db.chars and db.chars[key] end
 -- Which of your characters has this name (a mailed recipe remembers the name it went to)
 function ns.CharKeyByName(name)
