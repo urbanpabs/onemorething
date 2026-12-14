@@ -424,6 +424,7 @@ end
 -- built from the foreverdb.net developer API ("Data from ForeverDB.net", GPL-3.0 with an
 -- attribution term). Set RECIPEFINDER_DATA to its path to include them.
 local extraRows, extraTrainers, extraSpells, extraCosts = 0, 0, 0, 0
+local notTrainerRows = 0   -- RecipeFinder trainer recipes What's Training says no trainer teaches
 local rfPath = os.getenv("RECIPEFINDER_DATA")
 if rfPath then
   local rns = {}
@@ -452,7 +453,15 @@ if rfPath then
     if prof and name and r.spell and not soldByVendor[r.spell] then
       local key = keyByLearn[r.spell] or keyByName[name:lower()]
       local isNew = key == nil
-      for _, src in ipairs(r.sources or {}) do
+      -- What's Training is Forever's own recipe data: a recipe it knows only from drops, vendors
+      -- or quests is no trainer's (issue #9: RecipeFinder put Troll's Blood Elixir, from a dropped
+      -- recipe, on Yelmak in Orgrimmar, who doesn't teach it).
+      local wt = WT.srcOf[r.spell]
+      local notTrainers = wt and not wt.trainers
+      if notTrainers then
+        for _, src in ipairs(r.sources or {}) do if src.type == "trainer" then notTrainerRows = notTrainerRows + 1 break end end
+      end
+      for _, src in ipairs(not notTrainers and r.sources or {}) do
         if src.type == "trainer" and teaches[src.npc] and teaches[src.npc][r.prof] then
           -- ForeverDB's own trainers keep their lists; we only add Forever's new recipes to
           -- them. Trainers ForeverDB doesn't have get their whole list from foreverdb.net.
@@ -506,6 +515,7 @@ if rfPath then
     end
   end
   print("Forever trainer recipes added", extraSpells, "trainer rows", extraRows, "new trainers", extraTrainers, "vendor rows with Favor or reputation", extraCosts)
+  print("RecipeFinder: recipes What's Training says no trainer teaches, kept off trainers", notTrainerRows)
 end
 
 -- ForeverDB.net's own addon (FDBNET_DATA = its Data folder; GPL-3.0 with a credit line, see
