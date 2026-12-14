@@ -1144,6 +1144,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
         list[#list + 1] = {
             kind = entry.kind or "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
+            -- a dungeon's drop or a quest: say so on their row too (Paula, Dec 13: a Gnomeregan
+            -- boss read as "mob", as if out here)
+            dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel,
             prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
             inBags = bind ~= "pickup" and ns.InBags(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
@@ -1167,7 +1170,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if not db.forNew or kind == "trainer" or not db.watchProfs[entry.prof] or db.ignored[ignoreKey] then return end
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
-            prof = entry.prof, req = entry.req, forAlt = "new", alts = {}, newChar = true, held = ns.ItemWhere(entry.itemID),
+            prof = entry.prof, req = entry.req, forAlt = "new", alts = {}, newChar = true,
+            dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel, held = ns.ItemWhere(entry.itemID),
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,

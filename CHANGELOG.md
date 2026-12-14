@@ -1,8 +1,9 @@
 # One More Thing
 
-## Unreleased
+## v0.10.12
 
 - At a skill cap, the card now points to the nearest trainer on your map. On Zephras Isle it sent Herbalists at 75 to Malorne Bladeleaf in Teldrassil, and the waypoint did nothing. 28 gathering and starting-area trainers the built-in data was missing are in now, like Halassa Fernbreeze in Shen'dar Village (thanks, CookieCurse).
+- A dungeon drop for your other characters, or for a new character, now says which dungeon ("in Gnomeregan"), like your own rows do. It read "mob", as if the boss were out in the zone (thanks, Paula).
 
 ## v0.10.11
 
