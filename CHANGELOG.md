@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tailoring and Mining ranks use the game's own names too ("Journeyman Tailoring", "Journeyman Mining"). The built-in data now takes every trainer recipe's name from Forever itself.
 - Yelmak in Orgrimmar no longer shows Troll's Blood Elixir. He doesn't teach it: it comes from a recipe that drops out in the world. The built-in data had put it on him by mistake, and now checks trainer recipes against Forever's own recipe list (thanks, gingerbread2465).
 
 ## v0.10.13

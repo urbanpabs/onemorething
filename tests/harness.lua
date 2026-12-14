@@ -1861,7 +1861,14 @@ do
   for _, rank in ipairs({ "Apprentice", "Journeyman", "Expert", "Artisan" }) do
     assert(not names[rank .. " Herbalist"], rank .. " Herbalist is called " .. rank .. " Herbalism in the game")
   end
-  assert(names["Journeyman Herbalism"] and names["Expert Herbalism"] and names["Artisan Herbalism"], "the game's names are in the data")
+  assert(names["Journeyman Herbalism"] and names["Expert Herbalism"] and names["Artisan Herbalism"], "the game's names are in the data")  -- and every trainer spell takes Forever's own client name, not the Classic server's (Paula,
+  -- Dec 14: 21 of them differ, the Tailoring and Mining ranks too)
+  local all = {}
+  for _, sp in pairs(ns.SEED.spells) do all[sp[1]] = true; assert(not sp[1]:find("^%s"), "no stray space: '" .. sp[1] .. "'") end
+  for _, old in ipairs({ "Journeyman Tailor", "Journeyman Miner", "Expert Tailor", "Artisan Miner" }) do
+    assert(not all[old], old .. " has Forever's name in the data")
+  end
+  assert(all["Journeyman Tailoring"] and all["Journeyman Mining"] and all["Artisan Mining"], "Forever's names")
 end
 
 -- Only one vendor sells it, limited stock (Paula, Dec 13, at Ulthir with Alchemy 100): marked
