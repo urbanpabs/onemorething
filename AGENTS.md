@@ -10,6 +10,7 @@ When a player arrives near a vendor or trainer with recipes for them (any way of
 - `Card.lua` the card, the small reminder pill and tooltips.
 - `Options.lua` the settings page and minimap button (LibDBIcon).
 - `Welcome.lua` the first-login getting-started window.
+- `Collections.lua` the Collections journal shows uncollected mounts, pets, toys and appearances (steps aside for Uncollected).
 - `Libs/` embedded libraries (LibStub, CallbackHandler, LibDataBroker, LibDBIcon). Keep their licenses.
 - `tests/harness.lua` mock WoW client. Run `lua tests/harness.lua` from the repo root before every commit.
 

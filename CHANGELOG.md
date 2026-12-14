@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- The Collections journal shows what you haven't collected. Forever starts Mounts, Pets, Toys and Appearances on "collected only"; now each tab shows the ones you don't have yet too, and keeps them after its reset button or zoning. On by default; untick "Collections: show what I haven't collected" in settings to leave the journal as the game has it. If you use the Uncollected addon, it keeps doing this and we stay out of its way. Learned from Uncollected by Brandon Birkholz (MIT), thank you (thanks, Paula).
+
 ## v0.10.15
 
 - The small auction-margin notes on recipe rows ("+13s AH", "or resell") only show when the profit clears your "Selling on the auction house: at least" amount, so pocket change stays off the card.

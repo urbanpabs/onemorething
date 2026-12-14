@@ -22,3 +22,4 @@ Gamepad.lua
 Report.lua
 Options.lua
 Welcome.lua
+Collections.lua

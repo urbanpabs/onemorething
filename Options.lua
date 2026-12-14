@@ -232,8 +232,18 @@ local function BuildPanel()
     controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
     controls.soonSuffix:SetText("points ahead")
 
+    -- Elsewhere in the game: the Collections journal (issue #15)
+    local elsewhere = Header(panel, "Elsewhere in the game")
+    elsewhere.gap = 14
+    controls.uncollected = Checkbox(panel, "Collections: show what I haven't collected",
+        "Mounts, pets, toys and appearances: the journal shows the ones you don't have yet too, not only your own. Learned from Uncollected by Brandon Birkholz.",
+        function() return db.showUncollected and not ns.Collections.SteppedAside() end,
+        function(v) db.showUncollected = v; ns.Guard("collections setting", ns.Collections.SettingChanged) end)
+    ns.SettingsLayout.uncollected = controls.uncollected
+
     local leftList = { when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.collection, controls.compact, controls.style, controls.showSoon }
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.collection, controls.compact, controls.style, controls.showSoon,
+        elsewhere, controls.uncollected }
     Stack(leftList, panel, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
     ns.SettingsLayout.leftList = leftList   -- (tests: it has to end above the buttons too)
 
@@ -407,6 +417,11 @@ local function BuildPanel()
         controls.sound:SetEnabled(db.autoShow)
         controls.autoShowGray:SetEnabled(db.autoShow)
         controls.soundPinned:SetEnabled(db.autoShow and db.sound)
+        -- with Uncollected installed, it handles the journal: say so instead of offering ours
+        local aside = ns.Collections and ns.Collections.SteppedAside()
+        controls.uncollected.label:SetText(aside and ("Collections: the " .. aside .. " addon handles it")
+            or "Collections: show what I haven't collected")
+        controls.uncollected:SetEnabled(not aside)
         for _, c in ipairs(adv) do c:SetShown(advOpen) end
         controls.more:SetText(advOpen and "Fewer options" or "More options")
 
