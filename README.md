@@ -5,6 +5,8 @@
 A quiet in-town reminder of profession recipes you can pick up right where you're standing, for WoW: Forever.
 Get it on [CurseForge](https://www.curseforge.com/projects/1864723).
 
+**Why:** One More Thing turns what the game knows into what you should do next, right where you are. Less backtracking, fewer lookups, more time doing what you enjoy.
+
 ![The card in town, with a recipe's skill-up tooltip](docs/screenshots/card.jpg)
 
 A quiet reminder for profession recipes. When you arrive somewhere (walking, flying, a
