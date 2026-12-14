@@ -426,6 +426,7 @@ end
 local extraRows, extraTrainers, extraSpells, extraCosts = 0, 0, 0, 0
 local notTrainerRows = 0   -- RecipeFinder trainer recipes What's Training says no trainer teaches
 local rfPath = os.getenv("RECIPEFINDER_DATA")
+local rfProduct = {}   -- [recipe spellID] = the item it makes (RecipeFinder's "product")
 if rfPath then
   local rns = {}
   local chunk = assert(loadfile(rfPath)); setfenv(chunk, setmetatable({}, { __index = _G })); chunk("RecipeFinder", rns)
@@ -448,6 +449,7 @@ if rfPath then
   local fromForeverDB = {} for npc in pairs(trainers) do fromForeverDB[npc] = true end
   local counted = {}
   local rkeys = {} for k in pairs(R.recipes) do rkeys[#rkeys + 1] = k end table.sort(rkeys)
+  for _, r in pairs(R.recipes) do if r.spell and r.product then rfProduct[r.spell] = r.product end end
   for _, rkey in ipairs(rkeys) do
     local r = R.recipes[rkey]
     local prof = RFPROF[r.prof]
@@ -830,6 +832,31 @@ keys = {} for k in pairs(spells) do keys[#keys+1] = k end table.sort(keys)
 for _, k in ipairs(keys) do local s = spells[k]
   local tail = s[10] and ("," .. (s[9] or 0) .. ",1") or (s[9] and ("," .. s[9]) or "")
   w("[" .. k .. "]={" .. q(s[1]) .. "," .. s[2] .. "," .. s[3] .. "," .. s[4] .. "," .. s[5] .. "," .. s[6] .. "," .. s[7] .. "," .. s[8] .. tail .. "},") end
+w("}")
+-- What each trainer recipe makes, for the card's icon and tooltip (issue #21): ForeverDB's own
+-- spell table first (the item the game's spell creates, and its reagents), RecipeFinder's product
+-- for Forever's new recipes. Profession ranks make nothing.
+w("-- [trainer spellID] = { item it makes, reagent itemID, count, reagent itemID, count, ... }")
+w("S.makes = {")
+do
+  local nMakes = 0
+  keys = {} for k, sp in pairs(spells) do if not sp[9] then keys[#keys+1] = k end end table.sort(keys)
+  for _, k in ipairs(keys) do
+    local learn = spells[k][6]
+    local product = (F.smake and (F.smake[learn] or F.smake[k])) or rfProduct[learn] or rfProduct[k]
+    if type(product) == "number" and product > 0 then
+      local parts = { product }
+      local fs = F.spell and (F.spell[learn] or F.spell[k])
+      local reag = {}
+      for id, n in pairs(fs and fs.reag or {}) do reag[#reag + 1] = { tonumber(id), tonumber(n) or 1 } end
+      table.sort(reag, function(a, b) return a[1] < b[1] end)
+      for _, r in ipairs(reag) do parts[#parts + 1] = r[1]; parts[#parts + 1] = r[2] end
+      w("[" .. k .. "]={" .. table.concat(parts, ",") .. "},")
+      nMakes = nMakes + 1
+    end
+  end
+  print("trainer recipes with what they make", nMakes, "of", #keys)
+end
 w("}")
 w("-- [trainer spellID] = 1: a player saw its level requirement in game (others are the data's guess)")
 w("S.levelSure = {")

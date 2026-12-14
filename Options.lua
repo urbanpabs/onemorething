@@ -193,7 +193,7 @@ local function BuildPanel()
 
     -- What it shows
     local what = Header(panel, "What it shows")
-    what.gap = 14
+    what.gap = 11   -- (11, not 14: room for "Trainer recipes: show what they make", issue #21)
     controls.npcs = Checkbox(panel, "Vendors and trainers",
         "Recipes sold by vendors and taught by trainers where you are.",
         function() return db.includeVendors and db.includeTrainers end,
@@ -210,6 +210,10 @@ local function BuildPanel()
     controls.only = Checkbox(panel, "Mark recipes only one vendor sells",
         "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
         function() return db.markOnly end, function(v) db.markOnly = v end)
+    controls.makes = Checkbox(panel, "Trainer recipes: show what they make",
+        "Recipes a trainer teaches show the item they make: its icon on the row, and its tooltip with the reagents. Untick for the profession's plain scroll.",
+        function() return db.trainerMakes end, function(v) db.trainerMakes = v; if ns.RefreshCard then ns.RefreshCard() end end)
+    ns.SettingsLayout.makes = controls.makes
     controls.style = Checkbox(panel, "Forever-style frame (the game's gold border)",
         "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
         function() return db.cardStyle == "forever" end,
@@ -234,7 +238,7 @@ local function BuildPanel()
 
     -- Elsewhere in the game: the Collections journal (issue #15)
     local elsewhere = Header(panel, "Elsewhere in the game")
-    elsewhere.gap = 14
+    elsewhere.gap = 11
     controls.uncollected = Checkbox(panel, "Collections: show what I haven't collected",
         "Mounts, pets, toys and appearances: the journal shows the ones you don't have yet too, not only your own. Learned from Uncollected by Brandon Birkholz.",
         function() return db.showUncollected and not ns.Collections.SteppedAside() end,
@@ -242,7 +246,7 @@ local function BuildPanel()
     ns.SettingsLayout.uncollected = controls.uncollected
 
     local leftList = { when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.collection, controls.compact, controls.style, controls.showSoon,
+        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.makes, controls.collection, controls.compact, controls.style, controls.showSoon,
         elsewhere, controls.uncollected }
     Stack(leftList, panel, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
     ns.SettingsLayout.leftList = leftList   -- (tests: it has to end above the buttons too)

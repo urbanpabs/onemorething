@@ -2678,6 +2678,7 @@ do
     for _, on in ipairs({ false, true }) do
       C_AddOns = installed and { IsAddOnLoaded = function(n) return n == "Uncollected" end } or nil
       ns.db.showUncollected = on
+      ns.db.trainerMakes = not on   -- (issue #21: its line, ticked or not)
       L.SetOpen(false, false)
       local left = 0
       for i, c in ipairs(L.leftList) do
@@ -2690,10 +2691,11 @@ do
       assert((L.uncollected.label._text:find("Uncollected", 1, true) ~= nil) == installed,
         "the journal line says so when Uncollected handles it: " .. L.uncollected.label._text)
       assert(L.uncollected:GetChecked() == (on and not installed), "ticked only when we're the ones doing it")
+      assert(L.makes:GetChecked() == not on, "the trainer recipes line shows its setting")
       checked = checked + 1
     end
   end
-  C_AddOns, ns.db.showUncollected = nil, savedOn
+  C_AddOns, ns.db.showUncollected, ns.db.trainerMakes = nil, savedOn, true
   ns.db.forNew, ns.db.forSale, ns.Professions, Auctionator = savedNew, savedSale, savedProfs, nil
   L.SetOpen(false, false)
   print("SETTINGS SWEEP: " .. checked .. " combinations checked")
@@ -2929,6 +2931,134 @@ do
   ns.rowTooltipHook = hookWas
   tt.Restore()
   print("ISSUE 20 PASSED")
+end
+
+-- CookieCurse, Dec 13 and 14 (issue #21), Goldshire: Tomas's Crab Cake, Boiled Clams and Coyote Steak
+-- had the food's icon and a bare tooltip ("Crab Cake / Taught by Tomas"), while Blacksmithing rows on
+-- the same character had a scroll, and other characters saw scrolls. Rows from a trainer you've opened
+-- kept the game's service icon and had no recipe id; built-in rows had no icon at all. The rule now:
+-- vendor and drop recipes show the recipe scroll; trainer recipes show what they make, with its tooltip.
+do
+  local S = ns.SEED
+  -- the data: what each trainer recipe makes, and its reagents
+  assert(S.makes and S.makes[2562] and S.makes[2562][1] == 2683, "Crab Cake makes Crab Cake (2683)")
+  assert(S.makes[1244432] and S.makes[1244432][1] == 858, "First Aid's Lesser Healing Potion makes 858")
+  local with, without = 0, {}
+  for id, sp in pairs(S.spells) do
+    if (sp[9] or 0) > 0 then assert(not S.makes[id], "a profession rank makes nothing: " .. sp[1])
+    elseif S.makes[id] then with = with + 1 else without[#without + 1] = sp[1] end
+    if S.makes[id] then assert(#S.makes[id] % 2 == 1, "item, then reagent and count pairs: " .. sp[1]) end
+  end
+  print("TRAINER RECIPES THAT KNOW WHAT THEY MAKE: " .. with .. " (not: " .. table.concat(without, ", ") .. ")")
+  assert(#without <= 10, "nearly every trainer recipe knows what it makes")
+
+  -- the game, as it is: icons for any item, names once loaded
+  local savedItem, savedProfs, savedTrainers = C_Item, ns.Professions, ns.db.trainers
+  local NAMES = { [2674] = "Crawler Meat", [2678] = "Mild Spices", [2683] = "Crab Cake" }
+  local requested = {}
+  C_Item = {
+    GetItemIconByID = function(id) return 500000 + id end,
+    GetItemNameByID = function(id) return NAMES[id] end,
+    RequestLoadItemDataByID = function(id) requested[id] = true end,
+  }
+  ns.Professions = function() return { Cooking = { rank = 80, max = 150 } } end
+  ns.me.knownProf.Cooking = true
+  local TOMAS = { 1429, 0.4438, 0.6599 }
+  local function CrabCake()
+    for _, e in ipairs(ns.Errands(TOMAS[1], "Elwynn Forest", TOMAS[2], TOMAS[3])) do
+      if e.recipe == "Crab Cake" and e.kind == "trainer" then return e end
+    end
+  end
+  local SCANNED = { name = "Tomas", mapID = 1429, x = 0.4438, y = 0.6599, zone = "Elwynn Forest", seen = 1,
+    services = { ["Crab Cake"] = { recipe = "Crab Cake", prof = "Cooking", req = 75, icon = 133950 } } }
+  for _, scanned in ipairs({ false, true }) do
+    ns.db.trainers = scanned and { npc1430 = SCANNED } or {}
+    local what = scanned and "a trainer you've opened" or "built-in"
+    local e = CrabCake()
+    assert(e, "Crab Cake from Tomas (" .. what .. ")")
+    assert(e.product == 2683 and e.icon == 502683, what .. ": the icon of what it makes: " .. tostring(e.icon))
+    assert(e.learnID, what .. ": knows the recipe's spell")
+    assert(e.reagents and #e.reagents == 2, what .. ": its reagents")
+
+    -- hovering it: the Crab Cake's own tooltip, then who teaches it, the reagents and our lines
+    for _, hook in ipairs({ false, true }) do
+      local hookWas = ns.rowTooltipHook
+      ns.rowTooltipHook = hook or nil
+      for _, cached in ipairs({ true, false }) do
+        local tt = FakeTooltip({ items = cached and { [2683] = { "Crab Cake", "Use: Restores 294 health." } } or {} })
+        ns.ShowCard({ e }, "Goldshire")
+        local row = HoverRow("Crab Cake")
+        local text = tt.Text()
+        local why = what .. (hook and ", hook" or "") .. (cached and "" or ", item not loaded") .. ": " .. text
+        assert(tt.shown and tt.owner == row and tt.lines[1] == "Crab Cake", "a tooltip naming it: " .. why)
+        if cached then assert(text:find("Use: Restores", 1, true), "the item's own tooltip: " .. why) end
+        assert(text:find("Taught by Tomas", 1, true), "who teaches it: " .. why)
+        if cached then assert(text:find("Reagents: Crawler Meat, Mild Spices", 1, true), "the reagents: " .. why) end
+        assert(text:find("Click for a waypoint", 1, true), "our lines: " .. why)
+        row:GetScript("OnLeave")(row)
+        tt.Restore()
+      end
+      ns.rowTooltipHook = hookWas
+    end
+  end
+  -- a reagent the game hasn't loaded yet: no half line, and it asks the game for it
+  NAMES[2678] = nil
+  assert(ns.ReagentText({ { id = 2674, count = 1 }, { id = 2678, count = 2 } }) == nil and requested[2678], "waits for every name")
+  NAMES[2678] = "Mild Spices"
+  assert(ns.ReagentText({ { id = 2674, count = 1 }, { id = 2678, count = 2 } }) == "Crawler Meat, Mild Spices (2)", "counts above one")
+
+  -- vendor recipes keep the recipe scroll (the item's own icon from the data)
+  ns.db.trainers = {}
+  ns.Professions = function() return { Alchemy = { rank = 100, max = 150 } } end
+  ns.me.knownProf.Alchemy = true
+  for _, v in ipairs(ns.Errands(1457, "Darnassus", 0.5588, 0.2442)) do
+    if v.kind == "vendor" and v.itemID and S.items[v.itemID] then
+      assert(not v.product and v.icon == S.items[v.itemID][3], "a vendor recipe shows its scroll: " .. v.recipe)
+    end
+  end
+  ns.Professions = function() return { Cooking = { rank = 80, max = 150 } } end
+
+  -- turned off: as before (no product, the service's own icon or none), and the plain tooltip
+  ns.db.trainerMakes = false
+  ns.db.trainers = { npc1430 = SCANNED }
+  local off = CrabCake()
+  assert(off and not off.product and off.icon == 133950 and not off.reagents, "off: a scanned row as before")
+  ns.db.trainers = {}
+  off = CrabCake()
+  assert(off and not off.product and off.icon == nil, "off: a built-in row as before")
+  local tt = FakeTooltip({ items = { [2683] = { "Crab Cake", "Use: Restores 294 health." } } })
+  ns.ShowCard({ off }, "Goldshire")
+  HoverRow("Crab Cake")
+  assert(not tt.Text():find("Use: Restores", 1, true) and tt.Text():find("Taught by Tomas", 1, true), "off: the plain tooltip: " .. tt.Text())
+  tt.Restore()
+  ns.db.trainerMakes = true
+
+  -- the settings page: a line for it, and it follows the card at once
+  local box = ns.SettingsLayout.makes
+  assert(box and box.label._text:find("what they make", 1, true), "a setting for it")
+  ns.panel:Refresh()
+  assert(box:GetChecked() == true, "on by default")
+  box:SetChecked(false); box:GetScript("OnClick")(box)
+  assert(ns.db.trainerMakes == false, "unticking turns it off")
+  box:SetChecked(true); box:GetScript("OnClick")(box)
+  assert(ns.db.trainerMakes == true, "ticking turns it on")
+
+  -- guards: the game without item icon or name functions, or data from before this (no S.makes)
+  local errorsBefore = #UNEXPECTED_ERRORS + #(ns.db.errors or {})
+  C_Item = nil
+  local bare = CrabCake()
+  assert(bare and bare.product == 2683 and bare.icon == nil, "no icon function: still knows what it makes")
+  assert(ns.ReagentText(bare.reagents) == nil, "no name function: no reagents line")
+  local savedMakes = S.makes
+  S.makes = nil
+  bare = CrabCake()
+  assert(bare and not bare.product, "older data: as before")
+  S.makes = savedMakes
+  assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors with the game's item functions missing")
+
+  C_Item, ns.Professions, ns.db.trainers = savedItem, savedProfs, savedTrainers
+  ns.me.knownProf.Alchemy = nil
+  print("ISSUE 21 PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
