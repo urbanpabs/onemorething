@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Yelmak in Orgrimmar no longer shows Troll's Blood Elixir. He doesn't teach it: it comes from a recipe that drops out in the world. The built-in data had put it on him by mistake, and now checks trainer recipes against Forever's own recipe list (thanks, gingerbread2465).
+
 ## v0.10.13
 
 - Herbalism ranks use the game's own names ("Journeyman Herbalism", not "Journeyman Herbalist"), as players saw them at the trainer.
