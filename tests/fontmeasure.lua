@@ -318,6 +318,9 @@ local function Rect(r, card, memo, depth)
   return rect
 end
 
+-- (for tests/render.lua: where a region sits, from the card's top left)
+function M.Rect(r, card, memo) return Rect(r, card, memo or {}) end
+
 local function Visible(r, card)
   local x = r
   while x do

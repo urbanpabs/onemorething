@@ -63,7 +63,7 @@ local function Obj(kind)
     if special[k] then return special[k] end
     -- Strict, like the real game: a field nobody set is nil. Only methods the game really
     -- has are callable no-ops (NOOP); anything else fails loudly instead of hiding a bug.
-    if NOOP[k] then return NOOP_FN end
+    if NOOP[k] then return RECORD and RECORD[k] or NOOP_FN end   -- (RECORD: what the card draws, tests/render.lua)
     if STRICT_LOG then STRICT_LOG[k] = true end
     return nil
   end })
@@ -72,6 +72,7 @@ frames = {}
 function CreateFrame(kind, name, parent, template) local f = Obj(kind); FontMeasure.NewFrame(f, parent); frames[#frames+1] = f; if name then _G[name] = f end; return f end
 UIParent = Obj("UIParent")
 GameTooltip = Obj("tooltip")
+assert(loadfile(ROOT .. "tests/render.lua"))()   -- what the card draws, for its pictures (issue #42)
 function GameTooltip_Hide() end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) print("CHAT: " .. m:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")) end }
 timers = {}
@@ -3732,6 +3733,8 @@ end
 
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
 assert(loadfile(ROOT .. "tests/cardtext.lua"))(ns)
+-- Pictures of the card: its states dumped for tools/render_card.py, checked well formed (#42)
+Render.Test(ns)
 
 -- The player's language: every string in every language, and the settings page in each (issue #43)
 assert(loadfile(ROOT .. "tests/locales.lua"))(ns)
