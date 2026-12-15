@@ -10,6 +10,7 @@ function CardTextProblems(where)
   local c = ns._CardFrame()
   local out = {}
   local function Check(at)
+    if Render then Render.Sweep(ns, c, at) end   -- (its picture, when tools/posting_images.sh asks)
     for _, p in ipairs(FontMeasure.CardProblems(c)) do out[#out + 1] = at .. ": " .. p end
   end
   Check(where)
@@ -152,6 +153,7 @@ do
             ns.ShowCard(list, "The Temple of Atal'Hakkar")
             local where = string.format("%s, %s, sections %d, %d each%s", style, compact and "compact" or "full", mask, perSection, foldAll and ", folded" or "")
             if compact then
+              if Render then Render.Sweep(ns, c, where .. ", the bar") end
               for _, p in ipairs(FontMeasure.CardProblems(c)) do Add({ where .. ", the bar: " .. p }) end
               layouts = layouts + 1
               for _, tab in ipairs(ns._Tabs()) do
@@ -167,7 +169,7 @@ do
         end
       end
       -- the preview: one of everything the card can say
-      ns.db.chars = { ["Shadow-Realm"] = { name = "Shadow" } }
+      ns.db.chars = { ["Rime-Realm"] = { name = "Rime" } }   -- (the names the pictures use: Kaldares and Rime)
       ns.ShowDemo()
       local where = string.format("%s, %s, the preview", style, compact and "compact" or "full")
       if compact then

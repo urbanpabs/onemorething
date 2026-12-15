@@ -1,0 +1,522 @@
+-- Pictures of the card (issue #42, slice 2). The fake game remembers what the card draws (textures,
+-- colors, text colors, justification, the backdrop), and Render.Dump(card) writes down every
+-- visible region where FontMeasure's anchor layout puts it, so tools/render_card.py can draw it
+-- with the game's fonts: every state of the card text sweep, for review by eye and the CurseForge
+-- gallery, and the posting states below (Kaldares and Rime), for the posting images.
+--
+-- Loaded by tests/harness.lua before the addon, to remember what the card draws; Render.Test(ns)
+-- runs at the end. Nothing is written unless OMT_RENDER names a folder
+-- (tools/posting_images.sh sets it); the test checks every dump either way.
+Render = Render or {}
+local R = Render
+R.dir = os.getenv("OMT_RENDER")
+if R.dir == "" then R.dir = nil end
+
+---------------------------------------------------------------------------
+-- What the card draws. These are methods the real client has (listed in the harness's NOOP);
+-- here they also remember their arguments. They return nothing, like the NOOPs they stand for.
+---------------------------------------------------------------------------
+local function Register(tex)
+  local p = rawget(tex, "_parent")
+  if p and not rawget(tex, "_registered") then
+    rawset(tex, "_registered", true)
+    local list = rawget(p, "_texs") or {}
+    rawset(p, "_texs", list)
+    list[#list + 1] = tex
+  end
+end
+RECORD = {
+  SetTexture = function(s, path) rawset(s, "_tex", path); rawset(s, "_color", nil); Register(s) end,
+  SetColorTexture = function(s, r, g, b, a) rawset(s, "_color", { r, g, b, a or 1 }); rawset(s, "_tex", nil); Register(s) end,
+  SetTexCoord = function(s, ...) rawset(s, "_coord", { ... }) end,
+  SetJustifyH = function(s, j) rawset(s, "_justify", j) end,
+  SetTextColor = function(s, r, g, b, a) rawset(s, "_tcolor", { r, g, b, a or 1 }) end,
+  SetBackdropColor = function(s, r, g, b, a) rawset(s, "_bdColor", { r, g, b, a or 1 }) end,
+  SetBackdropBorderColor = function(s, r, g, b, a) rawset(s, "_bdBorder", { r, g, b, a or 1 }) end,
+  SetNormalTexture = function(s, t) rawset(s, "_normal", t) end,
+  SetAlpha = function(s, a) rawset(s, "_alpha", a) end,
+}
+-- Frames remember their template (UIPanelButtonTemplate, UIPanelCloseButton): they draw as the game's
+if CreateFrame and not R.wrapped then
+  R.wrapped = true
+  local create = CreateFrame
+  CreateFrame = function(kind, name, parent, template)
+    local f = create(kind, name, parent, template)
+    if type(f) == "table" then rawset(f, "_template", template) end
+    return f
+  end
+end
+
+---------------------------------------------------------------------------
+-- The dump: what a card state draws, in the card's space (x right, y down, from its top left)
+---------------------------------------------------------------------------
+local function Shown(x) return rawget(x, "_shown") or not rawget(x, "_toggled") end
+local function Visible(x, card)
+  while x do
+    if x == card then return true end
+    if not Shown(x) then return false end
+    x = rawget(x, "_parent")
+  end
+  return false
+end
+local function Alpha(x, card)
+  local a = 1
+  while x and x ~= card do a = a * (rawget(x, "_alpha") or 1); x = rawget(x, "_parent") end
+  return a
+end
+local function Box(rc) return { x = rc.l, y = -rc.t, w = rc.r - rc.l, h = rc.t - rc.b } end
+local function Copy(t) if type(t) ~= "table" then return t end local o = {} for k, v in pairs(t) do o[k] = Copy(v) end return o end
+
+-- extra: { hover = row frame, tooltips = { ... } } (from Render.Hover)
+function R.Dump(card, extra)
+  extra = extra or {}
+  local memo = {}
+  local regions = {}
+  local function Rect(r) return FontMeasure.Rect(r, card, memo) end
+  local function Walk(f)
+    if f ~= card and rawget(f, "_kind") == "Button" then
+      local rc = Rect(f)
+      if rc then
+        local b = { kind = "button", template = rawget(f, "_template"), normal = rawget(f, "_normal"),
+          text = rawget(f, "_text"), alpha = Alpha(f, card), rect = Box(rc) }
+        -- the star: dim unless starred (Card.lua sets it on the star's normal texture, which the
+        -- fake game doesn't have)
+        local row = rawget(f, "_parent")
+        if type(row) == "table" and rawget(row, "pin") == f then
+          local e, starred = rawget(row, "errand"), nil
+          local g = rawget(row, "variants")
+          if g then starred = true; for _, m in ipairs(g.members) do if not m.pinned then starred = false end end
+          else starred = e and e.pinned end
+          b.dim = not starred
+        end
+        if f == extra.hover then b.hover = true end
+        regions[#regions + 1] = b
+      end
+    end
+    for _, t in ipairs(rawget(f, "_texs") or {}) do
+      if Visible(t, card) and (rawget(t, "_tex") or rawget(t, "_color")) then
+        local rc = Rect(t)
+        if rc and rc.r - rc.l > 0 and rc.t - rc.b > 0 then
+          regions[#regions + 1] = { kind = "texture", tex = rawget(t, "_tex"), color = Copy(rawget(t, "_color")),
+            coord = Copy(rawget(t, "_coord")), alpha = Alpha(t, card), rect = Box(rc) }
+        end
+      end
+    end
+    for _, k in ipairs(rawget(f, "_kids") or {}) do
+      if rawget(k, "_kind") == "fs" and Visible(k, card) and tostring(rawget(k, "_text") or ""):find("%S") then
+        local rc = Rect(k)
+        if rc then
+          local font = FontMeasure.FONT_OBJECTS[rawget(k, "_font") or FontMeasure.DEFAULT_FONT] or FontMeasure.FONT_OBJECTS[FontMeasure.DEFAULT_FONT]
+          local w = rawget(k, "_w")
+          regions[#regions + 1] = { kind = "text", text = rawget(k, "_text"), template = rawget(k, "_font") or FontMeasure.DEFAULT_FONT,
+            font = font[1], size = font[2], color = Copy(rawget(k, "_tcolor")), justify = rawget(k, "_justify") or "CENTER",
+            wrapWidth = (w and w > 0 and rawget(k, "_wrap") ~= false) and w or nil, maxLines = rawget(k, "_maxLines"),
+            boundW = rc.boundW and true or false, lines = FontMeasure.NumLines(k), width = FontMeasure.Width(k),
+            height = FontMeasure.Height(k), alpha = Alpha(k, card), rect = Box(rc) }
+        end
+      end
+    end
+    for _, k in ipairs(rawget(f, "_kids") or {}) do
+      if rawget(k, "_kind") ~= "fs" and Visible(k, card) then Walk(k) end
+    end
+  end
+  Walk(card)
+  -- art the fake game made up (a profession icon "seen" as a number): name it by the line beside
+  -- it, so the picture can show that profession's icon
+  for _, t in ipairs(regions) do
+    if t.kind == "texture" and t.tex and not tostring(t.tex):find("^Interface") then
+      for _, f in ipairs(regions) do
+        local gap = f.kind == "text" and f.rect.x - (t.rect.x + t.rect.w)
+        if gap and gap >= 0 and gap <= 12 and math.abs((f.rect.y + f.rect.h / 2) - (t.rect.y + t.rect.h / 2)) < 6 then
+          t.label = (f.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^(.-)%s%s") or f.text)
+        end
+      end
+    end
+  end
+  local bd = rawget(card, "_backdrop") or {}
+  local out = {
+    w = rawget(card, "_w") or 0, h = rawget(card, "_h") or 0, style = rawget(card, "omtStyle") or "modern",
+    compact = (R.ns and R.ns.db.compactCard) and true or false,
+    backdrop = { bgFile = bd.bgFile, edgeFile = bd.edgeFile, edgeSize = bd.edgeSize, tile = bd.tile, tileSize = bd.tileSize,
+      insets = Copy(bd.insets), color = Copy(rawget(card, "_bdColor")), border = Copy(rawget(card, "_bdBorder")) },
+    regions = regions, tooltips = extra.tooltips or {},
+  }
+  if extra.hover then local rc = Rect(extra.hover); if rc then out.hover = Box(rc) end end
+  return out
+end
+
+-- A well-formed dump, and every line of text drawn inside the card's border. Returns problems.
+function R.Check(d)
+  local out = {}
+  local function Say(fmt, ...) out[#out + 1] = string.format(fmt, ...) end
+  local function Num(v) return type(v) == "number" and v == v and v > -1e6 and v < 1e6 end
+  if not (Num(d.w) and Num(d.h) and d.w > 0 and d.h > 0) then Say("the card has no size") end
+  if not (d.backdrop and d.backdrop.bgFile and d.backdrop.edgeFile) then Say("no backdrop") end
+  local inset = d.backdrop and (d.backdrop.insets and d.backdrop.insets.left or d.backdrop.edgeSize) or 0
+  local texts = 0
+  for i, r in ipairs(d.regions) do
+    local rc = r.rect
+    if not (rc and Num(rc.x) and Num(rc.y) and Num(rc.w) and Num(rc.h) and rc.w >= 0 and rc.h >= 0) then Say("region %d has no rectangle", i) end
+    if not Num(r.alpha) then Say("region %d has no alpha", i) end
+    if r.kind == "text" then
+      texts = texts + 1
+      if type(r.text) ~= "string" then Say("region %d: text is not a string", i) end
+      if not FONT_WIDTHS[r.font] or not Num(r.size) or r.size <= 0 then Say("region %d: unknown font %s", i, tostring(r.font)) end
+      if not (Num(r.lines) and r.lines >= 1 and Num(r.width) and Num(r.height)) then Say("region %d: no measure", i) end
+      -- where it draws: its width (or its text's), its lines centered in a taller box
+      local l = rc.x
+      local rr = r.boundW and (rc.x + math.min(rc.w, r.wrapWidth and rc.w or r.width)) or (rc.x + r.width)
+      local t, b = rc.y, rc.y + rc.h
+      if rc.h > r.height then t = rc.y + (rc.h - r.height) / 2; b = t + r.height end
+      if l < inset - 0.5 or rr > d.w - inset + 0.5 or t < inset - 0.5 or b > d.h - inset + 0.5 then
+        Say("\"%s\" draws outside the card (%.0f to %.0f of %.0f, %.0f to %.0f of %.0f)", r.text, l, rr, d.w, t, b, d.h)
+      end
+    elseif r.kind == "texture" then
+      if not (r.tex or r.color) then Say("region %d: a texture with no art or color", i) end
+    elseif r.kind ~= "button" then
+      Say("region %d: unknown kind %s", i, tostring(r.kind))
+    end
+  end
+  if texts == 0 then Say("no text on the card") end
+  for _, tip in ipairs(d.tooltips or {}) do
+    if #tip.lines == 0 then Say("an empty tooltip") end
+    for _, l in ipairs(tip.lines) do if type(l.text) ~= "string" then Say("a tooltip line is not text") end end
+  end
+  return out
+end
+
+---------------------------------------------------------------------------
+-- JSON (the renderer's input)
+---------------------------------------------------------------------------
+local function Json(v, out)
+  local t = type(v)
+  if t == "table" then
+    if #v > 0 or next(v) == nil then
+      out[#out + 1] = "["
+      for i, x in ipairs(v) do if i > 1 then out[#out + 1] = "," end Json(x, out) end
+      out[#out + 1] = "]"
+    else
+      local keys = {}
+      for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+      table.sort(keys)
+      out[#out + 1] = "{"
+      for i, k in ipairs(keys) do
+        if i > 1 then out[#out + 1] = "," end
+        Json(k, out); out[#out + 1] = ":"; Json(v[k] == nil and v[tonumber(k)] or v[k], out)
+      end
+      out[#out + 1] = "}"
+    end
+  elseif t == "string" then
+    out[#out + 1] = '"' .. v:gsub('[%c"\\]', function(c)
+      if c == '"' then return '\\"' elseif c == "\\" then return "\\\\" elseif c == "\n" then return "\\n" end
+      return string.format("\\u%04x", c:byte())
+    end) .. '"'
+  elseif t == "number" then
+    assert(v == v and v > -math.huge and v < math.huge, "a number that isn't one")
+    out[#out + 1] = (v == math.floor(v) and v < 1e15 and v > -1e15) and string.format("%d", v) or string.format("%.4f", v)
+  elseif t == "boolean" then out[#out + 1] = tostring(v)
+  else out[#out + 1] = "null" end
+end
+function R.Json(v) local out = {} Json(v, out) return table.concat(out) end
+
+local function Write(name, d)
+  if not R.dir then return end
+  local f = assert(io.open(R.dir .. "/" .. name .. ".json", "w"))
+  f:write(R.Json(d)); f:close()
+end
+
+-- The card text sweep calls this for every state it checks (tests/cardtext.lua)
+R.sweepCount = 0
+function R.Sweep(ns, card, where)
+  if not R.dir then return end
+  R.ns = ns
+  R.sweepCount = R.sweepCount + 1
+  local slug = where:lower():gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""):sub(1, 110)
+  local d = R.Dump(card)
+  d.name = where
+  Write(string.format("sweep-%04d-%s", R.sweepCount, slug), d)
+end
+
+---------------------------------------------------------------------------
+-- Tooltips: the game's tooltip and "what it makes" beside it, with each line's color
+---------------------------------------------------------------------------
+-- known: what the game knows (FakeTooltip's form); lines may carry |c color codes
+function R.Hover(ns, rowName, known)
+  local tt = FakeTooltip(known)
+  local mt = FakeTooltip(known, ns.MakesTooltip())
+  local function Colors(TT, t)
+    for _, m in ipairs({ "SetText", "AddLine", "AddDoubleLine" }) do
+      local fn = rawget(TT, m)
+      rawset(TT, m, function(self, text, r, g, b, a, wrap)
+        fn(self, text, r, g, b, a, wrap)
+        if t.colorsFor ~= t.lines then t.colorsFor, t.colors = t.lines, {} end
+        if m ~= "SetText" then wrap = a end   -- (AddLine(text, r, g, b, wrap); SetText(text, r, g, b, a, wrap))
+        t.colors[#t.lines] = { r = r, g = g, b = b, wrap = wrap and true or false }
+      end)
+    end
+  end
+  Colors(GameTooltip, tt); Colors(ns.MakesTooltip(), mt)
+  -- the game's tooltip has its lines as font strings (GameTooltipTextLeft1...), which the card
+  -- reads to not repeat the game's own "Reagents:" line
+  rawset(GameTooltip, "GetName", function() return "GameTooltip" end)
+  for i = 1, 30 do _G["GameTooltipTextLeft" .. i] = { GetText = function() return tt.lines[i] end } end
+  local row = HoverRow(rowName)
+  local function Lines(t)
+    local out = {}
+    for i, l in ipairs(t.lines) do
+      local c = (t.colorsFor == t.lines and t.colors[i]) or {}
+      out[#out + 1] = { text = tostring(l), color = c.r and { c.r, c.g, c.b } or nil, wrap = c.wrap or false }
+    end
+    return out
+  end
+  local tips = {}
+  if tt.shown then tips[#tips + 1] = { name = "GameTooltip", anchor = "ANCHOR_RIGHT", lines = Lines(tt) } end
+  if mt.shown then tips[#tips + 1] = { name = "OneMoreThingMakesTooltip", anchor = "BESIDE", lines = Lines(mt) } end
+  local function Done()
+    row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
+    rawset(GameTooltip, "GetName", nil)
+    for i = 1, 30 do _G["GameTooltipTextLeft" .. i] = nil end
+  end
+  return row, tips, Done
+end
+
+---------------------------------------------------------------------------
+-- Posting states: what the release posts show (Paula, Dec 15). Kaldares is the main, Rime the
+-- alt; recipes, NPCs, places, skills and prices come from the built-in data.
+---------------------------------------------------------------------------
+-- Gold the way the game writes it (GetCoinTextureString: a number and a coin per part)
+local function Coins(c)
+  c = tonumber(c) or 0
+  local parts = {}
+  local function Part(n, icon) parts[#parts + 1] = n .. "|TInterface\\MoneyFrame\\UI-" .. icon .. "Icon:0:0:2:0|t" end
+  if c >= 10000 then Part(math.floor(c / 10000), "Gold") end
+  if c % 10000 >= 100 then Part(math.floor(c % 10000 / 100), "Silver") end
+  if c % 100 > 0 or c == 0 then Part(c % 100, "Copper") end
+  return table.concat(parts, " ")
+end
+
+local function Posting(ns)
+  local S = ns.SEED
+  local n = 0
+  local function Base(e)
+    n = n + 1
+    e.ignoreKey = e.ignoreKey or ("post" .. n)
+    e.quality = e.quality or 1
+    return e
+  end
+  -- a vendor's recipe from the data
+  local function Vendor(npc, itemID, extra)
+    local v = assert(S.vendors[npc], "vendor " .. npc)
+    for _, it in ipairs(v[4]) do
+      if it[1] == itemID then
+        local item = S.items[itemID]
+        local spot = v[3][#v[3]]
+        local e = { kind = "vendor", recipe = ns.RecipeFromItemName(item[1]), name = item[1], prof = S.profs[it[2]], req = it[3],
+          cost = ns.Money(it[4]), exactPrice = it[6] == 1, copper = it[4], limited = it[5] == 1 or nil, who = v[1], itemID = itemID,
+          icon = item[3], quality = item[2], yellowAt = it[8], grayAt = it[9], mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000 }
+        for k, val in pairs(extra or {}) do e[k] = val end
+        return Base(e)
+      end
+    end
+    error("vendor " .. npc .. " doesn't sell " .. itemID)
+  end
+  local function Trainer(npc, spellID, extra)
+    local t, sp = assert(S.trainers[npc]), assert(S.spells[spellID])
+    local spot = t[3][1]
+    local mk = S.makes[spellID]
+    local e = { kind = "trainer", recipe = sp[1], prof = S.profs[sp[2]], req = sp[3], cost = ns.Money(sp[4]), exactPrice = true,
+      who = t[1], learnID = sp[6], yellowAt = sp[7], grayAt = sp[8], mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000,
+      product = mk and mk[1] }
+    if mk then e.reagents = {}; for i = 2, #mk, 2 do e.reagents[#e.reagents + 1] = { id = mk[i], count = mk[i + 1] } end end
+    for k, val in pairs(extra or {}) do e[k] = val end
+    return Base(e)
+  end
+  local function Drop(npc, itemID, extra)
+    local d = assert(S.drops[npc])
+    for _, it in ipairs(d[4]) do
+      if it[1] == itemID then
+        local item = S.items[itemID]
+        local spot = d[3][1]
+        local e = { kind = "drop", recipe = ns.RecipeFromItemName(item[1]), name = item[1], prof = S.profs[it[2]], req = it[3],
+          who = d[1], itemID = itemID, icon = item[3], quality = item[2], yellowAt = it[6], grayAt = it[7], dungeon = d[5],
+          mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000 }
+        for k, val in pairs(extra or {}) do e[k] = val end
+        return Base(e)
+      end
+    end
+    error("no drop " .. itemID)
+  end
+  local function Quest(questID, extra)
+    local q = assert(S.quests[questID])
+    local r = q[6][1]
+    local item = S.items[r[1]]
+    local spot = q[5][1]
+    local e = { kind = "quest", recipe = ns.RecipeFromItemName(r[7]), name = r[7], prof = S.profs[r[2]], req = r[3], quest = q[1],
+      questLevel = q[2], who = q[3], itemID = r[1] ~= 0 and r[1] or nil, icon = item and item[3], quality = item and item[2],
+      yellowAt = r[5], grayAt = r[6], mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000 }
+    for k, val in pairs(extra or {}) do e[k] = val end
+    return Base(e)
+  end
+  local function Ready(list) for _, e in ipairs(list) do if e.ready == nil then e.ready = (e.rank or 0) >= (e.req or 0) end end return list end
+  local rime = function(rank) return { { name = "Rime", rank = rank } } end
+
+  return {
+    { key = "mailed", file = "post-1-mailed", width = 440, zone = "Ironforge",
+      caption = "Kaldares mailed Rime a recipe. Rime listed it on the auction house, and the card says so, price and all.",
+      match = { "mail", "auction" },
+      list = function() return Ready({
+        Vendor(5160, 21099, { rank = 95, demoCollection = { 31, 118 } }),
+        Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
+          forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "auctioned", mailLearn = true, mailPrice = 12000,
+          itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
+        Base({ kind = "mail", recipe = "Copper Chain Vest", name = "Plans: Copper Chain Vest", prof = "Blacksmithing", req = 35,
+          forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bank", mailLearn = true, icon = 134942, quality = 1 }),
+      }) end },
+    { key = "quest-dungeon", file = "post-2-quest-and-dungeon", width = 420, zone = "Westfall", hover = "Totemic Leather Gloves",
+      caption = "A quest that teaches a recipe, and a dungeon boss that drops one. Click either row for a waypoint.",
+      match = { "quest", "dungeon" },
+      list = function() return Ready({
+        Quest(38, { rank = 140, demoCollection = { 44, 118 } }),
+        Drop(644, 252780, { rank = 90, demoCollection = { 23, 134 } }),
+      }) end },
+    { key = "holiday", file = "post-3-winter-veil", width = 430, zone = "Stormwind City",
+      caption = "Winter Veil is here. Holiday vendors like Khole Jinglepocket show up only while the holiday runs.",
+      match = { "holiday", "Winter Veil", "festival" },
+      list = function() return Ready({
+        Vendor(13435, 17200, { rank = 30, demoCollection = { 9, 118 } }),
+        Vendor(13435, 17201, { rank = 30, reqSure = true, demoCollection = { 9, 118 } }),
+      }) end },
+    { key = "tooltips", file = "post-4-two-tooltips", width = 380, zone = "Goldshire", hover = "Crab Cake",
+      caption = "Point at a recipe for two tooltips: the recipe with its reagents, and what it makes.",
+      match = { "two tooltips", "tooltip" },
+      icons = { [2683] = "placeholder:Cooking", [2684] = "placeholder:Cooking", [2687] = "placeholder:Cooking" },
+      game = {
+        spells = { [2544] = { "Crab Cake", "Reagents: Crawler Meat, Mild Spices" } },
+        items = { [2683] = { "Crab Cake", "|cff00ff00Use: Restores 294 health over 24 sec. Must remain seated while eating. If you spend at least 10 seconds eating you will become well fed and gain 4 Stamina and Spirit for 15 min.|r" } },
+      },
+      itemNames = { [2674] = "Crawler Meat", [2678] = "Mild Spices" },
+      list = function() return Ready({
+        Trainer(1430, 2562, { rank = 80, demoCollection = { 27, 118 } }),
+        Trainer(1430, 2563, { rank = 80 }),
+      }) end },
+    { key = "resale", file = "post-5-resale-advice", width = 460, zone = "Darnassus", hover = "Blue Linen Robe",
+      caption = "Resale advice reads your own auctions. If your last 6 expired and none sold, it won't tell you to buy more.",
+      match = { "resale", "Resale", "auction" },
+      list = function() return Ready({
+        Vendor(4168, 6272, { forAlt = "sale", sale = true, alts = {}, noBuy = "expired", ownExpired = 6, margin = 4100, about = true }),
+        Vendor(4168, 6275, { forAlt = "sale", sale = true, alts = {}, margin = 58900, about = true, ahPrice = 63000, priceAge = 1 }),
+        Vendor(4168, 10311, { forAlt = "sale", sale = true, alts = {}, held = 6, heldExpired = true, relist = 19500, vendorPrice = 750 }),
+      }) end },
+    { key = "compact", file = "post-6-compact-and-full", width = 400, zone = "Ironforge", style = "forever", compare = true,
+      caption = "Forever style, in full or compact: one slim bar on arrival, and a click opens the list.",
+      match = { "Compact", "compact", "Forever-style" },
+      list = function() return Ready({
+        Vendor(5160, 21099, { rank = 95, demoCollection = { 31, 118 } }),
+        Vendor(5162, 6328, { rank = 95 }),
+        Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
+          forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bags", mailLearn = true,
+          itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
+      }) end },
+    -- what's new in this release (CHANGELOG "## Unreleased"): picked by tools/posting_images.sh
+    { key = "long-names", file = "new-long-names", width = 380, zone = "Eastern Plaguelands", hover = "Enchant Bracer - Healing",
+      caption = "Long recipe and vendor names stay inside the card. Point at a row to read all of it.",
+      match = { "Long recipe", "…" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(11536, 19446, { rank = 295, demoCollection = { 142, 189 } }),
+        Vendor(11536, 19447, { rank = 295, reqSure = true, only = "Quartermaster Miranda Breechlock", demoCollection = { 142, 189 } }),
+      }) end },
+  }
+end
+
+local CHARACTERS = { Kaldares = true, Rime = true }
+
+-- Show each posting state, check it, and write its dumps (full; compact bar and compact open too)
+local function PostingShots(ns, write)
+  R.ns = ns
+  local c = ns._CardFrame()
+  local saved = { w = c._w, style = ns.db.cardStyle, compact = ns.db.compactCard, chars = ns.db.chars,
+    coin = GetCoinTextureString, item = C_Item, folded = ns.db.folded, opened = ns.db.opened,
+    icons = ns.db.profIcons }
+  local shots, problems = {}, {}
+  GetCoinTextureString = Coins
+  ns.db.chars = { ["Rime-Realm"] = { name = "Rime" } }
+  ns.db.profIcons = nil   -- (the game's own profession icons, not the test world's)
+  for _, st in ipairs(Posting(ns)) do
+    local list = st.list()
+    for _, e in ipairs(list) do
+      -- resale rows carry no skill colors (Core.lua, ConsiderForSale)
+      if e.sale then e.yellowAt, e.grayAt = nil, nil end
+      if st.icons and e.product and st.icons[e.product] then e.icon = st.icons[e.product] end
+      for _, who in ipairs({ e.forAlt, e.mailed }) do
+        if who and who ~= "sale" and who ~= "new" and not CHARACTERS[who] then problems[#problems + 1] = st.key .. ": a character named " .. who end
+      end
+    end
+    ns.db.folded, ns.db.opened = {}, {}
+    C_Item = st.itemNames and {
+      GetItemNameByID = function(id) return st.itemNames[id] end,
+      IsItemDataCachedByID = function() return true end,
+      GetItemIconByID = function() return nil end,
+    } or saved.item
+    c:SetWidth(st.width or 380)
+    local function Shot(suffix, extra)
+      local d = R.Dump(c, extra)
+      d.name, d.key, d.caption, d.match, d.whatsNew, d.compare = st.key .. suffix, st.key, st.caption, st.match, st.whatsNew, st.compare
+      for _, p in ipairs(FontMeasure.CardProblems(c)) do problems[#problems + 1] = st.key .. suffix .. ": " .. p end
+      for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = st.key .. suffix .. ": " .. p end
+      shots[#shots + 1] = d
+      if write then Write(st.file .. suffix, d) end
+      return d
+    end
+    for _, compact in ipairs(st.compare and { false, true } or { false }) do
+      ns.db.cardStyle, ns.db.compactCard = st.style or "modern", compact
+      ns.RestyleAll()
+      ns.ShowCard(list, st.zone)
+      if compact then
+        Shot("-compact")
+        local tab = ns._Tabs()[1]
+        tab.button:GetScript("OnClick")(tab.button)
+        Shot("-compact-open")
+      elseif st.hover then
+        local row, tips, Done = R.Hover(ns, st.hover, st.game or {})
+        Shot("", { hover = row, tooltips = tips })
+        Done()
+      else
+        Shot("")
+      end
+    end
+  end
+  ns.HideAll()
+  c:SetWidth(saved.w)
+  ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
+  ns.RestyleAll()
+  GetCoinTextureString, C_Item, ns.db.profIcons = saved.coin, saved.item, saved.icons
+  return shots, problems
+end
+
+-- The test: every posting state's dump is well formed, its text lies inside the card (measured
+-- by FontMeasure.CardProblems, and again from the dump itself), its tooltips have their lines,
+-- and only Kaldares and Rime appear
+function R.Test(ns)
+  local shots, problems = PostingShots(ns, R.dir ~= nil)
+  assert(#problems == 0, "the posting states draw cleanly:\n" .. table.concat(problems, "\n"))
+  local byName = {}
+  for _, d in ipairs(shots) do byName[d.name] = d end
+  -- a known state: the mailed recipe on Rime, with its price
+  local d = assert(byName["mailed"], "the mailed state")
+  local saw
+  for _, r in ipairs(d.regions) do
+    if r.kind == "text" and r.text:find("Rime put it up for auction at", 1, true) and r.text:find("UI-GoldIcon", 1, true) then saw = true end
+  end
+  assert(saw, "the mailed row says Rime listed it, with the price")
+  assert(#byName["tooltips"].tooltips == 2, "the recipe and what it makes: two tooltips")
+  assert(byName["tooltips"].tooltips[1].lines[2].text:find("Reagents", 1, true), "reagents on the recipe's tooltip")
+  assert(byName["compact-compact"] and byName["compact-compact-open"] and byName["compact"].style == "forever", "compact next to full, Forever style")
+  -- a dump of a state that is drawn wrong fails the check (a line moved past the edge)
+  local bad = R.Dump(ns._CardFrame())
+  bad.regions[#bad.regions + 1] = { kind = "text", text = "past the edge", font = "FRIZQT__.TTF", size = 12, lines = 1, width = 80,
+    height = 12, alpha = 1, boundW = false, rect = { x = bad.w - 20, y = 20, w = 80, h = 12 } }
+  local found = R.Check(bad)
+  assert(#found > 0 and found[#found]:find("past the edge", 1, true), "the check sees text outside the card")
+  print(string.format("RENDER DUMPS PASSED: %d posting shots%s", #shots,
+    R.dir and string.format(", %d sweep states written to %s", R.sweepCount, R.dir) or ""))
+end
