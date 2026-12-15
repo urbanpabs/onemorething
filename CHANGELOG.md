@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pointing at a recipe on the card shows two tooltips, like the trainer window: the recipe itself, with its reagents at the top and who teaches or sells it, and what it makes beside it, with every line your other addons add there. Recipes you buy or loot already show what they make in their own tooltip, so they keep just that one. When the game hasn't loaded what a recipe makes yet, the recipe shows right away and the second tooltip joins it a moment later. The setting is now "Recipes: show what they make"; untick it for the recipe's tooltip alone (thanks, CookieCurse).
+
 - The built-in recipe data is now checked against Forever's own game data every time it's built, and Forever wins where they disagree. 25 trainer recipes use the names trainers really show (Draught of Water Breathing, Elixir of Lesser Defense, Enchant Chest - Lesser Stamina and more), the Plans Vargus sells show under Blacksmithing and two of Aendel Windspear's Patterns under Leatherworking, and 3 trainer skills the data couldn't be sure of now say "~". Every recipe row on the card is checked too, so a quest's recipe says which quest it's from instead of "Sold by" (thanks, Paula).
 
 ## v0.10.16
