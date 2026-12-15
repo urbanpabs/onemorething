@@ -1,0 +1,40 @@
+name: Community feedback
+description: Something a player said on CurseForge, Reddit, Discord or in game. Paste it here and the hourly job takes it from there.
+title: "Community: "
+body:
+  - type: input
+    id: player
+    attributes:
+      label: Player
+      description: The name to credit in the release notes.
+      placeholder: CookieCurse
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where they said it
+      options:
+        - CurseForge comments
+        - Reddit
+        - Discord
+        - In game
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link (optional)
+  - type: textarea
+    id: said
+    attributes:
+      label: What they said
+      description: Paste their words as they wrote them.
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: Your note (optional)
+      description: Anything to add, or what you already told them.
