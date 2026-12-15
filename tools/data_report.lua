@@ -48,3 +48,19 @@ print("")
 List("Vendor recipes added", added)
 List("Vendor recipes removed", removed)
 List("Trainer skills changed", skills)
+
+-- The data audit (issue #23): what Forever's own client data corrected in this build
+do
+  local f = io.open(os.getenv("AUDIT_FILE") or "data/audit.txt")
+  if f then
+    print("**Checked against Forever's own client data** (data/audit.txt):")
+    for line in f:lines() do
+      local kind, n, what = line:match("^(%a+) (%d+)  # (.*)$")
+      if kind then print(string.format("- %s: %s", what, n)) end
+      local checked = line:match("^checked (%d+)$")
+      if checked then print("- Recipe rows checked: " .. checked) end
+    end
+    f:close()
+    print("")
+  end
+end

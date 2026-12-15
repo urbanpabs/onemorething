@@ -18,6 +18,7 @@ local D, F = env.ForeverDB, fenv.ForeverDBFull
 -- [spellID] = { yellow from, gray from }
 local SLA = {}
 local SLAFAC = {}   -- [spellID] = "A" or "H": only that faction can learn it
+local SLALINE = {}  -- [spellID] = { [skill line] = true }: where Forever's client files it
 local levelSure = {}   -- [trainer spellID] = true: a player saw its level requirement in game
 do
   local f = io.open(os.getenv("SLA_CSV") or "SkillLineAbility.csv")
@@ -32,6 +33,9 @@ do
       local spell = tonumber(fields[cols.Spell])
       local low, high = tonumber(fields[cols.TrivialSkillLineRankLow]), tonumber(fields[cols.TrivialSkillLineRankHigh])
       if spell and low and high and high > 0 then SLA[spell] = { low, high } end
+      -- Which profession Forever's client files the recipe under (the data audit, issue #23)
+      local line = tonumber(fields[cols.SkillLine] or "")
+      if spell and line then SLALINE[spell] = SLALINE[spell] or {}; SLALINE[spell][line] = true end
       -- One faction's version of a recipe (Faction Banner: a Horde one and an Alliance one,
       -- same name, same trainer; an Alliance player was offered the Horde one, Dec 12)
       local mask = tonumber(fields[cols.RaceMasks_0] or "")
@@ -680,6 +684,90 @@ do
   print("What's Training: rank levels changed", changed, "confirmed", agreed)
 end
 
+-- The data audit (issue #23): every recipe row checked against Forever's own client data, the
+-- SkillLineAbility table for build 1.60.1 and the client's spell names. Our sources started from
+-- Classic, and Forever changed a lot; players shouldn't be the ones to find where.
+--  * profession: the skill line Forever files the recipe under wins over the sources;
+--  * trainer: a trainer only teaches the professions its ranks are for (or, with no ranks, the
+--    one most of its recipes are), so a recipe of another profession comes off that trainer;
+--  * name: the client's own name for the recipe wins;
+--  * skill: a recipe is learnable before it turns yellow, never after. A skill past the client's
+--    yellow is wrong: the row gets the yellow and is marked unsure ("~");
+--  * where the client has no answer (no skill line), the row stays but is marked unsure.
+-- It runs before what players saw (data/seen), which still has the final word.
+-- AUDIT holds the counts, written to data/audit.txt next to Data.lua; the harness fails when a
+-- disagreement is left in the data.
+local AUDIT = { checked = 0, profession = {}, offTrainer = {}, renamed = {}, skillPastYellow = {}, noAnswer = {},
+  itemProfession = {} }
+local function ClientProf(spell)
+  local lines = spell and SLALINE[spell]
+  if not lines then return nil end
+  for line in pairs(lines) do if SKILLLINE[line] then return SKILLLINE[line] end end
+  return nil
+end
+local function Note(list, s) list[#list + 1] = s end
+do
+  for key, sp in pairs(spells) do
+    if not sp[9] then
+      AUDIT.checked = AUDIT.checked + 1
+      local cp = ClientProf(sp[6]) or ClientProf(key)
+      if not cp then
+        Note(AUDIT.noAnswer, sp[1] .. " (" .. key .. ")")
+        sp[10] = nil
+      elseif PI[cp] ~= sp[2] then
+        Note(AUDIT.profession, sp[1] .. " (" .. key .. "): " .. PROFS[sp[2]] .. " -> " .. cp)
+        sp[2] = PI[cp]
+      end
+      local fs = F.spell and (F.spell[sp[6]] or F.spell[key])
+      local clientName = fs and type(fs.n) == "string" and fs.n:match("^%s*(.-)%s*$") or nil
+      if clientName and clientName ~= "" and clientName ~= sp[1] then
+        Note(AUDIT.renamed, sp[1] .. " (" .. key .. ") -> " .. clientName)
+        sp[1] = clientName
+      end
+      if (sp[7] or 0) > 0 and (sp[3] or 0) > sp[7] then
+        Note(AUDIT.skillPastYellow, sp[1] .. " (" .. key .. "): needs " .. sp[3] .. ", yellow at " .. sp[7])
+        sp[3] = sp[7]; sp[10] = nil
+      end
+    end
+  end
+  for npc, t in pairs(trainers) do
+    local profsOf, count = {}, {}
+    for _, key in ipairs(t[4]) do
+      local sp = spells[key]
+      if sp and sp[9] then profsOf[sp[2]] = true end
+      if sp and not sp[9] then count[sp[2]] = (count[sp[2]] or 0) + 1 end
+    end
+    if not next(profsOf) then
+      local best
+      for pi, c in pairs(count) do if not best or c > count[best] or (c == count[best] and pi < best) then best = pi end end
+      if best then profsOf[best] = true end
+    end
+    local keep = {}
+    for _, key in ipairs(t[4]) do
+      local sp = spells[key]
+      if sp and not profsOf[sp[2]] then
+        Note(AUDIT.offTrainer, sp[1] .. " (" .. key .. ", " .. PROFS[sp[2]] .. ") off " .. t[1] .. " (" .. npc .. ")")
+      else keep[#keep + 1] = key end
+    end
+    t[4] = keep
+  end
+  local function Item(rows, prof, learn, what)
+    for _, row in ipairs(rows) do
+      local cp = ClientProf(row[learn])
+      AUDIT.checked = AUDIT.checked + 1
+      if cp and PI[cp] ~= row[prof] then
+        Note(AUDIT.itemProfession, what .. " item " .. row[1] .. ": " .. tostring(PROFS[row[prof]]) .. " -> " .. cp)
+        row[prof] = PI[cp]
+      end
+    end
+  end
+  for _, v in pairs(vendors) do Item(v[4], 2, 7, "vendor") end
+  for _, v in pairs(drops) do Item(v[4], 2, 5, "drop") end
+  print("data audit (trainers, vendors, drops): rows checked", AUDIT.checked, "profession fixed", #AUDIT.profession, "off a trainer of another profession", #AUDIT.offTrainer,
+    "renamed to the client's name", #AUDIT.renamed, "skill past yellow, marked unsure", #AUDIT.skillPastYellow,
+    "item recipes' profession fixed", #AUDIT.itemProfession, "no client answer, kept unsure", #AUDIT.noAnswer)
+end
+
 -- What players really saw (data/seen/*.txt, from /omt export): the game itself is the final word.
 -- Trainers: a recipe's skill is the same at every trainer, so a seen skill fixes it everywhere,
 -- and a recipe seen at a trainer that the data doesn't list there is added to that trainer.
@@ -799,7 +887,14 @@ local function w(s) out[#out + 1] = s end
 local function q(s) return string.format("%q", s) end
 local function spots(t) local p = {} for _, s in ipairs(t) do p[#p + 1] = "{" .. s[1] .. "," .. s[2] .. "," .. s[3] .. "}" end return "{" .. table.concat(p, ",") .. "}" end
 w("-- One More Thing: built-in recipe vendors and profession trainers for WoW: Forever.")
-w("-- Generated from ForeverDB " .. tostring(D.meta.build) .. " (GPL-3.0; its sources and licences are in LICENSE-DATA.txt).")
+-- ForeverDB's exact version (its .toc), so a later rebuild can use the same snapshot
+local fdbVersion
+do
+  local ft = io.open(dir("FOREVERDB", "ForeverDB") .. "ForeverDB.toc")
+  if ft then for line in ft:lines() do fdbVersion = fdbVersion or line:match("^## Version:%s*(%S+)") end ft:close() end
+end
+w("-- Generated from ForeverDB " .. tostring(D.meta.build) .. (fdbVersion and (" (version " .. fdbVersion .. ")") or "")
+  .. " (GPL-3.0; its sources and licences are in LICENSE-DATA.txt).")
 if rfPath then w("-- Plus Forever's new trainer recipes: Data from ForeverDB.net (https://foreverdb.net), via RecipeFinder by quaantax (GPL-3.0).") end
 w("-- Trainer skills and recipes not in Forever: Data from ForeverDB.net (https://foreverdb.net), GPL-3.0.")
 w("-- Corrected by what players saw in game (data/seen, from /omt export).")
@@ -902,7 +997,11 @@ for spell, src in pairs(WT.srcOf) do
           nq = nq + 1
         end
         local c = SLA[spell] or { 0, 0 }
-        q[6][#q[6] + 1] = { item or 0, PI[profName], WT.skill[spell] or 0, spell, c[1], c[2], name }
+        -- the data audit: Forever's client files the recipe under its profession
+        local cp = ClientProf(spell)
+        AUDIT.checked = AUDIT.checked + 1
+        if cp and cp ~= profName then Note(AUDIT.itemProfession, "quest " .. qid .. " recipe " .. spell .. ": " .. profName .. " -> " .. cp) end
+        q[6][#q[6] + 1] = { item or 0, PI[cp or profName], WT.skill[spell] or 0, spell, c[1], c[2], name }
         if item and r then items[item] = items[item] or { r[1], r[2] or 1, r[8] or 0 } end
       end
     end
@@ -914,6 +1013,35 @@ for qid, q in pairs(quests) do
   if ATT_HOLIDAY_QUEST[qid] then q[7] = ATT_HOLIDAY_QUEST[qid]; holidayQuests = holidayQuests + 1 end
 end
 print("AllTheThings: holiday quests marked", holidayQuests)
+
+-- The data audit's report (issue #23), next to the data: what Forever's own client data corrected.
+-- The weekly data refresh shows its counts in its report (tools/data_report.lua).
+do
+  local KINDS = {
+    { "profession", "Trainer recipes filed under another profession than Forever's" },
+    { "offTrainer", "Recipes on a trainer who doesn't teach that profession, taken off" },
+    { "renamed", "Trainer recipes renamed to Forever's own name" },
+    { "skillPastYellow", "Skills past where Forever turns the recipe yellow, now the yellow and marked unsure" },
+    { "itemProfession", "Vendor, drop and quest recipes filed under another profession than Forever's" },
+    { "noAnswer", "Trainer recipes Forever's client data has no profession for, kept and marked unsure" },
+  }
+  for _, k in ipairs(KINDS) do table.sort(AUDIT[k[1]]) end
+  local r = {
+    "# Data audit: every recipe row checked against Forever's own client data",
+    "# (SkillLineAbility and spell names for client 1.60.1). Written by tools/make_data.lua; do not edit.",
+    "# Forever's client wins where a source disagrees; what players saw (data/seen) wins over both.",
+    "checked " .. AUDIT.checked,
+  }
+  for _, k in ipairs(KINDS) do r[#r + 1] = k[1] .. " " .. #AUDIT[k[1]] .. "  # " .. k[2] end
+  for _, k in ipairs(KINDS) do
+    if #AUDIT[k[1]] > 0 then
+      r[#r + 1] = ""
+      r[#r + 1] = "## " .. k[2]
+      for _, line in ipairs(AUDIT[k[1]]) do r[#r + 1] = "- " .. line end
+    end
+  end
+  local fa = assert(io.open(os.getenv("AUDIT_OUT") or "data/audit.txt", "w")) fa:write(table.concat(r, "\n"), "\n") fa:close()
+end
 w("-- [questID] = { quest name, quest level, who starts it, faction, spots, recipes { {itemID (0: taught directly), prof, skill, recipe spellID, yellow, gray, name} }, holiday (only during it: lunar, winterveil, ...) }")
 w("S.quests = {")
 keys = {} for k in pairs(quests) do keys[#keys+1] = k end table.sort(keys)
