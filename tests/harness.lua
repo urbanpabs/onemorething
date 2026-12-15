@@ -3739,6 +3739,44 @@ Render.Test(ns)
 -- The player's language: every string in every language, and the settings page in each (issue #43)
 assert(loadfile(ROOT .. "tests/locales.lua"))(ns)
 
+-- Every game API the addon uses is one Forever's client has (issue #41): functions, namespaces
+-- and enums from the addon's compiled code, events it registered during this run, and the fake
+-- game's own widget methods, all checked against Blizzard's documentation (tests/apicheck.lua)
+-- What the check found first: Forever's client announces a learned spell with
+-- LEARNED_SPELL_IN_SKILL_LINE (the 11.0 name; LEARNED_SPELL_IN_TAB is gone), so the card
+-- re-checks what you know on that one too
+do
+  assert((rawget(eventFrame, "_events") or {}).LEARNED_SPELL_IN_SKILL_LINE,
+    "LEARNED_SPELL_IN_SKILL_LINE should be registered")
+  local real, detected = ns.DetectKnown, 0
+  RunTimers()
+  ns.DetectKnown = function(...) detected = detected + 1; return real(...) end
+  OnEvent(eventFrame, "LEARNED_SPELL_IN_SKILL_LINE", 2550, 1, false); RunTimers()
+  ns.DetectKnown = real
+  assert(detected > 0, "learning a spell in Forever should re-check known recipes")
+end
+
+do
+  assert(loadfile(ROOT .. "tests/apicheck.lua"))(ROOT)
+  local n, guarded = ApiCheck.Run()
+  local fake = { _events = { MERCHANT_SHOW = true, FOREVER_RECIPE_MAGIC = true, LEARNED_SPELL_IN_TAB = true } }
+  local badFake = ApiCheck.CheckEvents({ fake })
+  assert(#badFake == 2 and badFake[1] == "FOREVER_RECIPE_MAGIC" and badFake[2]:find("LEARNED_SPELL_IN_SKILL_LINE"),
+    "a made-up event, or an old one without Forever's, should fail the check: " .. table.concat(badFake, ", "))
+  local badEvents, events, legacy = ApiCheck.CheckEvents(frames)
+  assert(events > 10, "expected the addon's events to be registered during the run")
+  assert(#badEvents == 0, "the addon registers events Forever's client doesn't document: " .. table.concat(badEvents, ", "))
+  local methods = {}
+  for name in pairs(NOOP) do methods[#methods + 1] = name end
+  for name in pairs(SPECIAL) do methods[#methods + 1] = name end
+  local badMethods = ApiCheck.CheckMethods(methods)
+  assert(#badMethods == 0, "the fake game has widget methods the real client doesn't document " ..
+    "(tests/harness.lua NOOP or SPECIAL): " .. table.concat(badMethods, ", "))
+  print(string.format("GAME API CHECK PASSED: %d names, %d events and %d widget methods are in Forever's client; " ..
+    "%d guarded, and %d events kept for older clients", n, events, #methods, #guarded, #legacy))
+  print("ISSUE 41 PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
