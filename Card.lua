@@ -201,6 +201,69 @@ function ns.OnItemLoaded(itemID)
     if still then ShowMakes(w.owner, itemID) else makesWaiting = nil end
 end
 
+-- Lines that don't fit their room are cut with "…" (issue #42, Paula: text overran the card), and
+-- the row's tooltip says all of it. Room is measured with the game's own fonts.
+local ELLIPSIS = "\226\128\166"
+local NAME_LEFT = 32        -- a row's text starts after its icon (2 + 22 + 8)
+local SUB_RIGHT = 70        -- and ends before the star, waypoint and hide buttons (5 + 16 + 5 + 20 + 6 + 16 + 2)
+local function TextWidth(fs)
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    return w or 0
+end
+-- Set `text` (then `keep`, which always stays, like the gem) on a font string, cut to `room` wide.
+-- True when it was cut. Color codes stay whole and an open color is closed.
+function ns.FitText(fs, text, room, keep)
+    keep = keep or ""
+    fs:SetText(text .. keep)
+    if TextWidth(fs) <= room then return false end
+    local units, i = {}, 1   -- { s, visible }
+    while i <= #text do
+        local c = text:sub(i, i)
+        local tok, visible = c, true
+        if c == "|" then
+            local nx = text:sub(i + 1, i + 1)
+            if nx == "c" then tok, visible = text:sub(i, i + 9), false
+            elseif nx == "r" then tok, visible = "|r", false
+            elseif nx == "T" then local close = text:find("|t", i + 2, true); tok = text:sub(i, close and close + 1 or #text)
+            else tok = text:sub(i, i + 1) end
+        else
+            local b = c:byte()
+            local len = b >= 0xF0 and 4 or b >= 0xE0 and 3 or b >= 0xC0 and 2 or 1
+            tok = text:sub(i, i + len - 1)
+        end
+        units[#units + 1] = { s = tok, visible = visible }
+        i = i + #tok
+    end
+    local function Cut(k)
+        local out, seen, open = {}, 0, false
+        for _, u in ipairs(units) do
+            if u.visible then
+                if seen >= k then break end
+                seen = seen + 1
+            end
+            out[#out + 1] = u.s
+        end
+        -- no dangling space or separator before the "…"
+        while #out > 0 and (out[#out] == " " or out[#out] == "\194\183" or out[#out]:find("^|c")) do
+            table.remove(out)
+        end
+        for _, piece in ipairs(out) do
+            if piece:find("^|c") then open = true elseif piece == "|r" then open = false end
+        end
+        return table.concat(out) .. ELLIPSIS .. (open and "|r" or "") .. keep
+    end
+    local visibleCount = 0
+    for _, u in ipairs(units) do if u.visible then visibleCount = visibleCount + 1 end end
+    local lo, hi = 0, visibleCount - 1
+    while lo < hi do
+        local mid = math.floor((lo + hi + 1) / 2)
+        fs:SetText(Cut(mid))
+        if TextWidth(fs) <= room then lo = mid else hi = mid - 1 end
+    end
+    fs:SetText(Cut(lo))
+    return true
+end
+
 local function GetRow(index)
     local row = rows[index]
     if row then return row end
@@ -249,6 +312,7 @@ local function GetRow(index)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(string.format("%s: %d versions", g.base, #g.members), 1, 1, 1)
             for _, m in ipairs(g.members) do GameTooltip:AddLine(m.recipe or m.name, 0.8, 0.8, 0.8) end
+            if self.subFull then GameTooltip:AddLine(self.subFull, 0.8, 0.8, 0.8, true) end
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("Click to " .. (openGroups[g.key] and "close the list." or "see them all."), 0.5, 0.8, 1)
             GameTooltip:AddLine("The star stars every version.", 0.5, 0.8, 1)
@@ -258,6 +322,7 @@ local function GetRow(index)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         -- The row's own lines, below the game's tooltip for the recipe
         local function RowLines(tt)
+            if self.subFull then tt:AddLine(self.subFull, 0.8, 0.8, 0.8, true) end
             if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
             if e.newChar then
                 tt:AddLine("For a character you haven't made yet (" .. (e.prof or "") .. ").", 0.5, 0.75, 1, true)
@@ -975,8 +1040,11 @@ function Layout()  -- (the local declared at the top)
     card.subtitle:SetWidth(W() - 40 - 16)
     card.subtitle:SetJustifyH("LEFT")
     card.subtitle:SetWordWrap(true)
-    if card.subtitle.SetMaxLines then card.subtitle:SetMaxLines(2) end
-    local headExtra = (card.subtitle:GetStringHeight() or 14) > 18 and 13 or 0
+    -- (up to three lines: everything at once in a long-named place needs them, #42)
+    if card.subtitle.SetMaxLines then card.subtitle:SetMaxLines(3) end
+    local lines = card.subtitle.GetNumLines and card.subtitle:GetNumLines()
+    if not lines or lines < 1 then lines = (card.subtitle:GetStringHeight() or 14) > 18 and 2 or 1 end
+    local headExtra = (math.min(lines, 3) - 1) * 13
 
     -- Compact: the list below the bar is only the open category's (or nothing)
     local compact = ns.db.compactCard and true or false
@@ -1191,16 +1259,20 @@ function Layout()  -- (the local declared at the top)
             row:SetWidth(W() - 20 - (item.member and 14 or 0))
             row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
             local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
-            if g then
-                local open = openGroups[g.key]
-                row.name:SetText(string.format("|c%s%s|r  |cff9d9d9d%d versions %s|r", color, g.base, #g.members,
-                    open and "(click to close)" or "(click to see them)"))
-            else
-                row.name:SetText("|c" .. color .. (e.recipe or e.name or "?") .. "|r" .. (e.only and ("  " .. ns.ONLY_ICON) or ""))
-            end
-            row.sub:SetText(SubLine(e))
             local _, hex, label = ns.SkillColor(e)
             row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
+            -- each line fits beside the buttons, or is cut with "…" (the tooltip has all of it, #42)
+            local rowWidth = row:GetWidth()
+            local nameRoom = rowWidth - NAME_LEFT - SUB_RIGHT - 6 - TextWidth(row.skill)
+            if g then
+                local open = openGroups[g.key]
+                ns.FitText(row.name, string.format("|c%s%s|r  |cff9d9d9d%d versions %s|r", color, g.base, #g.members,
+                    open and "(click to close)" or "(click to see them)"), nameRoom)
+            else
+                ns.FitText(row.name, "|c" .. color .. (e.recipe or e.name or "?") .. "|r", nameRoom, e.only and ("  " .. ns.ONLY_ICON) or nil)
+            end
+            local sub = SubLine(e)
+            row.subFull = ns.FitText(row.sub, sub, rowWidth - NAME_LEFT - SUB_RIGHT) and sub or nil
             row:SetAlpha((e.mailed or e.later) and 0.55 or ((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7))
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
             local starred = e.pinned

@@ -10,22 +10,26 @@ end
 NOOP_FN = function() return nil end
 date = os.date   -- the game has Lua's date() as a global (taught Dec 12: holiday vendors)
 NOOP = {}
-for name in ("SetSize SetTexture SetJustifyH ClearAllPoints RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
+for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
+-- Text is measured with the game's own fonts, and placed by its anchors (issue #42)
+assert(loadfile(ROOT .. "tests/fontmeasure.lua"))(ROOT)
+local SPECIAL   -- (the methods below, built once: the sweeps call them millions of times)
 local function Obj(kind)
   local o = { _kind = kind, _shown = false, _scripts = {}, _points = {} }
   return setmetatable(o, { __index = function(t, k)
-    local special = {
+    local special = SPECIAL or {
       Show = function(s) s._shown = true end,
-      Hide = function(s) s._shown = false end,
+      Hide = function(s) s._shown = false; s._toggled = true end,
       IsShown = function(s) return s._shown end,
-      SetShown = function(s, v) s._shown = v and true or false end,
+      SetShown = function(s, v) s._shown = v and true or false; s._toggled = true end,
       SetScript = function(s, e, f) s._scripts[e] = f end,
       GetScript = function(s, e) return s._scripts[e] end,
       SetText = function(s, v) s._text = v end,
       GetText = function(s) return s._text end,
       SetChecked = function(s, v) s._checked = v and true or false end,
       GetChecked = function(s) return s._checked end,
-      SetPoint = function(s, ...) s._points[#s._points+1] = {...} end,
+      SetPoint = function(s, ...) s._points[#s._points+1] = {...}; FontMeasure.SetPoint(s, ...) end,
+      ClearAllPoints = function(s) FontMeasure.ClearAllPoints(s) end,
       GetPoint = function(s) return "TOP", nil, "TOP", 0, -150 end,
       SetHeight = function(s, h) s._h = h end,
       SetSize = function(s, w, h) s._w, s._h = w, h end,
@@ -36,23 +40,22 @@ local function Obj(kind)
       SetScale = function(s, v) s._scale = v end,
       GetScale = function(s) return s._scale or 1 end,
       GetHighlightTexture = function(s) return Obj("tex") end,
-      CreateTexture = function(s) return Obj("tex") end,
-      CreateFontString = function(s) return Obj("fs") end,
+      CreateTexture = function(s) local t = Obj("tex"); t._parent = s; return t end,
+      CreateFontString = function(s, name, layer, template) local fs = Obj("fs"); FontMeasure.NewString(fs, s, template); return fs end,
+      SetMaxLines = function(s, n) s._maxLines = n end,
       CreateAnimationGroup = function(s) return Obj("ag") end,
       CreateAnimation = function(s) return Obj("anim") end,
       IsMouseOver = function() return false end,
-      -- one line is 14; a string wider than its set width wraps to more lines, like the game's
       SetBackdrop = function(s, b) s._backdrop = b end,
-      GetStringHeight = function(s)
-        local w = s._w
-        if not w or w <= 0 or s._wrap == false then return 14 end
-        local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ")
-        return 14 * math.max(1, math.ceil(#t * 6.5 / w))
-      end,
-      -- about 6.5 points a letter at the card's font, color codes and textures left out
-      GetStringWidth = function(s) local t = tostring(s._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ") return #t * 6.5 end,
+      -- measured with the game's fonts at their sizes (tests/fontmeasure.lua): a line per line
+      -- of text, more when it wraps in its set width
+      GetStringHeight = function(s) return FontMeasure.Height(s) end,
+      GetStringWidth = function(s) return FontMeasure.Width(s) end,
+      GetUnboundedStringWidth = function(s) return FontMeasure.Width(s) end,
+      GetNumLines = function(s) return FontMeasure.NumLines(s) end,
       RegisterEvent = function(s, e) local ev = rawget(s, "_events") or {}; rawset(s, "_events", ev); ev[e] = true end,
     }
+    SPECIAL = special
     if special[k] then return special[k] end
     -- Strict, like the real game: a field nobody set is nil. Only methods the game really
     -- has are callable no-ops (NOOP); anything else fails loudly instead of hiding a bug.
@@ -62,7 +65,7 @@ local function Obj(kind)
   end })
 end
 frames = {}
-function CreateFrame(kind, name, parent, template) local f = Obj(kind); frames[#frames+1] = f; if name then _G[name] = f end; return f end
+function CreateFrame(kind, name, parent, template) local f = Obj(kind); FontMeasure.NewFrame(f, parent); frames[#frames+1] = f; if name then _G[name] = f end; return f end
 UIParent = Obj("UIParent")
 GameTooltip = Obj("tooltip")
 function GameTooltip_Hide() end
@@ -1975,7 +1978,13 @@ do
   ns.db.folded = { ["ready:Leatherworking"] = true }
   ns.ShowCard({ longName }, "Darnassus")
   local lw = ns._HeadCounts()[1]
-  assert(lw.count and not lw.bar, "Leatherworking folded on a narrow card: count without the bar")
+  -- (measured with the game's fonts, #42: the longest name, folded, still has room for the bar)
+  assert(lw.count and lw.bar, "Leatherworking folded on a narrow card: count and bar fit")
+  longName.demoCollection = { 12345, 67890 }
+  ns.ShowCard({ longName }, "Darnassus")
+  lw = ns._HeadCounts()[1]
+  assert(lw.count and not lw.bar, "Leatherworking folded on a narrow card, a long count: count without the bar")
+  longName.demoCollection = nil
   ns.db.folded = {}
   -- setting off: nothing
   ns.db.showCollection = false
@@ -2538,6 +2547,9 @@ do
     local rows, totalRows = 0, 0
     for _, it in ipairs(I) do if it.kind == "row" then totalRows = totalRows + 1 end end
     assert(#I == 0 or #D > 0, where .. ": the card has something on it")
+    -- every line fits its space, measured with the game's fonts (#42)
+    local fit = FontMeasure.CardProblems(c)
+    assert(#fit == 0, where .. ": text runs past its space:\n" .. table.concat(fit, "\n"))
     for i, it in ipairs(D) do
       if it.kind == "row" then rows = rows + 1 end
       local nextIt = D[i + 1]
@@ -3484,6 +3496,8 @@ function RowSweep(S)
     if #list > 0 then
       ns.ShowCard(list, "Sweep")
       ns._ShowAll(true)
+      -- its real names and lines fit, measured with the game's fonts (#42)
+      for _, p in ipairs(FontMeasure.CardProblems(ns._CardFrame())) do Problem(name .. ": " .. p) end
       local heading
       for _, it in ipairs(ns._CardItems()) do
         if it.kind == "group" then heading = it.e and it.e.prof end
@@ -3693,6 +3707,9 @@ do
   C_Item = savedItem
   print("ISSUE 30 PASSED")
 end
+
+-- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
+assert(loadfile(ROOT .. "tests/cardtext.lua"))(ns)
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
