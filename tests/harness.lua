@@ -8,7 +8,11 @@ geterrorhandler = function()
   return function(msg) UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = msg; print("UNEXPECTED ERROR: " .. tostring(msg)) end
 end
 NOOP_FN = function() return nil end
-date = os.date   -- the game has Lua's date() as a global (taught Dec 12: holiday vendors)
+-- The game has Lua's date() as a global (taught Dec 12: holiday vendors). The fake game's clock
+-- stands still on Dec 13, 2026, 10:00, like its calendar: on Dec 15 the real clock reached Winter
+-- Veil and a test that never set a date failed for everyone. No test may read the real clock.
+FAKE_NOW = os.time({ year = 2026, month = 12, day = 13, hour = 10 })
+date = function(fmt, t) return os.date(fmt, t or FAKE_NOW) end
 NOOP = {}
 for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
 -- Text is measured with the game's own fonts, and placed by its anchors (issue #42)
