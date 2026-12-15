@@ -197,16 +197,30 @@ local function GetRow(index)
             if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
             if e.newChar then
                 tt:AddLine("For a character you haven't made yet (" .. (e.prof or "") .. ").", 0.5, 0.75, 1, true)
+            elseif e.sale and e.held then
+                tt:AddLine(string.format("You have %d of these%s, so there's no need to buy more.", e.held,
+                    e.heldExpired and ", back from auctions that expired" or ""), 0.5, 0.75, 1, true)
+            elseif e.sale and e.noBuy == "expired" then
+                tt:AddLine(string.format("Your last %d auctions of this expired and none sold in the last two weeks, so it isn't suggested for resale.",
+                    e.ownExpired or 0), 1, 0.7, 0.3, true)
+            elseif e.sale and e.noBuy == "stale" then
+                tt:AddLine(string.format("Auctionator's price for this is %d days old, so it isn't counted as worth reselling until a fresh scan.",
+                    e.priceAge or 0), 1, 0.7, 0.3, true)
             elseif e.sale then
                 tt:AddLine("Buy this from " .. (e.who or "the vendor") .. " and list it on the auction house. You'd make at least "
                     .. (ns.Money(ns.db.saleMin or 0) or "") .. ", your minimum.", 0.5, 0.75, 1, true)
             end
-            if e.margin and ns.Money then
-                tt:AddLine(string.format("Auction house: %s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's last scan).",
-                    ns.Money(e.ahPrice) or "?", ns.Money(e.copper) or "?", ns.Money(e.margin) or "?"), 0.5, 1, 0.5, true)
+            if e.margin and ns.Money and e.noBuy ~= "expired" then
+                tt:AddLine(string.format("Auction house: %s%s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's %s).",
+                    e.about and "about " or "", ns.Money(e.about and ns.About(e.ahPrice) or e.ahPrice) or "?", ns.Money(e.copper) or "?",
+                    ns.MarginText(e), e.priceAge and string.format("scan from %d days ago", e.priceAge) or "last scan"), 0.5, 1, 0.5, true)
+                if e.marginHigh then
+                    tt:AddLine("The low end is what you've sold it for yourself lately.", 0.5, 1, 0.5, true)
+                end
             end
             if ns.WorthNoting(e.resale) and ns.Money then
-                tt:AddLine("Also worth reselling: you'd make " .. (ns.Money(e.resale) or "") .. " on the auction house after the 5% cut.", 0.5, 1, 0.5, true)
+                tt:AddLine("Also worth reselling: you'd make " .. (e.resaleAbout and "about " or "") .. (ns.Money(e.resaleAbout and ns.About(e.resale) or e.resale) or "")
+                    .. " on the auction house after the 5% cut.", 0.5, 1, 0.5, true)
             end
             if e.only then
                 tt:AddLine(ns.ONLY_ICON .. " Only sold here", 1, 0.82, 0)
@@ -453,13 +467,44 @@ function ns.MailedLine(e)
     return "|cff9d9d9dmailed to " .. who .. (learn and ", waiting for them to learn it" or "") .. "|r"
 end
 
+-- What you'd make: "~5g 89s", or "1g 20s to 5g 89s" after your own sales (issue #33); exact
+-- only when the resale check is off
+function ns.MarginText(e, margin)
+    margin = margin or e.margin
+    if not (ns.Money and margin) then return "" end
+    if not e.about then return ns.Money(margin) or "" end
+    if e.marginHigh and margin == e.margin then
+        return (ns.Money(ns.About(margin)) or "") .. " to " .. (ns.Money(ns.About(e.marginHigh)) or "")
+    end
+    return "~" .. (ns.Money(ns.About(margin)) or "")
+end
+-- Why the card doesn't suggest reselling it, in a few words, or nil
+function ns.ResaleWhy(e)
+    if e.noBuy == "expired" then return string.format("your last %d expired, none sold", e.ownExpired or 0) end
+    if e.noBuy == "stale" then return string.format("price from %d days ago", e.priceAge or 0) end
+end
+
 local function SubLine(e)
     -- in the mail, away from any vendor: just that
     if e.kind == "mail" then return ns.MailedLine(e) end
     -- To resell: say what to do, so it can't read as "sell it to this vendor"
     if e.sale then
-        local parts = { "|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r" }
-        if e.margin and ns.Money then parts[#parts + 1] = "|cff80ff80make " .. (ns.Money(e.margin) or "") .. " on the AH|r" end
+        local why = ns.ResaleWhy(e)
+        -- copies you already have: what to do with them, never "buy more" (issue #33)
+        if e.held then
+            local have = "you have " .. e.held .. (e.heldExpired and " from expired auctions" or "")
+            local todo = {}
+            if e.relist and ns.Money then todo[#todo + 1] = "relist at ~" .. (ns.Money(ns.About(e.relist)) or "") end
+            if e.vendorPrice and ns.Money then
+                todo[#todo + 1] = (#todo > 0 and "or " or "") .. "sell to a vendor for " .. (ns.Money(e.vendorPrice) or "") .. " each"
+            end
+            local parts = { "|cff80c0ff" .. have .. (#todo > 0 and (": " .. table.concat(todo, ", ")) or "") .. "|r" }
+            if why then parts[#parts + 1] = "|cffffb347" .. why .. "|r" end
+            return table.concat(parts, "  ·  ")
+        end
+        -- the data isn't sure it sells: say so, and don't promise (issue #33)
+        local parts = { why and ("|cffffb347" .. why .. "|r") or ("|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r") }
+        if e.margin and ns.Money and not why then parts[#parts + 1] = "|cff80ff80make " .. ns.MarginText(e) .. " on the AH|r" end
         if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
         if e.limited then parts[#parts + 1] = "limited" end
         return table.concat(parts, "  ·  ")
@@ -471,8 +516,9 @@ local function SubLine(e)
     if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
     -- (Paula, Dec 14: "13s is nothing ... it would be meaningless in 5 min")
-    if ns.WorthNoting(e.margin) and ns.Money then
-        parts[#parts + 1] = "|cff80ff80+" .. (ns.Money(e.margin) or "") .. " AH|r"
+    if ns.WorthNoting(e.margin) and ns.Money and e.noBuy ~= "expired" then
+        parts[#parts + 1] = "|cff80ff80+" .. ns.MarginText(e) .. " AH|r"
+            .. (e.noBuy == "stale" and ("  |cffffb347(" .. ns.ResaleWhy(e) .. ")|r") or "")
     end
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
@@ -487,7 +533,9 @@ local function SubLine(e)
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
     -- also worth reselling: said on the row that won
-    if ns.WorthNoting(e.resale) and ns.Money then parts[#parts + 1] = "|cff80ff80or resell: make " .. (ns.Money(e.resale) or "") .. "|r" end
+    if ns.WorthNoting(e.resale) and ns.Money then
+        parts[#parts + 1] = "|cff80ff80or resell: make " .. (e.resaleAbout and ("~" .. (ns.Money(ns.About(e.resale)) or "")) or (ns.Money(e.resale) or "")) .. "|r"
+    end
     local line = table.concat(parts, "  ·  ")
     if e.forAlt then
         -- (rows for a new character sit under that heading: no need to say it on each one)
