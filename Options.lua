@@ -270,6 +270,11 @@ local function BuildPanel()
         function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
         function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80)
     ns.SettingsLayout.saleMin = controls.saleMin
+    -- (issue #33: one old price told Paula to buy six that all expired)
+    controls.resaleCheck = Checkbox(panel, "Check price age and my own auctions",
+        "Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\".",
+        function() return db.resaleCheck end, function(v) db.resaleCheck = v; if ns.RefreshCard then ns.RefreshCard() end end)
+    ns.SettingsLayout.resaleCheck = controls.resaleCheck
     controls.needsAuctionator = CreateFrame("Frame", nil, panel)
     controls.needsAuctionator:SetSize(RIGHT_WIDTH - 28, 14)
     controls.needsAuctionator.text = controls.needsAuctionator:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -513,6 +518,12 @@ local function BuildPanel()
             list[#list + 1] = controls.saleMin
         else
             controls.saleMin:Hide()
+        end
+        if hasPrices then
+            controls.resaleCheck:Load(); controls.resaleCheck:Show(); controls.resaleCheck.indent = 24
+            list[#list + 1] = controls.resaleCheck
+        else
+            controls.resaleCheck:Hide()
         end
 
         -- The reopen key, under "Controller" when you play with one

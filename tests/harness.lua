@@ -2393,6 +2393,7 @@ do
 end
 print("MARGIN MINIMUM PASSED")
 
+
 -- Compact card (Paula, Dec 13): a slim bar on arrival, a button per category, and only that
 -- category's list when you open it. Mail rows have their own button.
 do
@@ -3072,6 +3073,284 @@ end
 -- 1) The data audit: every recipe in Data.lua agrees with Forever's own client data (its
 --    SkillLineAbility table, data/sources), the way tools/make_data.lua checks it while building.
 --    If a disagreement comes back, this fails.
+-- Resale advice that can't fool you with your own gold (Paula, Dec 14, issue #33: six Schematic:
+-- Thorium Grenade expired, and the card still said "make 5g 88s on the AH" from one old price).
+-- The price's age, your own sold and expired auctions, and what you already hold all count.
+function ResaleWorld()
+  local W = { prices = {}, ages = {}, bags = {}, mail = {}, sell = {} }
+  local saved = { Auctionator, C_Item.GetItemCount, C_Item.GetItemInfo, GetInboxNumItems, GetInboxHeaderInfo,
+    GetInboxInvoiceInfo, GetInboxItemLink, GetInboxItem, ns.db.forSale, ns.db.saleMin, ns.db.lowWindow, ns.db.auctions,
+    ns.db.resaleCheck, ns.me.inMail }
+  Auctionator = { API = { v1 = {
+    GetAuctionPriceByItemID = function(_, id) return W.prices[id] end,
+    GetAuctionAgeByItemID = function(_, id) return W.ages[id] end,
+  } } }
+  C_Item.GetItemCount = function(id, withBank) return W.bags[id] or 0 end
+  local realInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id)
+    if W.sell[id] then return "n", nil, 2, 1, 1, "Recipe", "x", 1, "", "i", W.sell[id], 9, 0, 0 end
+    return realInfo(id)
+  end
+  ns.db.forSale, ns.db.saleMin, ns.db.lowWindow, ns.db.auctions, ns.db.resaleCheck = true, 5000, -1, {}, true
+  -- the mailbox: a list of { subject, item, daysLeft, price }
+  function W.Inbox(mails)
+    GetInboxNumItems = function() return #mails end
+    GetInboxHeaderInfo = function(i) local m = mails[i]; return nil, nil, "Auction House", m.subject, 0, 0, m.daysLeft end
+    GetInboxInvoiceInfo = function(i) local m = mails[i]; if m.price then return "seller", "x", "Someone", m.price, m.price end end
+    GetInboxItemLink = function(i, a) local m = mails[i]; if a == 1 and m.item then return "|Hitem:" .. m.item .. ":|h" end end
+    GetInboxItem = function(i, a) local m = mails[i]; if a == 1 and m.item then return "x", m.item, nil, 1 end end
+    ns.OnInbox()
+  end
+  function W.Row(id)
+    for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.itemID == id and e.sale then return e end end
+  end
+  function W.Restore()
+    Auctionator, C_Item.GetItemCount, C_Item.GetItemInfo, GetInboxNumItems, GetInboxHeaderInfo,
+      GetInboxInvoiceInfo, GetInboxItemLink, GetInboxItem, ns.db.forSale, ns.db.saleMin, ns.db.lowWindow, ns.db.auctions,
+      ns.db.resaleCheck, ns.me.inMail = unpack(saved, 1, 14)
+  end
+  return W
+end
+do
+  local W = ResaleWorld()
+  -- a vendor recipe in Stormwind worth reselling at a fresh price
+  local row
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.kind == "vendor" and e.itemID and e.copper and e.bind ~= "pickup" then row = row or e end
+  end
+  assert(row, "a tradable vendor recipe in Stormwind")
+  local id, name = row.itemID, ns.SEED.items[row.itemID][1]
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do if e.itemID then W.prices[e.itemID] = nil end end
+  W.prices[id] = row.copper + 200000
+  ns.db.ignored = ns.db.ignored or {}
+  local function Sale()
+    -- (only this recipe on sale: nobody of ours needs it)
+    local saved = ns.IsKnown; ns.IsKnown = function() return true end
+    local e = W.Row(id); ns.IsKnown = saved
+    return e
+  end
+  local e = Sale()
+  assert(e, "fresh price, nothing seen: suggested as before")
+  local line = ns._SubLine(e)
+  assert(line:find("buy from", 1, true) and line:find("make ~", 1, true), "fresh: buy, and about what you'd make: " .. line)
+  assert(e.margin == math.floor(W.prices[id] * 0.95) - e.copper, "fresh: the margin after the 5% cut")
+
+  -- 1. price age: older than about a day isn't counted, and the row says how old
+  W.ages[id] = 3
+  e = Sale()
+  assert(e, "stale: the row stays, saying so")
+  line = ns._SubLine(e)
+  assert(line:find("price from 3 days ago", 1, true), "stale: its age: " .. line)
+  assert(not line:find("buy from", 1, true) and not line:find("make", 1, true), "stale: no buy, no promise: " .. line)
+  W.ages[id] = 1
+  assert(ns._SubLine(Sale()):find("buy from", 1, true), "a day old: fine")
+  W.ages[id] = nil
+
+  -- 2. your own results first: six expired, none sold
+  local mails = {}
+  for i = 1, 6 do mails[i] = { subject = "Auction expired: " .. name, item = id, daysLeft = 29.5 } end
+  W.Inbox(mails)
+  W.Inbox(mails)                     -- (the same mail seen again is the same six)
+  mails[6] = nil; W.Inbox(mails)     -- (taking one out of the mail doesn't forget it expired)
+  e = Sale()
+  assert(e, "expired: the row stays, saying why")
+  line = ns._SubLine(e)
+  assert(line:find("your last 6 expired, none sold", 1, true), "expired: why: " .. line)
+  assert(not line:find("buy from", 1, true) and not line:find("make", 1, true), "expired: no buy, no promise: " .. line)
+  -- an own row carrying a margin note: no "+X AH", and no "or resell" note handed to a better row
+  local own = { kind = "vendor", recipe = "x", prof = "Alchemy", who = "y", ready = true, margin = 99999, resale = nil, noBuy = e.noBuy, ownExpired = 6 }
+  assert(not ns._SubLine(own):find(" AH", 1, true), "own row: no AH margin when yours expired: " .. ns._SubLine(own))
+  W.Inbox({})
+
+  -- 3. what you already hold: say it, and what to do, instead of "buy more"
+  W.bags[id], W.sell[id] = 5, 3000
+  ns.me.inMail = nil
+  e = Sale()
+  line = ns._SubLine(e)
+  assert(line:find("you have 5 from expired auctions", 1, true), "held: says what you have: " .. line)
+  assert(line:find("sell to a vendor for " .. ns.Money(3000) .. " each", 1, true), "held: the vendor price: " .. line)
+  assert(not line:find("buy from", 1, true), "held: never buy more: " .. line)
+  W.Inbox({ { subject = "Auction expired: " .. name, item = id, daysLeft = 29.5 } })
+  assert(ns._SubLine(Sale()):find("you have 6", 1, true), "held: bags and mail: " .. ns._SubLine(Sale()))
+  W.Inbox({})
+  -- held, nothing expired, a fresh price: relist at about that price
+  ns.db.auctions = {}
+  e = Sale(); line = ns._SubLine(e)
+  assert(line:find("you have 5:", 1, true) and line:find("relist at ~", 1, true), "held, fresh: relist: " .. line)
+  -- held but below your minimum: still says what you have
+  ns.db.saleMin = 100000000
+  assert(Sale(), "held: shown even under your minimum")
+  ns.db.saleMin = 5000
+  W.bags[id], W.sell[id] = nil, nil
+
+  -- 4. conservative margin: your own sale at a lower price makes it a range; the minimum uses the low end
+  local soldAt = row.copper + 20000
+  W.Inbox({ { subject = "Auction successful: " .. name, price = soldAt, daysLeft = 29.9 } })
+  W.Inbox({})
+  e = Sale()
+  local low, high = math.floor(soldAt * 0.95) - row.copper, math.floor(W.prices[id] * 0.95) - row.copper
+  assert(e and e.margin == low and e.marginHigh == high, "a range from your sale to the AH: " .. tostring(e and e.margin))
+  line = ns._SubLine(e)
+  assert(line:find("buy from", 1, true) and line:find(" to ", 1, true), "sold before: a range: " .. line)
+  ns.db.saleMin = low + 1
+  assert(not Sale(), "the minimum uses the low end")
+  ns.db.saleMin = 5000
+  -- sold and expired both: it does sell, so the advice stays (at the range)
+  W.Inbox({ { subject = "Auction expired: " .. name, item = id, daysLeft = 28 } })
+  W.Inbox({})
+  assert(ns._SubLine(Sale()):find("buy from", 1, true), "some sold: still suggested")
+  -- a month later, old history doesn't count any more
+  local realTime = time
+  time = function() return 1000 + 20 * 86400 end
+  e = Sale()
+  assert(e and not e.marginHigh and ns._SubLine(e):find("buy from", 1, true), "old history: forgotten")
+  time = realTime
+
+  -- 5. turned off: exactly as before
+  ns.db.auctions = {}
+  W.Inbox({ { subject = "Auction expired: " .. name, item = id, daysLeft = 29 } })
+  W.ages[id], W.bags[id] = 5, 3
+  ns.db.resaleCheck = false
+  e = Sale(); line = ns._SubLine(e)
+  assert(line:find("buy from", 1, true) and line:find("make " .. ns.Money(e.margin), 1, true) and not line:find("~", 1, true),
+    "off: as before: " .. line)
+  ns.db.resaleCheck = true
+  W.ages[id], W.bags[id] = nil, nil
+
+  -- 6. Auctionator without the age call, or no Auctionator at all: no errors
+  local errorsBefore = #UNEXPECTED_ERRORS + #(ns.db.errors or {})
+  ns.db.auctions = {}
+  W.Inbox({})
+  Auctionator.API.v1.GetAuctionAgeByItemID = nil
+  assert(ns._SubLine(Sale()):find("buy from", 1, true), "no age call: as fresh")
+  Auctionator.API.v1.GetAuctionAgeByItemID = function() error("boom") end
+  assert(ns._SubLine(Sale()):find("buy from", 1, true), "an age call that breaks: as fresh")
+  Auctionator = nil
+  assert(not Sale(), "no Auctionator: nothing to sell")
+  W.Inbox({ { subject = "Auction expired: " .. name, item = id }, { subject = "Auction successful: Nothing we know" } })
+  GetInboxItem = nil
+  W.Inbox({ { subject = "Auction expired: " .. name, item = id } })
+  assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors without Auctionator or its age call")
+
+  -- 7. the tooltip says why, in plain words
+  Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, i) return W.prices[i] end } } }
+  ns.db.auctions = {}
+  W.Inbox({ { subject = "Auction expired: " .. name, item = id, daysLeft = 29 }, { subject = "Auction expired: " .. name, item = id, daysLeft = 29 } })
+  W.Inbox({})   -- (taken out of the mail and sold to a vendor: none held)
+  local tt = FakeTooltip({})
+  ns.ShowCard({ Sale() }, "Stormwind City")
+  HoverRow(row.recipe)
+  assert(tt.Text():find("Your last 2 auctions of this expired", 1, true) and not tt.Text():find("Buy this", 1, true), "tooltip: why: " .. tt.Text())
+  tt.Restore()
+  ns.HideAll()
+
+  -- 8. the settings page: a line for it, and it follows the card
+  Auctionator = { API = { v1 = {} } }
+  ns.panel:Refresh()
+  local box = ns.SettingsLayout.resaleCheck
+  assert(box and box:IsShown() and box:GetChecked() == true, "a setting, on by default, with Auctionator")
+  box:SetChecked(false); box:GetScript("OnClick")(box)
+  assert(ns.db.resaleCheck == false, "unticking turns it off")
+  box:SetChecked(true); box:GetScript("OnClick")(box)
+  assert(ns.db.resaleCheck == true, "ticking turns it on")
+  Auctionator = nil
+  ns.panel:Refresh()
+  assert(not box:IsShown(), "no Auctionator: no line for it")
+  W.Restore()
+end
+print("ISSUE 33 PASSED")
+-- The resale states for every vendor recipe in the data (issue #33, in the every-row sweep's
+-- spirit): fresh, a stale price, your own expired auctions, copies you hold, your own sales, and
+-- the check turned off. Rules that must always hold: never "buy" when the data isn't sure or you
+-- already have some, never more precise than the data, the minimum on the low end, and a tooltip.
+function ResaleSweep(S)
+  local W = ResaleWorld()
+  local problems, checked = {}, 0
+  local function Problem(s) if #problems < 25 then problems[#problems + 1] = s end end
+  local items = {}
+  for _, v in pairs(S.vendors) do
+    for _, r in ipairs(v[4]) do
+      if (r[10] or 0) == 0 and (r[4] or 0) > 0 and S.items[r[1]] then items[r[1]] = v[1] end
+    end
+  end
+  local function Cents(line)   -- every money amount on the line ("12345c" in the fake game)
+    local out = {} for c in line:gmatch("(%d+)c") do out[#out + 1] = tonumber(c) end return out
+  end
+  local STATES = { "fresh", "stale", "expired", "held", "sold", "off" }
+  for id, who in pairs(items) do
+    for _, state in ipairs(STATES) do
+      local copper = 1000 + id % 5000
+      W.prices[id], W.ages[id], W.bags[id], W.sell[id] = copper * 4, state == "stale" and 4 or 0, state == "held" and 3 or nil, 2500
+      ns.db.auctions, ns.db.resaleCheck = {}, state ~= "off"
+      if state == "expired" or state == "off" then ns.NoteAuctionMail("expired", id, 4, nil, 5000) end
+      if state == "sold" then ns.NoteAuctionMail("sold", id, 1, { copper * 2 }, 5000) end
+      local e = { kind = "vendor", sale = true, forAlt = "sale", itemID = id, copper = copper, who = who,
+        recipe = ns.RecipeFromItemName(S.items[id][1]), name = S.items[id][1], prof = "Sweep", bind = "equip" }
+      ns.AddMargin(e)
+      local line = ns._SubLine(e)
+      local tag = state .. " " .. tostring(e.recipe) .. ": "
+      local buys = line:find("buy from", 1, true) ~= nil
+      if state == "fresh" and not (buys and line:find("make ~", 1, true)) then Problem(tag .. "should suggest, about: " .. line) end
+      if (state == "stale" or state == "expired") and (buys or line:find("make", 1, true) or not ns.ResaleWhy(e)) then Problem(tag .. "no promise, and why: " .. line) end
+      if state == "held" and (buys or not line:find("you have 3", 1, true)) then Problem(tag .. "what you have, never buy more: " .. line) end
+      if state == "sold" and not (e.marginHigh and e.margin < e.marginHigh and line:find(" to ", 1, true)) then Problem(tag .. "a range from your sale: " .. line) end
+      if state == "off" and (not buys or line:find("~", 1, true)) then Problem(tag .. "off: as before: " .. line) end
+      if state ~= "off" then
+        for _, c in ipairs(Cents(line)) do
+          if c >= 100 and c % 100 ~= 0 and c ~= W.sell[id] then Problem(tag .. "more precise than the data: " .. line) break end
+        end
+      end
+      checked = checked + 1
+    end
+    W.prices[id], W.ages[id], W.bags[id], W.sell[id] = nil, nil, nil, nil
+  end
+  -- on the card: each state's row has a tooltip with our lines
+  local saved = ns.IsKnown
+  ns.IsKnown = function() return true end
+  for _, state in ipairs(STATES) do
+    for id in pairs(items) do W.prices[id] = 10000000 end
+    ns.db.auctions, ns.db.resaleCheck, ns.db.saleMin = {}, state ~= "off", 1
+    local list = ns.Errands(1453, "Stormwind City")
+    for _, e in ipairs(list) do
+      if e.sale and e.itemID then
+        if state == "stale" then W.ages[e.itemID] = 4 end
+        if state == "held" then W.bags[e.itemID] = 2 end
+        if state == "expired" then ns.NoteAuctionMail("expired", e.itemID, 2, nil, 5000) end
+        if state == "sold" then ns.NoteAuctionMail("sold", e.itemID, 1, { (e.copper or 1000) * 2 }, 5000) end
+      end
+    end
+    list = ns.Errands(1453, "Stormwind City")
+    local sales = {}
+    for _, e in ipairs(list) do if e.sale then sales[#sales + 1] = e end end
+    if #sales == 0 then Problem(state .. ": no resale rows in Stormwind") end
+    ns.ShowCard(sales, "Stormwind City")
+    ns._ShowAll(true)
+    for _, r in ipairs(ns._Rows()) do
+      if r.errand and not r.variants then
+        local tt = FakeTooltip({})
+        r:GetScript("OnEnter")(r)
+        if not (tt.shown and #tt.lines >= 3 and tt.Text():find("Click for a waypoint", 1, true)) then
+          Problem(state .. " card row " .. tostring(r.errand.recipe) .. ": no tooltip (" .. tt.Text() .. ")")
+        end
+        r:GetScript("OnLeave")(r)
+        tt.Restore()
+        checked = checked + 1
+      end
+    end
+    ns._ShowAll(false)
+    ns.HideAll()
+    W.ages, W.bags = {}, {}
+  end
+  ns.IsKnown = saved
+  W.Restore()
+  return problems, checked
+end
+do
+  local problems, checked = ResaleSweep(ns.SEED)
+  assert(#problems == 0, #problems .. "+ resale rows break the rules:\n" .. table.concat(problems, "\n"))
+  print("RESALE SWEEP PASSED: " .. checked .. " states checked")
+end
+
 function AuditData(S, csvPath)
   local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering",
     [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining", [182]="Herbalism", [393]="Skinning" }

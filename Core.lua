@@ -49,6 +49,8 @@ local DEFAULTS = {
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     trainerMakes = true,    -- trainer recipes show what they make: its icon, and its tooltip with the reagents
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
+    resaleCheck = true,     -- ...checked against the price's age, your own sold and expired auctions, and what you hold (issue #33)
+    auctions = {},          -- [itemID] = { { kind = "sold"|"expired", n, prices, exp, at } }: the auction house's mail, as seen
     showUncollected = true, -- the Collections journal shows what you haven't collected (Collections.lua)
     watchProfs = {},        -- professions none of your characters have, watched anyway
     profOff = {},           -- [profession] = true to leave it out
@@ -787,6 +789,15 @@ function ns.AuctionPrice(itemID)
     return type(price) == "number" and price > 0 and price or nil
 end
 
+-- How many days old Auctionator's price is (0: today), or nil when it can't say
+function ns.AuctionAge(itemID)
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    if not (api and api.GetAuctionAgeByItemID and type(itemID) == "number") then return nil end
+    local ok, age = pcall(api.GetAuctionAgeByItemID, "One More Thing", itemID)
+    age = ok and Clean(age) or nil
+    return type(age) == "number" and age >= 0 and age or nil
+end
+
 -- A vendor recipe you could resell: what it fetches on the AH after the 5% cut, minus what it
 -- costs here. Only for recipes that don't bind and cost plain gold; only when it's a gain.
 local AH_CUT = 0.05
@@ -866,6 +877,85 @@ function ns.AddMargin(e)
     if not ah then return end
     local net = math.floor(ah * (1 - AH_CUT)) - e.copper
     if net > 0 then e.ahPrice, e.margin = ah, net end
+    ns.ResaleCheck(e, ah)
+end
+
+-- Resale advice you can trust with your gold (Paula, Dec 14, issue #33: six Schematic: Thorium
+-- Grenade expired while the card said "make 5g 88s" from one old price). One price isn't enough:
+--   the price's age: older than about a day, it's said and not counted as worth reselling;
+--   your own results first: recent auctions that expired with none sold stop the suggestion;
+--   what you hold: copies in your bags, bank or mail are said, with what to do, never "buy more";
+--   what you've sold it for: the margin becomes a range, and the minimum uses its low end.
+local RESALE_RECENT = 14 * 86400   -- (your auctions from the last two weeks count)
+local STALE_DAYS = 1               -- (Auctionator's age in days: 0 today, 1 yesterday)
+function ns.AuctionHistory(itemID)
+    local out = { sold = 0, expired = 0, prices = {} }
+    local h = db and db.auctions and db.auctions[itemID]
+    if type(h) ~= "table" then return out end
+    local now = time and time() or 0
+    for _, ev in ipairs(h) do
+        if now - (ev.at or 0) <= RESALE_RECENT then
+            if ev.kind == "expired" then out.expired = out.expired + (ev.n or 1)
+            elseif ev.kind == "sold" then
+                out.sold = out.sold + (ev.n or 1)
+                for _, p in ipairs(ev.prices or {}) do out.prices[#out.prices + 1] = p end
+            end
+        end
+    end
+    return out
+end
+-- What you hold of it on this character: bags, bank and mail
+function ns.HeldCount(itemID)
+    local n = 0
+    if C_Item and C_Item.GetItemCount then
+        local ok, v = pcall(C_Item.GetItemCount, itemID, true); v = ok and Clean(v)
+        if type(v) == "number" then n = v end
+    elseif GetItemCount then
+        local ok, v = pcall(GetItemCount, itemID, true); v = ok and Clean(v)
+        if type(v) == "number" then n = v end
+    end
+    local mail = ns.me and type(ns.me.inMail) == "table" and ns.me.inMail[itemID]
+    return n + (type(mail) == "number" and mail or 0)
+end
+-- What a vendor pays for one, or nil
+function ns.VendorPrice(itemID)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not getInfo then return nil end
+    local ok, v = pcall(function() return select(11, getInfo(itemID)) end)
+    v = ok and Clean(v) or nil
+    return type(v) == "number" and v > 0 and v or nil
+end
+function ns.ResaleCheck(e, ah)
+    if not (db and db.resaleCheck and e and e.kind == "vendor" and e.itemID and ah) then return end
+    e.about = true                                     -- never more precise than one scan
+    local age = ns.AuctionAge(e.itemID)
+    if age and age > STALE_DAYS then e.priceAge, e.noBuy = age, "stale" end
+    local hist = ns.AuctionHistory(e.itemID)
+    if hist.expired > 0 and hist.sold == 0 then e.ownExpired, e.noBuy = hist.expired, "expired" end
+    -- what you've sold it for: a range, its low end for the minimum
+    if #hist.prices > 0 and e.copper then
+        local lo, hi = ah, ah
+        for _, p in ipairs(hist.prices) do lo, hi = math.min(lo, p), math.max(hi, p) end
+        local netLo = math.floor(lo * (1 - AH_CUT)) - e.copper
+        local netHi = math.floor(hi * (1 - AH_CUT)) - e.copper
+        e.margin = netLo > 0 and netLo or nil
+        e.marginHigh = (e.margin and netHi > netLo) and netHi or nil
+        e.ahPrice = e.margin and ah or nil
+    end
+    if e.sale then
+        local held = ns.HeldCount(e.itemID)
+        if held > 0 then
+            e.held, e.heldExpired = held, hist.expired > 0 or nil
+            e.relist = not e.noBuy and ah or nil
+            e.vendorPrice = ns.VendorPrice(e.itemID)
+        end
+    end
+end
+-- "about 5g 89s": to the silver, never more precise than the data
+function ns.About(copper)
+    if type(copper) ~= "number" then return nil end
+    if copper >= 100 then copper = math.floor(copper / 100 + 0.5) * 100 end
+    return copper
 end
 
 -- "12% drop"
@@ -1534,7 +1624,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     do
         local kept = { unread = list.unread }
         for _, e in ipairs(list) do
-            if not e.sale or (e.margin and e.margin >= (db.saleMin or 0)) then kept[#kept + 1] = e end
+            -- (copies you hold: said whatever the margin, so the card never says "buy more")
+            if not e.sale or e.held or (e.margin and e.margin >= (db.saleMin or 0)) then kept[#kept + 1] = e end
         end
         list = kept
     end
@@ -1612,7 +1703,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             or (e.newChar or e.sale) and best["later:" .. name]
             or e.sale and best["new:" .. name]
         if covered then
-            if e.sale and e.margin and not covered.resale then covered.resale = e.margin end
+            if e.sale and e.margin and not (e.noBuy or e.held) and not covered.resale then
+                covered.resale, covered.resaleAbout = e.margin, e.about
+            end
         else
             unique[#unique + 1] = e
         end
@@ -2484,18 +2577,73 @@ local function SubjectItem(subject, format)
     local pattern = "^" .. escaped .. "$"
     return subject:match(pattern)
 end
+-- A recipe item's id from its name (the auction house's mail names the item, nothing more)
+local itemByName
+local function ItemIDByName(name)
+    local S = ns.SEED
+    if type(name) ~= "string" or not (S and S.items) then return nil end
+    if not itemByName then
+        itemByName = {}
+        for id, it in pairs(S.items) do
+            local k = type(it[1]) == "string" and it[1]:lower()
+            if k and (not itemByName[k] or id < itemByName[k]) then itemByName[k] = id end
+        end
+    end
+    return itemByName[name:lower()]
+end
+-- The auction house's mail, kept as what happened to each item (issue #33). A mail is seen
+-- every time the mailbox opens, so it's matched by when it leaves the mailbox (that doesn't
+-- change): the same mail never counts twice, and taking it out doesn't forget it.
+local MAIL_SAME = 3600
+function ns.NoteAuctionMail(kind, itemID, n, prices, expires)
+    if not (db and type(itemID) == "number" and n and n > 0) then return end
+    if type(db.auctions) ~= "table" then db.auctions = {} end
+    local now = time and time() or 0
+    local h = db.auctions[itemID] or {}
+    db.auctions[itemID] = h
+    for _, ev in ipairs(h) do
+        if ev.kind == kind and math.abs((ev.exp or 0) - expires) <= MAIL_SAME then
+            if n > (ev.n or 0) then ev.n, ev.prices = n, prices or ev.prices end
+            return
+        end
+    end
+    h[#h + 1] = { kind = kind, n = n, prices = prices, exp = expires, at = now }
+    -- small: a month, and the last 20
+    for i = #h, 1, -1 do if now - (h[i].at or 0) > 30 * 86400 then table.remove(h, i) end end
+    while #h > 20 do table.remove(h, 1) end
+end
+
 function ns.OnInbox()
     if not GetInboxNumItems then return end
-    local inMail = {}
+    local inMail, held, seen = {}, {}, {}
+    local now = time and time() or 0
     local okN, count = pcall(GetInboxNumItems)
     for i = 1, (okN and Clean(count) or 0) do
         -- the auction house's own mail: sold (with the price on its invoice), or expired
-        local okH, _, _, _, subject = pcall(GetInboxHeaderInfo, i)
+        local okH, _, _, _, subject, _, _, daysLeft = pcall(GetInboxHeaderInfo, i)
         subject = okH and Clean(subject)
+        daysLeft = okH and Clean(daysLeft)
         local soldName = SubjectItem(subject, AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s")
         local expiredName = SubjectItem(subject, AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s")
+        local firstID
+        for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+            local ok, link = pcall(GetInboxItemLink, i, a)
+            link = ok and Clean(link)
+            local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+            if id then
+                inMail[id] = true
+                firstID = firstID or id
+                local n = 1
+                if GetInboxItem then
+                    local okC, _, _, _, c = pcall(GetInboxItem, i, a)
+                    c = okC and Clean(c)
+                    if type(c) == "number" and c > 0 then n = c end
+                end
+                held[id] = (held[id] or 0) + n
+            end
+        end
+        local price
         if soldName then
-            local price
             if GetInboxInvoiceInfo then
                 local okI, kind, _, _, bid, buyout = pcall(GetInboxInvoiceInfo, i)
                 if okI and Clean(kind) == "seller" then price = (Clean(buyout) or 0) > 0 and buyout or bid end
@@ -2504,13 +2652,23 @@ function ns.OnInbox()
         elseif expiredName then
             ns.OnAuctionExpired(nil, expiredName)
         end
-        for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
-            local ok, link = pcall(GetInboxItemLink, i, a)
-            link = ok and Clean(link)
-            local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
-            if id then inMail[id] = true end
+        -- this item's sold and expired mail, grouped by when it leaves the mailbox
+        local kind = soldName and "sold" or expiredName and "expired"
+        local itemID = kind and (kind == "expired" and firstID or ItemIDByName(soldName or expiredName))
+        if itemID then
+            local expires = now + (type(daysLeft) == "number" and daysLeft * 86400 or 0)
+            local g
+            for _, s in ipairs(seen) do
+                if s.kind == kind and s.id == itemID and math.abs(s.exp - expires) <= MAIL_SAME then g = s break end
+            end
+            if not g then g = { kind = kind, id = itemID, exp = expires, n = 0, prices = {} }; seen[#seen + 1] = g end
+            g.n = g.n + 1
+            price = tonumber(Clean(price))
+            if price and price > 0 then g.prices[#g.prices + 1] = price end
         end
     end
+    for _, g in ipairs(seen) do ns.NoteAuctionMail(g.kind, g.id, g.n, #g.prices > 0 and g.prices or nil, g.exp) end
+    if ns.me then ns.me.inMail = held end
     ns.ObserveSent(inMail)
 end
 
