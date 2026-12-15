@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Long recipe and vendor names stay inside the card. A line too long for its space now ends with "…", and pointing at the row shows all of it. When a place has a bit of everything, the summary under the title takes a third line instead of running out of room (thanks, Paula).
+
 ## v0.10.17
 
 - Pointing at a recipe on the card shows two tooltips, like the trainer window: the recipe itself, with its reagents at the top and who teaches or sells it, and what it makes beside it, with every line your other addons add there. Recipes you buy or loot already show what they make in their own tooltip, so they keep just that one. When the game hasn't loaded what a recipe makes yet, the recipe shows right away and the second tooltip joins it a moment later. The setting is now "Recipes: show what they make"; untick it for the recipe's tooltip alone (thanks, CookieCurse).
