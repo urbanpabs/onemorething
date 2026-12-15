@@ -2797,7 +2797,7 @@ local function OnEvent(self, event, arg1)
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED",
             "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "MERCHANT_SHOW", "TRAINER_SHOW", "TRAINER_UPDATE",
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
-            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT",
+            "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "CHAT_MSG_LOOT",
             "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED", "NEW_AUCTION_UPDATE", "MAIL_INBOX_UPDATE",
             "MERCHANT_UPDATE", "BANKFRAME_OPENED", "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED",
             "GET_ITEM_INFO_RECEIVED" }) do
@@ -2840,7 +2840,8 @@ local function OnEvent(self, event, arg1)
                 if ns.RefreshCard then ns.RefreshCard() end
             end
         end
-    elseif event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+    elseif event == "SKILL_LINES_CHANGED" or event == "LEARNED_SPELL_IN_TAB" or event == "LEARNED_SPELL_IN_SKILL_LINE" then
+        -- (Forever's client has the 11.0 name, LEARNED_SPELL_IN_SKILL_LINE; older clients the other, #41)
         C_Timer.After(1, function()
             ns.DetectKnown(); ns.SnapshotCharacter(); ns.CapNudge()
             if ns.RefreshCard then ns.RefreshCard() end
