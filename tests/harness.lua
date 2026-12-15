@@ -2838,8 +2838,10 @@ end
 -- a Show() after that draws nothing. `known` = { items = { [id] = { name, lines... } }, spells = {...} }.
 -- Item tooltips run the addon's row hook (TooltipDataProcessor) after the game's lines, like the client.
 -- Returns the tooltip's state; call :Restore() when done. Reuse it for any tooltip test.
-function FakeTooltip(known)
+-- `target` (optional): another tooltip frame to fake the same way (the "what it makes" tooltip, #30).
+function FakeTooltip(known, target)
   known = known or {}
+  local TT = target or GameTooltip
   local tt = { lines = {} }
   local m = {}
   local function Drop() tt.lines, tt.owner, tt.shown, tt.kind, tt.id = {}, nil, false, nil, nil end
@@ -2857,7 +2859,7 @@ function FakeTooltip(known)
       if not data then Drop() return end
       tt.lines, tt.kind, tt.id = {}, kind, id
       for _, l in ipairs(type(data) == "table" and data or { data }) do tt.lines[#tt.lines + 1] = l end
-      local add = kind == "items" and ns.rowTooltipHook and tt.owner and rawget(tt.owner, "omtLines")
+      local add = kind == "items" and TT == GameTooltip and ns.rowTooltipHook and tt.owner and rawget(tt.owner, "omtLines")
       if type(add) == "function" then add(GameTooltip) end
     end
   end
@@ -2870,8 +2872,10 @@ function FakeTooltip(known)
   m.Show = function() tt.shown = tt.owner ~= nil and #tt.lines > 0 end
   m.Hide = function() Drop() end
   m.IsShown = function() return tt.shown end
-  for k, f in pairs(m) do rawset(GameTooltip, k, f) end
-  function tt.Restore() for k in pairs(m) do rawset(GameTooltip, k, nil) end end
+  m.ClearAllPoints = function() tt.anchor = nil end
+  m.SetPoint = function(_, point, rel, relPoint) tt.anchor = { point, rel, relPoint } end
+  for k, f in pairs(m) do rawset(TT, k, f) end
+  function tt.Restore() for k in pairs(m) do rawset(TT, k, nil) end end
   function tt.Text() return table.concat(tt.lines, "\n") end
   return tt
 end
@@ -2980,23 +2984,25 @@ do
     assert(e.learnID, what .. ": knows the recipe's spell")
     assert(e.reagents and #e.reagents == 2, what .. ": its reagents")
 
-    -- hovering it: the Crab Cake's own tooltip, then who teaches it, the reagents and our lines
+    -- hovering it: the recipe with who teaches it, the reagents and our lines; the Crab Cake's own
+    -- tooltip beside it (issue #30 made that a second tooltip)
     for _, hook in ipairs({ false, true }) do
       local hookWas = ns.rowTooltipHook
       ns.rowTooltipHook = hook or nil
       for _, cached in ipairs({ true, false }) do
-        local tt = FakeTooltip({ items = cached and { [2683] = { "Crab Cake", "Use: Restores 294 health." } } or {} })
+        local tt = FakeTooltip({})
+        local mt = FakeTooltip({ items = cached and { [2683] = { "Crab Cake", "Use: Restores 294 health." } } or {} }, ns.MakesTooltip())
         ns.ShowCard({ e }, "Goldshire")
         local row = HoverRow("Crab Cake")
         local text = tt.Text()
         local why = what .. (hook and ", hook" or "") .. (cached and "" or ", item not loaded") .. ": " .. text
         assert(tt.shown and tt.owner == row and tt.lines[1] == "Crab Cake", "a tooltip naming it: " .. why)
-        if cached then assert(text:find("Use: Restores", 1, true), "the item's own tooltip: " .. why) end
+        if cached then assert(mt.shown and mt.Text():find("Use: Restores", 1, true), "the item's own tooltip beside it: " .. why) end
         assert(text:find("Taught by Tomas", 1, true), "who teaches it: " .. why)
-        if cached then assert(text:find("Reagents: Crawler Meat, Mild Spices", 1, true), "the reagents: " .. why) end
+        assert(text:find("Reagents: Crawler Meat, Mild Spices", 1, true), "the reagents: " .. why)
         assert(text:find("Click for a waypoint", 1, true), "our lines: " .. why)
         row:GetScript("OnLeave")(row)
-        tt.Restore()
+        tt.Restore(); mt.Restore()
       end
       ns.rowTooltipHook = hookWas
     end
@@ -3168,7 +3174,7 @@ function RowSweep(S)
   for _, q in pairs(S.quests) do for _, r in ipairs(q[6]) do tipKnown.spells[r[4]] = { r[7], "Reagents: something" } end end
   local tt = FakeTooltip(tipKnown); tt.Restore()
   local SOURCE = { trainer = "Taught by ", vendor = "Sold by ", drop = "Dropped by ", quest = "Quest: " }
-  local problems, rowsSeen, entries = {}, 0, 0
+  local problems, rowsSeen, entries, beside = {}, 0, 0, 0
   local function Problem(s) if #problems < 25 then problems[#problems + 1] = s end end
   local function Try(kind, npc, name, faction, spot, want)
     UnitFactionGroup = function() return faction == "H" and "Horde" or "Alliance" end
@@ -3212,23 +3218,34 @@ function RowSweep(S)
           rowsSeen = rowsSeen + 1
           -- the game knows the recipe: its own tooltip, with our lines
           tt = FakeTooltip(tipKnown)
+          local mt = FakeTooltip(tipKnown, ns.MakesTooltip())
           r:GetScript("OnEnter")(r)
           local text = tt.Text()
+          -- what it makes, beside it (#30): a trainer recipe the data knows the product of; never a
+          -- second copy beside a recipe item, whose own tooltip shows it
+          if e.product and not e.itemID then
+            if not (mt.shown and mt.owner == r and mt.kind == "items" and mt.id == e.product and #mt.lines >= 2) then
+              Problem(e.kind .. " row " .. tostring(e.recipe) .. ": what it makes isn't beside it (" .. mt.Text() .. ")")
+            else beside = beside + 1 end
+          elseif mt.shown then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": a second tooltip it shouldn't have (" .. mt.Text() .. ")") end
           if not (tt.shown and tt.owner == r and #tt.lines >= 3) then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": no tooltip (" .. text .. ")")
           elseif not (tt.kind and tt.id) then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": only our own lines, not the game's (" .. text .. ")")
           elseif not text:find("Click for a waypoint", 1, true) then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": our lines are missing") end
           r:GetScript("OnLeave")(r)
-          tt.Restore()
+          if mt.shown then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": what it makes stays up after leaving the row") end
+          tt.Restore(); mt.Restore()
           -- the game doesn't know it (an old id, nothing cached yet): still a tooltip that names it and says where from
           tt = FakeTooltip({})
+          mt = FakeTooltip({}, ns.MakesTooltip())
           r:GetScript("OnEnter")(r)
           text = tt.Text()
+          if mt.shown then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": an empty tooltip beside it when the game doesn't know the item") end
           local from = e.kind == "quest" and "Quest: " .. tostring(e.quest) or SOURCE[e.kind] .. tostring(e.who)
           if not (tt.shown and tt.owner == r and tt.lines[1] == e.recipe and text:find(from, 1, true)) then
             Problem(e.kind .. " row " .. tostring(e.recipe) .. ", the game not knowing it: needs its name and \"" .. from .. "\" (" .. text .. ")")
           end
           r:GetScript("OnLeave")(r)
-          tt.Restore()
+          tt.Restore(); mt.Restore()
         end
       end
     end
@@ -3275,12 +3292,127 @@ function RowSweep(S)
   ns._ShowAll(false)
   ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
     db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes, db.ignored, db.pins, db.profOff, ns.IsKnown = unpack(saved, 1, 17)
-  return problems, entries, rowsSeen
+  return problems, entries, rowsSeen, beside
 end
 do
-  local problems, entries, rowsSeen = RowSweep(ns.SEED)
+  local problems, entries, rowsSeen, beside = RowSweep(ns.SEED)
   assert(#problems == 0, #problems .. "+ rows break the row contract:\n" .. table.concat(problems, "\n"))
-  print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered")
+  assert(beside > 1000, "trainer rows show what they make beside them: " .. beside)
+  print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered, " .. beside .. " with what they make beside them")
+end
+
+-- CookieCurse on CurseForge, Dec 14 (issue #30): "at a trainer the mouseover pops both tooltips, the
+-- recipe and the finished product. That would be ideal for all your results." Every recipe row: the
+-- recipe's tooltip (reagents at the top, our lines with it) and what it makes beside it, in a tooltip
+-- of its own so other addons' lines show there. Recipe items already show what they make: no second
+-- copy. Not loaded yet: the recipe at once, what it makes when the game has it.
+do
+  local savedItem = C_Item
+  local cachedNow = {}
+  local requested = {}
+  C_Item = {
+    GetItemIconByID = function(id) return 500000 + id end,
+    GetItemNameByID = function(id) return ({ [2674] = "Crawler Meat", [2678] = "Mild Spices" })[id] end,
+    IsItemDataCachedByID = function(id) return cachedNow[id] ~= false end,
+    RequestLoadItemDataByID = function(id) requested[id] = true end,
+  }
+  local GAME = {
+    spells = { [2541] = { "Crab Cake", "Reagents: Crawler Meat, Mild Spices", "Bake a crab cake." } },
+    items = { [2683] = { "Crab Cake", "Use: Restores 294 health.", "Sells for 1s (another addon's line)" },
+      [728] = { "Recipe: Westfall Stew", "Use: Teaches you how to cook Westfall Stew.", "Westfall Stew", "Use: Restores health." } },
+  }
+  local function Row(t) t.mapID, t.x, t.y, t.ready, t.rank = 1429, 0.44, 0.66, true, 80; t.ignoreKey = "i30" .. t.recipe; return t end
+  local TRAINER = Row({ kind = "trainer", recipe = "Crab Cake", prof = "Cooking", req = 75, learnID = 2541, who = "Tomas",
+    product = 2683, reagents = { { id = 2674, count = 1 }, { id = 2678, count = 1 } }, icon = 502683 })
+  local VENDOR = Row({ kind = "vendor", recipe = "Westfall Stew", name = "Recipe: Westfall Stew", prof = "Cooking", req = 75, itemID = 728, who = "Kendor Kabonka" })
+  local DROP = Row({ kind = "drop", recipe = "Westfall Stew", name = "Recipe: Westfall Stew", prof = "Cooking", req = 75, itemID = 728, who = "A Mob" })
+  local QUEST = Row({ kind = "quest", recipe = "Crab Cake", prof = "Cooking", req = 75, learnID = 2541, who = "Someone", quest = "Crabby" })
+  local function Hover(e, name, game)
+    local tt = FakeTooltip(game or GAME)
+    local mt = FakeTooltip(game or GAME, ns.MakesTooltip())
+    ns.ShowCard({ e }, "Goldshire")
+    local row = HoverRow(name)
+    return tt, mt, row
+  end
+  assert(ns.MakesTooltip() and ns.MakesTooltip() == _G.OneMoreThingMakesTooltip, "a tooltip of its own, named, for other addons")
+
+  for _, hook in ipairs({ false, true }) do
+    local hookWas = ns.rowTooltipHook
+    ns.rowTooltipHook = hook or nil
+    local how = hook and " (row hook)" or ""
+    -- a trainer recipe: the recipe spell's tooltip with our lines, and the crafted item beside it
+    local tt, mt, row = Hover(TRAINER, "Crab Cake")
+    assert(tt.shown and tt.owner == row and tt.kind == "spells" and tt.id == 2541, "the recipe's own tooltip" .. how .. ": " .. tt.Text())
+    assert(tt.lines[2] == "Reagents: Crawler Meat, Mild Spices", "reagents at the top, the game's" .. how)
+    assert(tt.Text():find("Taught by Tomas", 1, true) and tt.Text():find("Click for a waypoint", 1, true), "our lines on the recipe" .. how)
+    assert(mt.shown and mt.owner == row and mt.kind == "items" and mt.id == 2683, "what it makes beside it" .. how .. ": " .. mt.Text())
+    assert(mt.Text():find("another addon's line", 1, true), "the item's full tooltip, other addons' lines too" .. how)
+    assert(not mt.Text():find("Click for a waypoint", 1, true), "our lines stay on the recipe" .. how)
+    assert(mt.anchor and mt.anchor[1] == "TOPLEFT" and mt.anchor[2] == GameTooltip and mt.anchor[3] == "TOPRIGHT", "beside the recipe's tooltip" .. how)
+    row:GetScript("OnLeave")(row)
+    assert(not mt.shown, "leaving the row hides both" .. how)
+    tt.Restore(); mt.Restore()
+
+    -- vendor and drop recipes: the recipe item's tooltip, which already shows what it makes: no second copy
+    for _, e in ipairs({ VENDOR, DROP }) do
+      tt, mt, row = Hover(e, "Westfall Stew")
+      assert(tt.shown and tt.kind == "items" and tt.id == 728 and tt.Text():find("Click for a waypoint", 1, true), e.kind .. ": the recipe item" .. how)
+      assert(not mt.shown, e.kind .. ": what it makes isn't shown twice" .. how)
+      row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
+    end
+    -- a quest that teaches the recipe directly: the recipe spell, and where it's from
+    tt, mt, row = Hover(QUEST, "Crab Cake")
+    assert(tt.shown and tt.kind == "spells" and tt.Text():find("Quest: Crabby, from Someone", 1, true), "quest: the recipe and its quest" .. how .. ": " .. tt.Text())
+    row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
+
+    -- the game doesn't know the recipe spell: our plain recipe with the reagents, what it makes still beside it
+    tt, mt, row = Hover(TRAINER, "Crab Cake", { items = GAME.items })
+    assert(tt.shown and tt.lines[1] == "Crab Cake" and tt.Text():find("Reagents: Crawler Meat, Mild Spices", 1, true), "unknown spell: still the recipe and reagents" .. how)
+    assert(mt.shown and mt.id == 2683, "unknown spell: what it makes beside it" .. how)
+    row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
+
+    -- what it makes isn't loaded yet: the recipe at once, and the item joins it when the game has it
+    cachedNow[2683] = false; requested = {}
+    tt, mt, row = Hover(TRAINER, "Crab Cake")
+    assert(tt.shown and tt.kind == "spells", "not loaded: the recipe at once" .. how)
+    assert(not mt.shown and requested[2683], "not loaded: nothing empty beside it, and the game is asked for it" .. how)
+    cachedNow[2683] = nil
+    OnEvent(eventFrame, "GET_ITEM_INFO_RECEIVED", 9999, true)
+    assert(not mt.shown, "another item loading changes nothing" .. how)
+    OnEvent(eventFrame, "GET_ITEM_INFO_RECEIVED", 2683, true)
+    assert(mt.shown and mt.id == 2683 and mt.owner == row, "loaded: what it makes joins the recipe" .. how)
+    row:GetScript("OnLeave")(row)
+    -- loaded after you've moved on: nothing pops up
+    cachedNow[2683] = false
+    row = HoverRow("Crab Cake"); row:GetScript("OnLeave")(row)
+    cachedNow[2683] = nil
+    OnEvent(eventFrame, "GET_ITEM_INFO_RECEIVED", 2683, true)
+    assert(not mt.shown, "loaded after leaving the row: nothing shows" .. how)
+    tt.Restore(); mt.Restore()
+    ns.rowTooltipHook = hookWas
+  end
+
+  -- turned off: the recipe's tooltip alone
+  ns.db.trainerMakes = false
+  local tt, mt, row = Hover(TRAINER, "Crab Cake")
+  assert(tt.shown and tt.kind == "spells" and not mt.shown, "off: the recipe alone")
+  row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
+  ns.db.trainerMakes = true
+  -- the setting's words say what it does now
+  assert(ns.SettingsLayout.makes.label._text == "Recipes: show what they make", "the setting covers every recipe row: " .. tostring(ns.SettingsLayout.makes.label._text))
+
+  -- guards: the game can't make the second tooltip, or has no cache check: no errors, the recipe still shows
+  local errorsBefore = #UNEXPECTED_ERRORS + #(ns.db.errors or {})
+  C_Item.IsItemDataCachedByID = nil
+  tt = FakeTooltip(GAME)
+  local bare = ns.MakesTooltip()
+  ns.ShowCard({ TRAINER }, "Goldshire")
+  row = HoverRow("Crab Cake")     -- (the bare frame has no tooltip methods: skipped)
+  assert(tt.shown and tt.kind == "spells", "no second tooltip possible: the recipe still shows")
+  row:GetScript("OnLeave")(row); tt.Restore()
+  assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors without the second tooltip's functions")
+  C_Item = savedItem
+  print("ISSUE 30 PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

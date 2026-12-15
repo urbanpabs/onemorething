@@ -2640,7 +2640,8 @@ local function OnEvent(self, event, arg1)
             "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
             "CHAT_MSG_SYSTEM", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_TAB", "CHAT_MSG_LOOT",
             "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED", "NEW_AUCTION_UPDATE", "MAIL_INBOX_UPDATE",
-            "MERCHANT_UPDATE", "BANKFRAME_OPENED", "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED" }) do
+            "MERCHANT_UPDATE", "BANKFRAME_OPENED", "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED",
+            "GET_ITEM_INFO_RECEIVED" }) do
             pcall(self.RegisterEvent, self, e)
         end
         ns.HookRecipeTooltips()
@@ -2654,7 +2655,10 @@ local function OnEvent(self, event, arg1)
         return
     end
 
-    if event == "MERCHANT_SHOW" then
+    if event == "GET_ITEM_INFO_RECEIVED" then
+        -- an item the game just loaded: what a hovered trainer recipe makes (issue #30)
+        if ns.OnItemLoaded then ns.OnItemLoaded(Clean(arg1)) end
+    elseif event == "MERCHANT_SHOW" then
         C_Timer.After(0.3, ns.ScanMerchant)   -- give the item list a moment to fill
     elseif event == "TRAINER_SHOW" then
         -- The list can arrive a moment after the window opens: look a few times
