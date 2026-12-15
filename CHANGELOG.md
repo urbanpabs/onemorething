@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The recipe data is refreshed from ForeverDB's latest: 17 more creatures that drop recipes and about 40 recipes newly found in Forever, and vendor prices are the ones players actually saw in Forever (thanks, ForeverDB by Fatedfr).
 - When you learn a new spell or rank, the card notices right away through the signal Forever's game client actually sends, and drops what you just learned. Every game function and event the addon uses is now checked against Blizzard's own documentation for Forever before each release, so a call the game doesn't have is caught in testing, not in your chat window (thanks, Paula).
 - The settings page speaks German, Spanish and French when your game does, the first step toward the whole addon in your language (the card comes next). These are draft translations: native speakers, please tell us what reads oddly through the Community feedback form, and we'll credit you. Prefer English? Tick "Show it in English" under More options. The "Check price age and my sales" setting's name is shorter too, so it no longer gets cut off (thanks, Paula).
 
