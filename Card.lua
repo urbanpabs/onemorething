@@ -137,6 +137,70 @@ local function GameTip(owner, method, id)
     return false
 end
 
+-- Does the game's tooltip have a line starting with this? (Its own "Reagents:" line, say.) Lines
+-- can be secret on Forever: those count as no.
+local function TipHasLine(pattern)
+    local name = GameTooltip.GetName and GameTooltip:GetName()
+    local n = GameTooltip.NumLines and GameTooltip:NumLines() or 0
+    if type(name) ~= "string" then return false end
+    for i = 1, n do
+        local fs = _G[name .. "TextLeft" .. i]
+        local ok, text = pcall(function() return fs and fs:GetText() end)
+        if ok and type(text) == "string" and not (issecretvalue and issecretvalue(text)) and text:find(pattern) then return true end
+    end
+    return false
+end
+
+-- What a trainer recipe makes, in a second tooltip beside the recipe's (issue #30, CookieCurse: the
+-- trainer window shows both). A GameTooltip of its own, so other addons add their lines to it as they
+-- do to any item tooltip. Not loaded yet: the recipe shows at once, and this joins it when the game
+-- has the item (GET_ITEM_INFO_RECEIVED). Never an empty tooltip.
+local makesTip, makesWaiting
+function ns.MakesTooltip()
+    if makesTip == nil then
+        local ok, tip = pcall(CreateFrame, "GameTooltip", "OneMoreThingMakesTooltip", UIParent, "GameTooltipTemplate")
+        makesTip = ok and tip or false
+    end
+    return makesTip or nil
+end
+local function ItemLoaded(itemID)
+    if C_Item and C_Item.IsItemDataCachedByID then
+        local ok, v = pcall(C_Item.IsItemDataCachedByID, itemID)
+        if ok and v ~= nil and not (issecretvalue and issecretvalue(v)) then return v == true end
+    end
+    return true   -- the game can't say: ask for the tooltip, which says nothing when it doesn't know it
+end
+local function HideMakes()
+    makesWaiting = nil
+    if makesTip and makesTip.Hide then makesTip:Hide() end
+end
+local function ShowMakes(owner, itemID)
+    makesWaiting = nil
+    if not (ns.db and ns.db.trainerMakes) then return false end
+    local tip = ns.MakesTooltip()
+    if not (tip and tip.SetOwner and tip.SetItemByID and tip.NumLines and tip.Show) then return false end
+    if not ItemLoaded(itemID) then
+        makesWaiting = { owner = owner, itemID = itemID }
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+        return false
+    end
+    tip:SetOwner(owner, "ANCHOR_NONE")
+    if tip.ClearAllPoints then tip:ClearAllPoints() end
+    tip:SetPoint("TOPLEFT", GameTooltip, "TOPRIGHT", 2, 0)
+    local ok = pcall(tip.SetItemByID, tip, itemID)
+    local owned = not tip.IsOwned or tip:IsOwned(owner)
+    if ok and owned and tip:NumLines() > 0 then tip:Show() return true end
+    tip:Hide()
+    return false
+end
+-- The game loaded an item: if it's what the row we're pointing at makes, show it now
+function ns.OnItemLoaded(itemID)
+    local w = makesWaiting
+    if not (w and w.itemID == itemID) then return end
+    local still = GameTooltip.IsOwned and GameTooltip:IsOwned(w.owner)
+    if still then ShowMakes(w.owner, itemID) else makesWaiting = nil end
+end
+
 local function GetRow(index)
     local row = rows[index]
     if row then return row end
@@ -246,44 +310,42 @@ local function GetRow(index)
             tt:AddLine(" ")
             tt:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
         end
-        -- Vendor and drop recipes: the recipe's own tooltip (it shows what it makes). Trainer
-        -- recipes are spells: the tooltip of the item they make, with who teaches it and the
-        -- reagents (issue #21)
-        local tipItem = e.itemID or (e.kind == "trainer" and e.product) or nil
-        local function TrainerLines(tt)
-            if e.itemID or not e.product then return end
-            tt:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)
-            local reagents = ns.ReagentText and ns.ReagentText(e.reagents)
-            if reagents then tt:AddLine("Reagents: " .. reagents, 1, 1, 1, true) end
-        end
-        local drawn = false
-        if tipItem then
-            if ns.rowTooltipHook then
-                -- drawn by the tooltip hook, every time it redraws
-                self.omtLines = function(tt) TrainerLines(tt); RowLines(tt) end
-            end
-            drawn = GameTip(self, "SetItemByID", tipItem)
-            if drawn and ns.rowTooltipHook then GameTooltip:Show() return end
-            self.omtLines = nil
-        end
         -- where it comes from, by the row's kind (a quest said "Sold by" before the row sweep, #23)
         local function Source()
             if e.kind == "quest" then return "Quest: " .. (e.quest or "?") .. ", from " .. (e.who or "someone") end
             return (e.kind == "trainer" and "Taught by " or e.kind == "drop" and "Dropped by " or "Sold by ") .. (e.who or "someone")
         end
-        if drawn then
-            TrainerLines(GameTooltip)
-        elseif e.learnID and GameTip(self, "SetSpellByID", e.learnID) then
-            -- the game's own tooltip for the recipe, with what it makes
+        -- One rule for every row, like the game's own windows (issue #30, CookieCurse): the recipe's
+        -- tooltip, with our lines, and what it makes in a second tooltip beside it. A recipe you buy or
+        -- loot is an item whose tooltip already shows what it makes; a recipe you train is a spell, so
+        -- the item it makes goes beside it (when the data knows it: e.product).
+        HideMakes()
+        local drawn = false
+        if e.itemID then
+            if ns.rowTooltipHook then
+                -- drawn by the tooltip hook, every time it redraws
+                self.omtLines = RowLines
+            end
+            drawn = GameTip(self, "SetItemByID", e.itemID)
+            if drawn and ns.rowTooltipHook then GameTooltip:Show() return end
+            self.omtLines = nil
+        end
+        if not drawn then
+            if e.learnID and GameTip(self, "SetSpellByID", e.learnID) then
+                -- the game's own tooltip for the recipe spell
+            else
+                GameTooltip:SetText(e.recipe, 1, 1, 1)
+            end
             GameTooltip:AddLine(Source(), 0.8, 0.8, 0.8)
-        else
-            GameTooltip:SetText(e.recipe, 1, 1, 1)
-            GameTooltip:AddLine(Source(), 0.8, 0.8, 0.8)
+            -- the reagents, unless the game's tooltip already lists them
+            local reagents = ns.ReagentText and ns.ReagentText(e.reagents)
+            if reagents and not TipHasLine("^Reagents") then GameTooltip:AddLine("Reagents: " .. reagents, 1, 1, 1, true) end
         end
         RowLines(GameTooltip)
         GameTooltip:Show()
+        if e.product and not e.itemID then ShowMakes(self, e.product) end
     end)
-    row:SetScript("OnLeave", function(self) self.omtLines = nil; GameTooltip_Hide() end)
+    row:SetScript("OnLeave", function(self) self.omtLines = nil; HideMakes(); GameTooltip_Hide() end)
     row:SetScript("OnClick", function(self)
         if self.variants then
             local key = self.variants.key

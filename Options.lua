@@ -210,8 +210,8 @@ local function BuildPanel()
     controls.only = Checkbox(panel, "Mark recipes only one vendor sells",
         "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
         function() return db.markOnly end, function(v) db.markOnly = v end)
-    controls.makes = Checkbox(panel, "Trainer recipes: show what they make",
-        "Recipes a trainer teaches show the item they make: its icon on the row, and its tooltip with the reagents. Untick for the profession's plain scroll.",
+    controls.makes = Checkbox(panel, "Recipes: show what they make",
+        "Pointing at a recipe shows its tooltip with the reagents, and what it makes in a second tooltip beside it, like the trainer window. Rows for recipes you train wear the icon of what they make. Untick for the recipe's tooltip alone and a plain scroll.",
         function() return db.trainerMakes end, function(v) db.trainerMakes = v; if ns.RefreshCard then ns.RefreshCard() end end)
     ns.SettingsLayout.makes = controls.makes
     controls.style = Checkbox(panel, "Forever-style frame (the game's gold border)",
