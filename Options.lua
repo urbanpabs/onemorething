@@ -16,6 +16,16 @@ ns.CREDITS = "Built-in data: the ForeverDB addon by Fatedfr. Data from ForeverDB
 ns.CREDITS2 = "Also from What's Training? by Sveng and AllTheThings (both MIT)."
 ns.CREDITS_MAX = 140
 
+local T = ns.T
+
+-- Every fixed text on the page, so it can be shown again in the player's language when
+-- "Show it in English" changes (issue #43): Word(fontString or button, English text)
+local words = {}
+local function Word(obj, text)
+    words[#words + 1] = { obj, text }
+    obj:SetText(T(text))
+end
+
 local function CardFollows()
     if ns.RefreshCard then ns.RefreshCard() end
 end
@@ -25,7 +35,8 @@ local function Checkbox(parent, label, tip, get, set)
     box:SetSize(26, 26)
     box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     box.label:SetPoint("LEFT", box, "RIGHT", 2, 1)
-    box.label:SetText(label)
+    if label ~= "" then Word(box.label, label) end
+    box.key = label
     if type(box.Text) == "table" and box.Text.SetText then box.Text:SetText("") end
     if type(box.text) == "table" and box.text.SetText then box.text:SetText("") end
     box:SetScript("OnClick", function(self)
@@ -36,8 +47,8 @@ local function Checkbox(parent, label, tip, get, set)
     if tip then
         box:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(label, 1, 1, 1)
-            GameTooltip:AddLine(tip, 0.8, 0.8, 0.8, true)
+            GameTooltip:SetText(T(label), 1, 1, 1)
+            GameTooltip:AddLine(T(tip), 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end)
         box:SetScript("OnLeave", GameTooltip_Hide)
@@ -58,7 +69,7 @@ local function Stepper(parent, label, minValue, maxValue, step, get, set, format
     row.label:SetWidth(math.max(labelWidth, 1))
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
-    row.label:SetText(label)
+    if label ~= "" then Word(row.label, label) else row.label:SetText("") end
     row.minus = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.minus:SetSize(24, 20)
     row.minus:SetText("-")
@@ -91,7 +102,7 @@ end
 
 local function Header(parent, text)
     local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    fs:SetText(text)
+    Word(fs, text)
     return fs
 end
 
@@ -109,7 +120,7 @@ ns.SettingsLayout = { rightWidth = RIGHT_WIDTH, rightHeight = PAGE_HEIGHT - TOP_
 local function Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 180, 22)
-    b:SetText(text)
+    if text ~= "" then Word(b, text) end
     if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
@@ -173,7 +184,9 @@ local function BuildPanel()
     title:SetText("One More Thing")
     local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    sub:SetText("Pops up when you arrive somewhere with something for you.  v" .. ns.VERSION)
+    sub.Load = function() sub:SetText(T("Pops up when you arrive somewhere with something for you.") .. "  v" .. ns.VERSION) end
+    sub.Load()
+    controls.subtitle = sub
 
     -- The page answers three questions: when does it pop up, what does it show, and whose
     -- professions. Everything else waits behind "More options". One section opens at a time,
@@ -234,7 +247,7 @@ local function BuildPanel()
     controls.soon:SetPoint("LEFT", controls.showSoon.label, "RIGHT", -4, 0)
     controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
-    controls.soonSuffix:SetText("points ahead")
+    Word(controls.soonSuffix, "points ahead")
 
     -- Elsewhere in the game: the Collections journal (issue #15)
     local elsewhere = Header(panel, "Elsewhere in the game")
@@ -271,7 +284,7 @@ local function BuildPanel()
         function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80)
     ns.SettingsLayout.saleMin = controls.saleMin
     -- (issue #33: one old price told Paula to buy six that all expired)
-    controls.resaleCheck = Checkbox(panel, "Check price age and my own auctions",
+    controls.resaleCheck = Checkbox(panel, "Check price age and my sales",
         "Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\".",
         function() return db.resaleCheck end, function(v) db.resaleCheck = v; if ns.RefreshCard then ns.RefreshCard() end end)
     ns.SettingsLayout.resaleCheck = controls.resaleCheck
@@ -279,7 +292,7 @@ local function BuildPanel()
     controls.needsAuctionator:SetSize(RIGHT_WIDTH - 28, 14)
     controls.needsAuctionator.text = controls.needsAuctionator:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     controls.needsAuctionator.text:SetPoint("LEFT")
-    controls.needsAuctionator.text:SetText("needs the Auctionator addon")
+    Word(controls.needsAuctionator.text, "needs the Auctionator addon")
     controls.needsAuctionator:Hide()
     controls.watchToggle = CreateFrame("Button", nil, panel)
     controls.watchToggle:SetSize(230, 22)
@@ -292,8 +305,8 @@ local function BuildPanel()
     end)
     controls.watchToggle:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Professions for a new character", 1, 1, 1)
-        GameTooltip:AddLine("Pick the professions your next character will have.", 0.8, 0.8, 0.8, true)
+        GameTooltip:SetText(T("Professions for a new character"), 1, 1, 1)
+        GameTooltip:AddLine(T("Pick the professions your next character will have."), 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.watchToggle:SetScript("OnLeave", GameTooltip_Hide)
@@ -302,7 +315,7 @@ local function BuildPanel()
     keyHeader.gap = 14
     panel.keyHeader = keyHeader
     -- The key or controller button that reopens the card, set right here
-    controls.key = Button(panel, "Reopen key: none", 200)
+    controls.key = Button(panel, "", 200)   -- (its text: Load, below)
     controls.key:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     controls.key:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
@@ -310,22 +323,22 @@ local function BuildPanel()
             panel:Refresh()
             return
         end
-        self:SetText("Press a key or button...")
+        self:SetText(T("Press a key or button..."))
         ns.Gamepad.CaptureKey(function() panel:Refresh() end)
     end)
     controls.key:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Reopen the card", 1, 1, 1)
-        GameTooltip:AddLine("Click, then press any key or controller button. It shows or hides the card from anywhere. B or Escape cancels; Clear removes it.", 0.8, 0.8, 0.8, true)
+        GameTooltip:SetText(T("Reopen the card"), 1, 1, 1)
+        GameTooltip:AddLine(T("Click, then press any key or controller button. It shows or hides the card from anywhere. B or Escape cancels; Clear removes it."), 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.key:SetScript("OnLeave", GameTooltip_Hide)
     controls.key.Load = function(self)
         local key = ns.Gamepad and ns.Gamepad.CurrentKey()
-        self:SetText("Reopen key: " .. (key or "none"))
+        self:SetText(T("Reopen key: %s", key or T("none")))
     end
     controls.key.gap = 6
-    controls.keyClear = Button(panel, "Clear", 55, function()
+    controls.keyClear = Button(panel, "Clear", 62, function()   -- (room for "Löschen", issue #43)
         ns.Gamepad.ClearKey()
         panel:Refresh()
     end)
@@ -354,6 +367,13 @@ local function BuildPanel()
 
     -- More options: the rarely changed settings, two columns, just above the action row
     local adv = {}
+    -- Our own words in English on a translated client (issue #43). Shown only when there is a
+    -- translation, at the top of its column, so English clients see no gap.
+    controls.english = Checkbox(panel, "Show it in English",
+        "One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language.",
+        function() return db.english end, function(v) db.english = v; if ns.RefreshCard then ns.RefreshCard() end end)
+    ns.SettingsLayout.english = controls.english
+    ns.SettingsLayout.controls = controls   -- (tests: every control, in every language)
     controls.autoShowSoon = Checkbox(panel, "Pop up for coming soon too",
         "Normally the card waits until something is ready to learn now.",
         function() return db.autoShowSoon end, function(v) db.autoShowSoon = v end)
@@ -372,7 +392,7 @@ local function BuildPanel()
         function() return db.keepPill end, function(v) db.keepPill = v end)
     controls.collapse = Stepper(panel, "Shrink after (seconds)", 0, 120, 5,
         function() return db.collapseAfter end, function(v) db.collapseAfter = v end,
-        function(v) return v == 0 and "never" or tostring(v) end, 150)
+        function(v) return v == 0 and T("never") or tostring(v) end, 150)
     controls.showLow = Checkbox(panel, "Show recipes far below my skill",
         "Older, cheaper recipes: handy for offering more enchants or crafts to other players.",
         function() return db.lowWindow < 0 end,
@@ -382,13 +402,13 @@ local function BuildPanel()
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end, nil, 150)
     controls.unhide = Button(panel, "Show hidden recipes", 160, function()
         wipe(db.ignored)
-        ns.Print("hidden recipes are back.")
+        ns.Print(T("hidden recipes are back."))
     end)
     controls.forget = Button(panel, "Forget opened vendors", 170, function()
         wipe(db.vendors); wipe(db.trainers)
-        ns.Print("forgot the vendors and trainers you opened. The built-in list is still there.")
+        ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
     end)
-    local advLeft = { controls.autoShowSoon, controls.autoShowGray, controls.soundPinned, controls.minimap, controls.unhide }
+    local advLeft = { controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned, controls.minimap, controls.unhide }
     local advRight = { controls.keepPill, controls.collapse, controls.showLow, controls.low, controls.forget }
     for _, c in ipairs(advLeft) do adv[#adv + 1] = c end
     for _, c in ipairs(advRight) do adv[#adv + 1] = c end
@@ -419,6 +439,7 @@ local function BuildPanel()
     credits2:SetText(ns.CREDITS2)
 
     function panel:Refresh()
+        for _, w in ipairs(words) do w[1]:SetText(T(w[2])) end
         for _, c in pairs(controls) do if c.Load then c:Load() end end
         controls.soon:SetEnabledState(db.showSoon)
         controls.low:SetEnabledState(db.lowWindow >= 0)
@@ -428,11 +449,12 @@ local function BuildPanel()
         controls.soundPinned:SetEnabled(db.autoShow and db.sound)
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
-        controls.uncollected.label:SetText(aside and ("Collections: the " .. aside .. " addon handles it")
-            or "Collections: show what I haven't collected")
+        controls.uncollected.label:SetText(aside and T("Collections: the %s addon handles it", aside)
+            or T("Collections: show what I haven't collected"))
         controls.uncollected:SetEnabled(not aside)
         for _, c in ipairs(adv) do c:SetShown(advOpen) end
-        controls.more:SetText(advOpen and "Fewer options" or "More options")
+        controls.english:SetShown(advOpen and (ns.Locale.Translated() or db.english == true))
+        controls.more:SetText(T(advOpen and "Fewer options" or "More options"))
 
         -- Your professions
         local profs = ns.Professions()
@@ -451,11 +473,11 @@ local function BuildPanel()
         for i, name in ipairs(names) do
             local box = profBoxes[i]
             if not box then
-                box = Checkbox(self, name, nil, function() return true end, function() end)
+                box = Checkbox(self, "", nil, function() return true end, function() end)   -- (the game's name, set below)
                 profBoxes[i] = box
             end
             box.label:SetText(string.format("%s  |cff9d9d9d%d|r%s", name, profs[name].rank,
-                (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or "  |cffffb347(open it once)|r"))
+                (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or ("  |cffffb347" .. T("(open it once)") .. "|r")))
             box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil; CardFollows() end)
             box:SetChecked(not db.profOff[name])
             box:Show()
@@ -470,8 +492,8 @@ local function BuildPanel()
         if db.forNew then
             local picked = 0
             for _, name in ipairs(WATCHABLE) do if db.watchProfs[name] then picked = picked + 1 end end
-            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. "Professions"
-                .. (picked > 0 and string.format("  |cff9d9d9d(%d)|r", picked) or "  |cffffb347(pick some)|r"))
+            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. T("Professions")
+                .. (picked > 0 and string.format("  |cff9d9d9d(%d)|r", picked) or ("  |cffffb347" .. T("(pick some)") .. "|r")))
             controls.watchToggle.text:SetWidth(200)
             controls.watchToggle.text:SetJustifyH("LEFT")
             controls.watchToggle:SetWidth(200)
@@ -483,11 +505,11 @@ local function BuildPanel()
                 for i, name in ipairs(WATCHABLE) do
                     local box = watchBoxes[i]
                     if not box then
-                        box = Checkbox(self, name, nil, function() return true end, function() end)
+                        box = Checkbox(self, "", nil, function() return true end, function() end)
                         box:SetSize(22, 22)   -- a little smaller: nine of them have to fit above "Shortcut"
                         watchBoxes[i] = box
                     end
-                    box.label:SetText(name)
+                    box.label:SetText(T(name))   -- (saved by its English name)
                     box.indent = 24
                     box:SetScript("OnClick", function(b)
                         db.watchProfs[name] = b:GetChecked() or nil
@@ -505,7 +527,7 @@ local function BuildPanel()
         controls.forSale:Load(); controls.forSale:Show(); list[#list + 1] = controls.forSale
         local hasPrices = Auctionator and Auctionator.API and true or false
         controls.forSale:SetEnabled(hasPrices)
-        controls.forSale.label:SetText("Selling on the auction house")
+        controls.forSale.label:SetText(T("Selling on the auction house"))
         -- (said on a line of its own: next to the label it ran past the column)
         if not hasPrices then
             controls.needsAuctionator:Show(); controls.needsAuctionator.indent = 28; controls.needsAuctionator.gap = -4
@@ -528,7 +550,7 @@ local function BuildPanel()
 
         -- The reopen key, under "Controller" when you play with one
         local onPad = ns.Gamepad and ns.Gamepad.InUse()
-        self.keyHeader:SetText(onPad and "Controller" or "Shortcut")
+        self.keyHeader:SetText(T(onPad and "Controller" or "Shortcut"))
         -- Always there, whatever else is open: the one place to change your reopen button
         self.keyHeader:Show()
         controls.key:Show()
@@ -542,7 +564,7 @@ local function BuildPanel()
     ns.SettingsLayout.OpenPicks = function() watchOpen, advOpen = true, false; panel:Refresh() end   -- (tests)
     ns.SettingsLayout.SetOpen = function(watch, adv) watchOpen, advOpen = watch, adv; panel:Refresh() end
     -- with More options open, they take the bottom of the page from their top row up
-    ns.SettingsLayout.rightHeightAdv = PAGE_HEIGHT - (BAR_Y + 40 + 27 * 4 + 26) - 8 - TOP_ROOM
+    ns.SettingsLayout.rightHeightAdv = PAGE_HEIGHT - (BAR_Y + 40 + 27 * (#advLeft - 1) + 26) - 8 - TOP_ROOM
     panel:SetScript("OnShow", function(self) self:Refresh() end)
     ns.panel = panel
 
@@ -565,7 +587,7 @@ end
 
 function ns.OpenSettings()
     if InCombatLockdown and InCombatLockdown() then
-        ns.Print("settings open after the fight.")
+        ns.Print(T("settings open after the fight."))
         return
     end
     local cat = ns.settingsCategory
@@ -626,8 +648,8 @@ local function BuildMinimap()
         end,
         OnTooltipShow = function(tip)
             tip:AddLine("One More Thing")
-            tip:AddLine("Left-click: show what's here", 1, 1, 1)
-            tip:AddLine("Right-click: settings", 1, 1, 1)
+            tip:AddLine(T("Left-click: show what's here"), 1, 1, 1)
+            tip:AddLine(T("Right-click: settings"), 1, 1, 1)
         end,
     })
     if launcher then

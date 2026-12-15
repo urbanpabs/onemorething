@@ -89,6 +89,13 @@ minimap button, or shift-click the small reminder). Choose when the card appears
 small reminder stays, which professions and sources to list, how far ahead and below your skill
 to look, and whether to show the minimap button.
 
+### Languages
+The settings page speaks German, Spanish and French when your game does, with the card and
+everything else to follow; anything not translated yet shows in English. These first
+translations are drafts: if you're a native speaker and something reads oddly, tell us through
+the Community feedback form and we'll fix it and credit you. "Show it in English" (under More
+options) keeps One More Thing in English whatever your game's language.
+
 ## Commands
 - `/omt` show the card for where you are now
 - `/omt config` settings
