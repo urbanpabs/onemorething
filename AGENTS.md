@@ -48,6 +48,7 @@ Paula owns the product and decides what ships. Everything else is ours.
 - **"Ship it" or "push banked updates" releases what is on main.** Bump `## Version` once in OneMoreThing.toc, turn "## Unreleased" into the new version's heading, push, and confirm the release ran. One release, never a second "ship it" for work found along the way.
 - **Nothing waits half done.** No pull request of ours stays open once its check passes. At the start of a live session, say in one line what is on main and not yet released.
 - **One owner per change.** Before starting work, fetch and check open pull requests and recent commits; several Claude sessions work on this repo under Paula's account. If a change in flight touches the same thing, build on it instead of starting a parallel one. Fetch again before every push.
+- **Branch from origin/main, fresh (Dec 15).** `git fetch` then `git checkout -b <branch> origin/main`, never from a local main that may be behind. If main moved after you pushed, merge origin/main into your branch and push again: force-pushing is refused.
 - **A fix that turns up a root cause goes in the same pull request**, not a new one, unless the first one is already merged.
 - **Never merge Data.lua by hand.** After merging main into a branch, rebuild it from the merged `tools/make_data.lua` and the same ForeverDB version.
 - **Never push to a branch whose pull request is merged** (GitHub deletes merged branches; a later push brings them back).
