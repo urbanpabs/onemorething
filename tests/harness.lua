@@ -3061,6 +3061,228 @@ do
   print("ISSUE 21 PASSED")
 end
 
+-- Issue #23 (Paula, Dec 14): our data comes from sources that started from Classic, and Forever
+-- changed a lot; players kept finding the difference. Two checks for whole classes of misses.
+-- 1) The data audit: every recipe in Data.lua agrees with Forever's own client data (its
+--    SkillLineAbility table, data/sources), the way tools/make_data.lua checks it while building.
+--    If a disagreement comes back, this fails.
+function AuditData(S, csvPath)
+  local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering",
+    [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining", [182]="Herbalism", [393]="Skinning" }
+  local clientProf, yellowAt = {}, {}
+  local f = assert(io.open(csvPath), "Forever's client data: " .. csvPath)
+  local header, cols, i = f:read("*l"), {}, 0
+  for name in (header .. ","):gmatch("([^,]*),") do i = i + 1; cols[name] = i end
+  for line in f:lines() do
+    local v = {}
+    for x in (line .. ","):gmatch("([^,]*),") do v[#v + 1] = x end
+    local spell, sl = tonumber(v[cols.Spell]), tonumber(v[cols.SkillLine])
+    if spell and SKILLLINE[sl] then clientProf[spell] = SKILLLINE[sl] end
+    local low = tonumber(v[cols.TrivialSkillLineRankLow])
+    if spell and low and low > 0 then yellowAt[spell] = low end
+  end
+  f:close()
+  local bad, checked = {}, 0
+  local function Prof(kind, what, pi, spell)
+    checked = checked + 1
+    local cp = spell and clientProf[spell]
+    if cp and S.profs[pi] ~= cp then bad[#bad + 1] = kind .. " " .. what .. ": " .. tostring(S.profs[pi]) .. ", Forever says " .. cp end
+  end
+  for id, sp in pairs(S.spells) do
+    if (sp[9] or 0) == 0 then
+      Prof("trainer recipe", sp[1] .. " (" .. id .. ")", sp[2], sp[6])
+      local y = yellowAt[sp[6]]
+      -- learnable before it turns yellow, never after (a player's own sighting would be confirmed)
+      if y and (sp[3] or 0) > y and sp[10] ~= 1 then bad[#bad + 1] = "trainer recipe " .. sp[1] .. ": needs " .. sp[3] .. ", yellow at " .. y end
+    end
+  end
+  for npc, t in pairs(S.trainers) do
+    local teaches, count = {}, {}
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      if not sp then bad[#bad + 1] = t[1] .. " lists spell " .. sid .. ", which isn't in the data"
+      elseif (sp[9] or 0) > 0 then teaches[sp[2]] = true end
+    end
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      if sp and next(teaches) and not teaches[sp[2]] then
+        bad[#bad + 1] = t[1] .. " (" .. npc .. ") teaches no " .. S.profs[sp[2]] .. " rank, yet lists " .. sp[1]
+      end
+    end
+  end
+  for npc, v in pairs(S.vendors) do for _, r in ipairs(v[4]) do Prof("vendor recipe", r[1] .. " at " .. v[1], r[2], r[7] ~= 0 and r[7] or nil) end end
+  for npc, d in pairs(S.drops) do for _, r in ipairs(d[4]) do Prof("drop", r[1] .. " from " .. d[1], r[2], r[5] ~= 0 and r[5] or nil) end end
+  for qid, q in pairs(S.quests) do for _, r in ipairs(q[6]) do Prof("quest recipe", r[7] .. " (" .. qid .. ")", r[2], r[4]) end end
+  table.sort(bad)
+  return bad, checked
+end
+do
+  local p = io.popen('ls data/sources/SkillLineAbility.*.csv | tail -1')
+  local csv = p:read("*l"); p:close()
+  local bad, checked = AuditData(ns.SEED, csv)
+  assert(checked > 2500, "the audit sees every recipe row: " .. checked)
+  assert(#bad == 0, #bad .. " rows disagree with Forever's own client data:\n" .. table.concat(bad, "\n", 1, math.min(#bad, 20)))
+  -- the audit itself catches each kind of miss (#20's potion under the wrong profession, a recipe on a
+  -- trainer of another profession, a skill past yellow)
+  local fake = { profs = ns.SEED.profs, vendors = {}, drops = {}, quests = {},
+    spells = { [1] = { "Lesser Healing Potion", 6, 55, 0, 0, 2337, 85, 125 }, [2] = { "Apprentice First Aid", 6, 0, 0, 0, 3273, 0, 0, 75 },
+      [3] = { "Elixir of Lesser Defense", 1, 200, 0, 0, 3177, 155, 195 }, [4] = { "Healing Potion", 1, 110, 0, 0, 3447, 135, 175 } },
+    trainers = { [9] = { "Naleeia Tattermend", "", {}, { 1, 2, 4 } } } }
+  local found = table.concat(AuditData(fake, csv), "\n")
+  assert(found:find("Lesser Healing Potion (1): First Aid, Forever says Alchemy", 1, true), "wrong profession caught: " .. found)
+  assert(found:find("teaches no Alchemy rank, yet lists Healing Potion", 1, true), "wrong trainer caught: " .. found)
+  assert(found:find("Elixir of Lesser Defense: needs 200, yellow at 155", 1, true), "skill past yellow caught: " .. found)
+  -- the build's report sits next to the data, and says what Forever's data corrected
+  local fa = assert(io.open("data/audit.txt"), "data/audit.txt is written by the data build")
+  local report = fa:read("*a"); fa:close()
+  assert(report:find("\nchecked %d+") and report:find("\nprofession %d+") and report:find("\noffTrainer %d+"), "the audit report has its counts")
+  print("DATA AUDIT PASSED: " .. checked .. " rows agree with Forever's client data")
+end
+
+-- 2) The row contract: every entry in Data.lua (every vendor, trainer, quest and drop recipe, every
+--    profession) becomes a card row through the real path (ns.Errands at that NPC, then the card),
+--    and every row keeps the same rules: it's on the card, under its own profession, with an icon
+--    by one rule per source, and a tooltip with real content. #20 (no tooltip) and #21 (trainer
+--    rows with only our lines) were misses of this kind.
+function RowSweep(S)
+  local db = ns.db
+  local saved = { ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
+    db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes, db.ignored, db.pins, db.profOff, ns.IsKnown }
+  local profs = {}
+  for _, p in ipairs(S.profs) do profs[p] = { rank = 300, max = 300, icon = 900000 + #p } end
+  ns.Professions = function() return profs end
+  ns.HolidayOpen = function() return true end
+  ns.IsKnown = function() return false end
+  UnitLevel = function() return 60 end
+  C_Item = { GetItemIconByID = function(id) return 500000 + id end, GetItemNameByID = function(id) return "Item " .. id end,
+    RequestLoadItemDataByID = function() end }
+  local known = {} for _, p in ipairs(S.profs) do known[p] = true end
+  ns.me.knownProf = known
+  db.trainers, db.vendors, db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes = {}, {}, true, -1, false, false, false
+  db.ignored, db.pins, db.profOff = {}, {}, {}
+  -- the game knows every recipe item, recipe spell and crafted item in the data
+  local tipKnown = { items = {}, spells = {} }
+  for id, it in pairs(S.items) do tipKnown.items[id] = { it[1], "Use: Teaches you how to make it." } end
+  for _, mk in pairs(S.makes or {}) do tipKnown.items[mk[1]] = tipKnown.items[mk[1]] or { "Item " .. mk[1], "Crafted item" } end
+  for _, sp in pairs(S.spells) do tipKnown.spells[sp[6]] = { sp[1], "Reagents: something" } end
+  for _, q in pairs(S.quests) do for _, r in ipairs(q[6]) do tipKnown.spells[r[4]] = { r[7], "Reagents: something" } end end
+  local tt = FakeTooltip(tipKnown); tt.Restore()
+  local SOURCE = { trainer = "Taught by ", vendor = "Sold by ", drop = "Dropped by ", quest = "Quest: " }
+  local problems, rowsSeen, entries = {}, 0, 0
+  local function Problem(s) if #problems < 25 then problems[#problems + 1] = s end end
+  local function Try(kind, npc, name, faction, spot, want)
+    UnitFactionGroup = function() return faction == "H" and "Horde" or "Alliance" end
+    local list = ns.Errands(spot[1], "Sweep", spot[2] / 10000, spot[3] / 10000)
+    local got = {}
+    for _, e in ipairs(list) do got[(e.prof or "?") .. ":" .. (e.recipe or "?")] = e end
+    for _, w in ipairs(want) do
+      entries = entries + 1
+      local e = got[w.prof .. ":" .. w.recipe]
+      if not e then Problem(kind .. " " .. name .. " (" .. npc .. "): no row for " .. w.prof .. " " .. w.recipe)
+      else
+        if e.kind == kind and e.who == name then
+          if kind == "trainer" then
+            -- what it makes; the few the data can't say (S.makes) get the card's recipe scroll
+            local mk = S.makes and S.makes[w.spell]
+            if mk and not (e.product == mk[1] and e.icon == 500000 + mk[1]) then
+              Problem("trainer row " .. w.recipe .. ": the icon of what it makes, got " .. tostring(e.icon))
+            elseif not mk and e.icon ~= nil then
+              Problem("trainer row " .. w.recipe .. ": nothing known it makes, so the card's scroll, got " .. tostring(e.icon))
+            end
+          elseif w.item then
+            if e.icon ~= w.icon then Problem(kind .. " row " .. w.recipe .. ": the recipe's own icon, got " .. tostring(e.icon)) end
+          end
+        end
+      end
+    end
+    -- on the card: under its own profession, and a tooltip with the game's own content
+    if #list > 0 then
+      ns.ShowCard(list, "Sweep")
+      ns._ShowAll(true)
+      local heading
+      for _, it in ipairs(ns._CardItems()) do
+        if it.kind == "group" then heading = it.e and it.e.prof end
+        if it.kind == "row" and it.e and not it.e.forAlt and heading ~= it.e.prof then
+          Problem(name .. ": " .. tostring(it.e.recipe) .. " (" .. tostring(it.e.prof) .. ") under the " .. tostring(heading) .. " heading")
+        end
+      end
+      for _, r in ipairs(ns._Rows()) do
+        local e = r.errand
+        if e and not r.variants then
+          rowsSeen = rowsSeen + 1
+          -- the game knows the recipe: its own tooltip, with our lines
+          tt = FakeTooltip(tipKnown)
+          r:GetScript("OnEnter")(r)
+          local text = tt.Text()
+          if not (tt.shown and tt.owner == r and #tt.lines >= 3) then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": no tooltip (" .. text .. ")")
+          elseif not (tt.kind and tt.id) then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": only our own lines, not the game's (" .. text .. ")")
+          elseif not text:find("Click for a waypoint", 1, true) then Problem(e.kind .. " row " .. tostring(e.recipe) .. ": our lines are missing") end
+          r:GetScript("OnLeave")(r)
+          tt.Restore()
+          -- the game doesn't know it (an old id, nothing cached yet): still a tooltip that names it and says where from
+          tt = FakeTooltip({})
+          r:GetScript("OnEnter")(r)
+          text = tt.Text()
+          local from = e.kind == "quest" and "Quest: " .. tostring(e.quest) or SOURCE[e.kind] .. tostring(e.who)
+          if not (tt.shown and tt.owner == r and tt.lines[1] == e.recipe and text:find(from, 1, true)) then
+            Problem(e.kind .. " row " .. tostring(e.recipe) .. ", the game not knowing it: needs its name and \"" .. from .. "\" (" .. text .. ")")
+          end
+          r:GetScript("OnLeave")(r)
+          tt.Restore()
+        end
+      end
+    end
+  end
+  local function Spot(spots) return spots and spots[1] end
+  local function Sorted(t) local k = {} for id in pairs(t) do k[#k + 1] = id end table.sort(k) return k end
+  for _, npc in ipairs(Sorted(S.vendors)) do
+    local v, want = S.vendors[npc], {}
+    for _, r in ipairs(v[4]) do
+      local it = S.items[r[1]]
+      if it then want[#want + 1] = { prof = S.profs[r[2]], recipe = ns.RecipeFromItemName(it[1]), item = r[1], icon = it[3] ~= 0 and it[3] or nil } end
+    end
+    if Spot(v[3]) then Try("vendor", npc, v[1], v[2], Spot(v[3]), want) end
+  end
+  for _, npc in ipairs(Sorted(S.trainers)) do
+    local t = S.trainers[npc]
+    -- each side the trainer serves, with that side's version of a recipe (Faction Banner)
+    for _, side in ipairs(t[2] == "A" and { "A" } or t[2] == "H" and { "H" } or { "A", "H" }) do
+      UnitFactionGroup = function() return side == "H" and "Horde" or "Alliance" end
+      local want = {}
+      for _, sid in ipairs(t[4]) do
+        local sp = S.spells[sid]
+        if sp and (sp[9] or 0) == 0 and ns.SpellFactionOK(sid) then want[#want + 1] = { prof = S.profs[sp[2]], recipe = sp[1], spell = sid } end
+      end
+      if Spot(t[3]) then Try("trainer", npc, t[1], side, Spot(t[3]), want) end
+    end
+  end
+  for _, npc in ipairs(Sorted(S.drops)) do
+    local d, want = S.drops[npc], {}
+    for _, r in ipairs(d[4]) do
+      local it = S.items[r[1]]
+      if it then want[#want + 1] = { prof = S.profs[r[2]], recipe = ns.RecipeFromItemName(it[1]), item = r[1], icon = it[3] ~= 0 and it[3] or nil } end
+    end
+    if Spot(d[3]) then Try("drop", npc, d[1], "", Spot(d[3]), want) end
+  end
+  for _, qid in ipairs(Sorted(S.quests)) do
+    local q, want = S.quests[qid], {}
+    for _, r in ipairs(q[6]) do
+      local it = r[1] ~= 0 and S.items[r[1]] or nil
+      want[#want + 1] = { prof = S.profs[r[2]], recipe = it and ns.RecipeFromItemName(it[1]) or r[7], item = it and r[1], icon = it and it[3] ~= 0 and it[3] or nil }
+    end
+    if Spot(q[5]) then Try("quest", "q" .. qid, q[3], q[4], Spot(q[5]), want) end
+  end
+  ns._ShowAll(false)
+  ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
+    db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes, db.ignored, db.pins, db.profOff, ns.IsKnown = unpack(saved, 1, 17)
+  return problems, entries, rowsSeen
+end
+do
+  local problems, entries, rowsSeen = RowSweep(ns.SEED)
+  assert(#problems == 0, #problems .. "+ rows break the row contract:\n" .. table.concat(problems, "\n"))
+  print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

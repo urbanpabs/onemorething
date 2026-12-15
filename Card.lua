@@ -252,15 +252,19 @@ local function GetRow(index)
             if drawn and ns.rowTooltipHook then GameTooltip:Show() return end
             self.omtLines = nil
         end
+        -- where it comes from, by the row's kind (a quest said "Sold by" before the row sweep, #23)
+        local function Source()
+            if e.kind == "quest" then return "Quest: " .. (e.quest or "?") .. ", from " .. (e.who or "someone") end
+            return (e.kind == "trainer" and "Taught by " or e.kind == "drop" and "Dropped by " or "Sold by ") .. (e.who or "someone")
+        end
         if drawn then
             TrainerLines(GameTooltip)
         elseif e.learnID and GameTip(self, "SetSpellByID", e.learnID) then
             -- the game's own tooltip for the recipe, with what it makes
-            GameTooltip:AddLine("Taught by " .. (e.who or "a trainer"), 0.8, 0.8, 0.8)
+            GameTooltip:AddLine(Source(), 0.8, 0.8, 0.8)
         else
             GameTooltip:SetText(e.recipe, 1, 1, 1)
-            GameTooltip:AddLine((e.kind == "trainer" and "Taught by " or e.kind == "drop" and "Dropped by " or "Sold by ")
-                .. (e.who or "someone"), 0.8, 0.8, 0.8)
+            GameTooltip:AddLine(Source(), 0.8, 0.8, 0.8)
         end
         RowLines(GameTooltip)
         GameTooltip:Show()

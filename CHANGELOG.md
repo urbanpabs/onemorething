@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The built-in recipe data is now checked against Forever's own game data every time it's built, and Forever wins where they disagree. 25 trainer recipes use the names trainers really show (Draught of Water Breathing, Elixir of Lesser Defense, Enchant Chest - Lesser Stamina and more), the Plans Vargus sells show under Blacksmithing and two of Aendel Windspear's Patterns under Leatherworking, and 3 trainer skills the data couldn't be sure of now say "~". Every recipe row on the card is checked too, so a quest's recipe says which quest it's from instead of "Sold by" (thanks, Paula).
+
 ## v0.10.16
 
 - Lesser Healing Potion and Healing Potion from First Aid trainers show under First Aid, for players with First Aid. In Forever they're First Aid recipes, and the built-in data had mixed them up with Alchemy's potions of the same name, so they showed under Alchemy. Every recipe row now has a tooltip too, even when the game can't describe the recipe (thanks, CookieCurse).

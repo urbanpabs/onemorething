@@ -1,0 +1,52 @@
+# Data audit: every recipe row checked against Forever's own client data
+# (SkillLineAbility and spell names for client 1.60.1). Written by tools/make_data.lua; do not edit.
+# Forever's client wins where a source disagrees; what players saw (data/seen) wins over both.
+checked 3165
+profession 0  # Trainer recipes filed under another profession than Forever's
+offTrainer 0  # Recipes on a trainer who doesn't teach that profession, taken off
+renamed 25  # Trainer recipes renamed to Forever's own name
+skillPastYellow 3  # Skills past where Forever turns the recipe yellow, now the yellow and marked unsure
+itemProfession 8  # Vendor, drop and quest recipes filed under another profession than Forever's
+noAnswer 0  # Trainer recipes Forever's client data has no profession for, kept and marked unsure
+
+## Trainer recipes renamed to Forever's own name
+- Bolt of Silk (3874) -> Bolt of Silk Cloth
+- Catseye Elixir (12610) -> Catseye Draught
+- Dark Leather Boots (2181) -> Gray Leather Boots
+- Elixir of Defense (3186) -> Elixir of Lesser Defense
+- Elixir of Detect Demon (11501) -> Draught of Detect Demon
+- Elixir of Detect Undead (11495) -> Draught of Detect Undead
+- Elixir of Firepower (7846) -> Elixir of Fire Power
+- Elixir of Fortitude (3178) -> Elixir of Lesser Fortitude
+- Elixir of Greater Defense (11484) -> Elixir of Defense
+- Elixir of Greater Water Breathing (22809) -> Draught of Greater Water Breathing
+- Elixir of Water Breathing (7180) -> Draught of Water Breathing
+- Enchant Bracer - Minor Deflection (7429) -> Enchant Bracer - Minor Deflect
+- Enchant Chest - Greater Health (13641) -> Enchant Chest - Greater Stamina
+- Enchant Chest - Greater Mana (13666) -> Enchant Chest - Greater Intellect
+- Enchant Chest - Health (7858) -> Enchant Chest - Stamina
+- Enchant Chest - Lesser Health (7749) -> Enchant Chest - Lesser Stamina
+- Enchant Chest - Mana (13609) -> Enchant Chest - Intellect
+- Enchant Chest - Minor Health (7422) -> Enchant Chest - Inferior Stamina
+- Enchant Chest - Superior Health (13861) -> Enchant Chest - Superior Stamina
+- Enchant Chest - Superior Mana (13919) -> Enchant Chest - Superior Intellect
+- Goblin Mortar (12768) -> The Mortar: Reloaded
+- Inlaid Mithril Cylinder (12909) -> Inlaid Mithril Cylinder Plans
+- Mithril Scale Pants (9932) -> Mithril Plate Pants
+- Strong Troll's Blood Potion (3185) -> Lesser Troll's Blood Elixir
+- Weak Troll's Blood Potion (3184) -> Minor Troll's Blood Elixir
+
+## Skills past where Forever turns the recipe yellow, now the yellow and marked unsure
+- Bolt of Silk Cloth (3874): needs 125, yellow at 110
+- Elixir of Defense (11484): needs 265, yellow at 215
+- Elixir of Lesser Defense (3186): needs 195, yellow at 155
+
+## Vendor, drop and quest recipes filed under another profession than Forever's
+- vendor item 275586: Tailoring -> Leatherworking
+- vendor item 275587: Tailoring -> Leatherworking
+- vendor item 275598: Leatherworking -> Blacksmithing
+- vendor item 275599: Leatherworking -> Blacksmithing
+- vendor item 275600: Leatherworking -> Blacksmithing
+- vendor item 275601: Leatherworking -> Blacksmithing
+- vendor item 275602: Leatherworking -> Blacksmithing
+- vendor item 275603: Leatherworking -> Blacksmithing
