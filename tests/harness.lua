@@ -148,11 +148,19 @@ C_TradeSkillUI = {
   GetRecipeInfo = function(id) if id == 1 then return { name = "Enchant Chest - Minor Stats", learned = true } else return { name = "Enchant Chest - Intellect", learned = false } end end,
 }
 SlashCmdList = {}
--- Load addon
+-- Load addon: the TOC's own files, in its order (so a new file can't be left out of the tests)
+ADDON_FILES = {}
+for line in io.lines(ROOT .. "OneMoreThing.toc") do
+  line = line:gsub("\r$", "")
+  if line:match("%.lua$") and not line:match("^Libs") and not line:match("^#") then
+    ADDON_FILES[#ADDON_FILES + 1] = (line:gsub("\\", "/"))
+  end
+end
+assert(#ADDON_FILES >= 8, "the TOC lists the addon's files")
 local ns = {}
 UISpecialFrames = {}; tinsert = table.insert
 function IsPlayerSpell(id) return id == 13419 end
-for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua", "Collections.lua" }) do
+for _, file in ipairs(ADDON_FILES) do
   local chunk = assert(loadfile(ROOT .. file))
   chunk("OneMoreThing", ns)
 end
@@ -1409,7 +1417,7 @@ for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
   for _, c in pairs(OneMoreThingDB.chars or {}) do c.faction = faction end
   local old = {}
   local firstFrame = #frames + 1
-  for _, file in ipairs({ "Data.lua", "Core.lua", "Card.lua", "Gamepad.lua", "Report.lua", "Options.lua", "Welcome.lua", "Collections.lua" }) do
+  for _, file in ipairs(ADDON_FILES) do
     assert(loadfile(ROOT .. file))("OneMoreThing", old)
   end
   local ev = frames[firstFrame]
@@ -2650,7 +2658,10 @@ do
   ns.HideAll()
   print("CARD SWEEP: " .. layouts .. " layouts checked")
 
-  -- Settings: every combination of what can be open, ticked or installed
+  -- Settings: every combination of what can be open, ticked or installed, in the language shown
+  -- (tests/locales.lua runs it again in every language, issue #43)
+  function SettingsSweep(lang)
+  lang = lang or "English"
   local L = ns.SettingsLayout
   local savedNew, savedSale, savedProfs = ns.db.forNew, ns.db.forSale, ns.Professions
   local PROFS = { "Alchemy", "Herbalism", "Cooking", "First Aid", "Fishing" }
@@ -2674,6 +2685,11 @@ do
               if type(ctl.label) == "table" and not ctl.minus then
                 assert(ctl.label._wrap == false and ctl.label._w <= L.rightWidth - (ctl.indent or 0) - 30,
                   "settings text fits its column: " .. tostring(ctl.label._text))
+                -- and the words themselves fit, measured in the game's font (not cut short with "...")
+                if not ctl.autoLabel then
+                  assert(ctl.label:GetStringWidth() <= ctl.label._w + 0.5, string.format("%s: settings text \"%s\" is %.0f wide, its line has %d",
+                    lang, tostring(ctl.label._text), ctl.label:GetStringWidth(), ctl.label._w))
+                end
               end
             end
             local room = open == "more" and L.rightHeightAdv or L.rightHeight
@@ -2697,7 +2713,7 @@ do
       for i, c in ipairs(L.leftList) do
         left = left + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
         if type(c.label) == "table" and not c.minus and not c.autoLabel then
-          assert(c.label:GetStringWidth() <= c.label._w, "settings text fits the left column: " .. tostring(c.label._text))
+          assert(c.label:GetStringWidth() <= c.label._w, lang .. ": settings text fits the left column: " .. tostring(c.label._text))
         end
       end
       assert(left <= L.rightHeight, string.format("left column %d tall, room %d", left, L.rightHeight))
@@ -2711,7 +2727,9 @@ do
   C_AddOns, ns.db.showUncollected, ns.db.trainerMakes = nil, savedOn, true
   ns.db.forNew, ns.db.forSale, ns.Professions, Auctionator = savedNew, savedSale, savedProfs, nil
   L.SetOpen(false, false)
-  print("SETTINGS SWEEP: " .. checked .. " combinations checked")
+  print("SETTINGS SWEEP (" .. lang .. "): " .. checked .. " combinations checked")
+  end
+  SettingsSweep()
 end
 
 -- The Collections journal shows what you haven't collected (issue #15, Paula). Forever starts
@@ -3710,6 +3728,9 @@ end
 
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
 assert(loadfile(ROOT .. "tests/cardtext.lua"))(ns)
+
+-- The player's language: every string in every language, and the settings page in each (issue #43)
+assert(loadfile(ROOT .. "tests/locales.lua"))(ns)
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do

@@ -49,6 +49,7 @@ local DEFAULTS = {
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     trainerMakes = true,    -- trainer recipes show what they make: its icon, and its tooltip with the reagents
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
+    english = false,        -- our own words in English on a translated client (issue #43)
     resaleCheck = true,     -- ...checked against the price's age, your own sold and expired auctions, and what you hold (issue #33)
     auctions = {},          -- [itemID] = { { kind = "sold"|"expired", n, prices, exp, at } }: the auction house's mail, as seen
     showUncollected = true, -- the Collections journal shows what you haven't collected (Collections.lua)
