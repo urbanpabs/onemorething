@@ -1,7 +1,7 @@
 # Data audit: every recipe row checked against Forever's own client data
 # (SkillLineAbility and spell names for client 1.60.1). Written by tools/make_data.lua; do not edit.
 # Forever's client wins where a source disagrees; what players saw (data/seen) wins over both.
-checked 3165
+checked 3213
 profession 0  # Trainer recipes filed under another profession than Forever's
 offTrainer 0  # Recipes on a trainer who doesn't teach that profession, taken off
 renamed 25  # Trainer recipes renamed to Forever's own name
