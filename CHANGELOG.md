@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A new button at the top of the card folds every profession away in one click, and opens them all again, "Later" included. It shows a - while any are open and a + when all are folded, and only appears when there's more than one heading. Handy when you have a lot of alts (thanks, CookieCurse).
 - A recipe's tooltips no longer cover each other. The recipe, what it makes and what you're wearing line up side by side, out from the card on the side of the screen with room, so they read the same with the card on the left or the right. On a narrow screen, what you're wearing goes under what it makes. Every layout is now checked with the card on the left, right and middle of wide and narrow screens, so no tooltip covers another or the card (thanks, CookieCurse).
 
 ## v0.10.19

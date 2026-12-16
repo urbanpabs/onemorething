@@ -4132,6 +4132,47 @@ do
   print("ISSUE 64 PASSED")
 end
 
+-- CookieCurse on CurseForge, Dec 16 (issue #65): "Maybe a 'collapse/expand all' button at the top
+-- (I have a lot of alts)". One click folds every profession on the card; again opens them all,
+-- "Later" too. Only there when there's more than one heading.
+do
+  local function R(recipe, prof, extra)
+    local t = { recipe = recipe, prof = prof, mapID = 1429, x = 0.4, y = 0.6, ready = true, rank = 80, req = 50, kind = "trainer", who = "Someone", ignoreKey = "i65" .. recipe }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  local savedFolded, savedOpened = ns.db.folded, ns.db.opened
+  ns.db.folded, ns.db.opened = {}, {}
+  local list = { R("Copper Rod", "Enchanting"), R("Linen Bag", "Tailoring"), R("Elixir of Giants", "Alchemy", { later = true, forAlt = "Rime", alts = { { name = "Rime", rank = 20 } }, ready = false }) }
+  ns.ShowCard(list, "Goldshire")
+  local fa = ns._CardFrame().foldAll
+  local function Heads() local n, open = 0, 0 for _, it in ipairs(ns._CardItems()) do if it.kind == "group" then n = n + 1; if not it.folded then open = open + 1 end end end return n, open end
+  local n, open = Heads()
+  assert(n == 3 and open == 2, "three headings, Later starts folded: " .. n .. " " .. open)
+  assert(fa:IsShown() and fa.anyOpen, "the button is there, and folds")
+  fa:GetScript("OnClick")(fa)
+  n, open = Heads()
+  assert(open == 0 and not fa.anyOpen, "one click folds them all")
+  for _, r in ipairs(ns._Rows()) do assert(not r:IsShown(), "no rows while all are folded") end
+  fa:GetScript("OnClick")(fa)
+  n, open = Heads()
+  assert(open == 3 and fa.anyOpen, "again opens them all, Later too: " .. open)
+  -- the tooltip says what a click does
+  local tt = FakeTooltip({})
+  fa:GetScript("OnEnter")(fa)
+  assert(tt.Text():find("Fold them all away", 1, true), "says it folds: " .. tt.Text())
+  tt.Restore()
+  -- remembered like a heading's own fold
+  ns.ShowCard(list, "Goldshire")
+  n, open = Heads()
+  assert(open == 3, "remembered")
+  -- one heading: no button
+  ns.ShowCard({ list[1] }, "Goldshire")
+  assert(not ns._CardFrame().foldAll:IsShown(), "one heading: no button")
+  ns.db.folded, ns.db.opened = savedFolded, savedOpened
+  print("ISSUE 65 PASSED")
+end
+
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
 assert(loadfile(ROOT .. "tests/cardtext.lua"))(ns)
 -- Pictures of the card: its states dumped for tools/render_card.py, checked well formed (#42)

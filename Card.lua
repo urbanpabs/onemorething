@@ -914,6 +914,22 @@ local function Build()
     end)
     card.gear:SetScript("OnLeave", GameTooltip_Hide)
 
+    -- Fold every profession on the card shut, or open them all, in one click (issue #65,
+    -- CookieCurse: "I have a lot of alts"). A - while any is open, a + when all are shut.
+    card.foldAll = CreateFrame("Button", nil, card)
+    card.foldAll:SetSize(14, 14)
+    card.foldAll:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    card.foldAll:SetScript("OnClick", function(self) ns.FoldAll(self.anyOpen) end)
+    card.foldAll:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.anyOpen and "Fold them all away" or "Show them all", 1, 1, 1)
+        GameTooltip:AddLine(self.anyOpen and "Folds every profession on the card. Click a heading to open one."
+            or "Opens every profession on the card, \"Later\" too.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    card.foldAll:SetScript("OnLeave", GameTooltip_Hide)
+    card.foldAll:Hide()
+
     card.more = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     card.more:SetJustifyH("LEFT")
 
@@ -1476,6 +1492,32 @@ function Layout()  -- (the local declared at the top)
     pill.count:SetText(waiting > 0 and tostring(waiting) or "")
     card.inLayout = nil
     lastItems, lastDrawn = items, drawn
+    -- fold all / open all: once there's more than one heading to fold
+    local heads, anyOpen = 0, false
+    for _, it in ipairs(items) do
+        if it.kind == "group" and it.foldKey then heads = heads + 1; anyOpen = anyOpen or not it.folded end
+    end
+    card.foldAll.anyOpen = anyOpen
+    card.foldAll:SetNormalTexture(anyOpen and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+    card.foldAll:ClearAllPoints()
+    card.foldAll:SetPoint("RIGHT", card.gear:IsShown() and card.gear or card.close, "LEFT", -4, 0)
+    card.foldAll:SetShown(heads > 1)
+end
+
+-- Fold every heading on the card (shut = true), or open every one, "Later" too (issue #65)
+function ns.FoldAll(shut)
+    ns.db.folded = ns.db.folded or {}
+    ns.db.opened = ns.db.opened or {}
+    for _, it in ipairs(lastItems or {}) do
+        if it.kind == "group" and it.foldKey then
+            if it.foldKey:find("^later:") then
+                ns.db.opened[it.foldKey] = (not shut) or nil
+            else
+                ns.db.folded[it.foldKey] = shut and true or nil
+            end
+        end
+    end
+    Layout()
 end
 
 local function StartCollapseTimer()
