@@ -6,7 +6,7 @@
 ## Notes-esMX: Aparece al llegar a un lugar con una receta o instructor para ti o tus alters, con puntos de ruta en un clic.
 ## Notes-frFR: Apparaît quand vous arrivez là où une recette ou un maître attend vous ou vos rerolls, avec des points de passage en un clic.
 ## Author: urbanpabs
-## Version: 0.10.18
+## Version: 0.10.19
 ## IconTexture: Interface\AddOns\OneMoreThing\Media\Icon
 ## SavedVariables: OneMoreThingDB
 ## OptionalDeps: TomTom, Polestar, BlizzMove
