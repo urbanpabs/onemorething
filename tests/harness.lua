@@ -41,6 +41,7 @@ local function Obj(kind)
       GetHeight = function(s) return s._h or 0 end,
       SetWidth = function(s, w) s._w = w end,
       SetWordWrap = function(s, v) s._wrap = v end,
+      SetJustifyH = function(s, j) s._justify = j end,   -- (where the words sit in their space, #58)
       SetScale = function(s, v) s._scale = v end,
       GetScale = function(s) return s._scale or 1 end,
       GetHighlightTexture = function(s) return Obj("tex") end,
@@ -1687,7 +1688,8 @@ end
 -- saying what's needed
 do
   MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
-  local saved = ns.db.chars["Laterwing-Test"]
+  local saved, savedAhead = ns.db.chars["Laterwing-Test"], ns.db.laterAhead
+  ns.db.laterAhead = ns.LATER_ALL   -- (every later recipe: her skill is 1; issue #57 tests the limit)
   ns.db.chars["Laterwing-Test"] = { name = "Laterwing", class = "MAGE", faction = ns.me.faction,
     profs = { Tailoring = { rank = 1, max = 75 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
   local later
@@ -1726,7 +1728,60 @@ do
   ns.BindType = savedBind
   Auctionator = nil
   ns.db.forSale, ns.db.saleMin = savedSale, savedMin
-  ns.db.chars["Laterwing-Test"] = saved
+  ns.db.chars["Laterwing-Test"], ns.db.laterAhead = saved, savedAhead
+end
+
+-- Later, only so far ahead (CookieCurse, Dec 16, issue #57: "I'm seeing level 250 recipes for an
+-- alt who has skill 51"). An alt at 51 with recipes at 100, 126 and 250: by default (75 points
+-- ahead) 100 and 126 show, not 250; at the setting's top (300) all three; the summary counts
+-- what shows. An unsure skill ("~") is judged by its best estimate, the number the row shows.
+do
+  assert(ns.db.laterAhead == 75, "default: 75 points ahead, about two training ranks")
+  local savedChars, savedVendors = ns.db.chars, ns.db.vendors
+  ns.db.chars = { [ns.charKey] = savedChars[ns.charKey],
+    ["Shortstep-Test"] = { name = "Shortstep", class = "MAGE", faction = ns.me.faction,
+      profs = { Engineering = { rank = 51, max = 75 } }, knownProf = { Engineering = true }, known = {}, knownIDs = {} } }
+  ns.db.vendors = { npc990057 = { name = "Tess Gearwright", mapID = 9957, x = 0.5, y = 0.5, zone = "Test Vale", items = {
+    [990100] = { name = "Schematic: Test Hundred", recipe = "Test Hundred", prof = "Engineering", req = 100, cost = "1s" },
+    [990126] = { name = "Schematic: Test Edge", recipe = "Test Edge", prof = "Engineering", req = 126, cost = "1s" },
+    [990250] = { name = "Schematic: Test Far", recipe = "Test Far", prof = "Engineering", req = 250, cost = "1s" },
+  } } }
+  local function Later()
+    local shown, list = {}, ns.Errands(9957, "Test Vale", 0.5, 0.5)
+    local kept = {}
+    for _, e in ipairs(list) do
+      if e.later and e.forAlt == "Shortstep" then shown[e.req] = true; kept[#kept + 1] = e end
+    end
+    ns.ShowCard(kept, "Test Vale")
+    local summary = ns._CardFrame().subtitle:GetText() or ""
+    ns.HideAll()
+    return shown, #kept, summary
+  end
+  local shown, n, summary = Later()
+  assert(shown[100] and shown[126], "75 ahead of 51: 100 and 126 show")
+  assert(not shown[250], "and 250, 199 points ahead, doesn't")
+  assert(n == 2 and summary:find("2 for later", 1, true), "the summary counts the rows shown: " .. summary)
+  ns.db.laterAhead = 50
+  shown, n, summary = Later()
+  assert(shown[100] and not shown[126] and not shown[250] and summary:find("1 for later", 1, true), "50 ahead: just 100: " .. summary)
+  ns.db.laterAhead = 300
+  shown, n, summary = Later()
+  assert(shown[100] and shown[126] and shown[250], "at the top, 300: all three (the way it was before)")
+  assert(n == 3 and summary:find("3 for later", 1, true), "and all three counted: " .. summary)
+  -- the setting, under More options: steps of 25 from 25 to 300, the top reads "all", the card follows
+  local row = ns.SettingsLayout.laterAhead
+  assert(row and row.minus and row.plus, "a setting for it")
+  ns.SettingsLayout.SetOpen(false, true)
+  assert(row._shown and row.value._text == "all", "300 reads \"all\": " .. tostring(row.value._text))
+  row.plus:GetScript("OnClick")(row.plus)
+  assert(ns.db.laterAhead == 300, "no further than 300")
+  for _ = 1, 20 do row.minus:GetScript("OnClick")(row.minus) end
+  assert(ns.db.laterAhead == 25 and row.value._text == "+25", "down to 25: " .. tostring(row.value._text))
+  for _ = 1, 2 do row.plus:GetScript("OnClick")(row.plus) end
+  assert(ns.db.laterAhead == 75, "back up in steps of 25")
+  ns.SettingsLayout.SetOpen(false, false)
+  ns.db.chars, ns.db.vendors = savedChars, savedVendors
+  print("ISSUE 57 PASSED")
 end
 
 -- At a skill cap you could raise, anywhere (Paula, Dec 13: hours of fishing at 75 without
@@ -2672,6 +2727,15 @@ do
   local savedNew, savedSale, savedProfs = ns.db.forNew, ns.db.forSale, ns.Professions
   local PROFS = { "Alchemy", "Herbalism", "Cooking", "First Aid", "Fishing" }
   local checked = 0
+  -- Every control on the page, whatever it is, measured with the game's fonts (issue #58,
+  -- CookieCurse: "Text is overlapping on 'More options' again"): no text past its space or the
+  -- page's edge, and nothing running into another line or control, across or down
+  local function PageFits(where)
+    ns.panel._w, ns.panel._h = L.pageWidth, L.pageHeight
+    local problems = FontMeasure.PageProblems(ns.panel)
+    assert(#problems == 0, string.format("%s, %s: the settings page overlaps:\n%s", lang, where, table.concat(problems, "\n")))
+  end
+  SETTINGS_PAGE_FITS = PageFits
   for _, forNew in ipairs({ false, true }) do
     for _, forSale in ipairs({ false, true }) do
       for _, auctionator in ipairs({ false, true }) do
@@ -2685,6 +2749,8 @@ do
               return out
             end
             L.SetOpen(open == "picks", open == "more")
+            PageFits(string.format("new %s, sale %s, Auctionator %s, %s open, %d professions",
+              tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
             local h = 0
             for i, ctl in ipairs(L.rightList) do
               h = h + (ctl._h or 18) + (i > 1 and (type(ctl.gap) == "number" and ctl.gap or 1) or 0)
@@ -2698,7 +2764,19 @@ do
                 end
               end
             end
-            local room = open == "more" and L.rightHeightAdv or L.rightHeight
+            -- More options: "Later, for other characters: up to" (issue #57) shows, its words whole
+            local later = L.laterAhead
+            assert(later._shown == (open == "more"), "the later setting shows with More options only")
+            if open == "more" then
+              assert(later.label:GetStringWidth() <= later.label._w + 0.5, string.format("%s: \"%s\" is %.0f wide, its line has %d",
+                lang, tostring(later.label._text), later.label:GetStringWidth(), later.label._w))
+            end
+            local room = L.rightHeight
+            if open == "more" then   -- More options in the left column's place, above the action row too
+              local adv = 0
+              for i, c in ipairs(L.advList) do adv = adv + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0) end
+              assert(adv <= room, string.format("%s: More options %d tall, room %d", lang, adv, room))
+            end
             assert(h <= room, string.format("settings right column %d tall, room %d (new %s, sale %s, Auctionator %s, %s open, %d professions)",
               h, room, tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
             checked = checked + 1
@@ -2714,6 +2792,17 @@ do
       C_AddOns = installed and { IsAddOnLoaded = function(n) return n == "Uncollected" end } or nil
       ns.db.showUncollected = on
       ns.db.trainerMakes = not on   -- (issue #21: its line, ticked or not)
+      -- each section open, with and without a reopen key (its Clear button) and a controller
+      for _, open in ipairs({ "none", "picks", "more" }) do
+        for _, pad in ipairs({ false, true }) do
+          InputUtil = pad and { IsGamepadUIEnabled = function() return true end } or nil
+          GetBindingKey = pad and function() return "PAD1" end or nil
+          GetBindingText = pad and function(k) return "Shift-Controller Button 1" end or nil
+          L.SetOpen(open == "picks", open == "more")
+          PageFits(string.format("Uncollected %s, journal %s, %s open, key and controller %s", tostring(installed), tostring(on), open, tostring(pad)))
+        end
+      end
+      InputUtil, GetBindingKey, GetBindingText = nil, nil, nil
       L.SetOpen(false, false)
       local left = 0
       for i, c in ipairs(L.leftList) do
@@ -2736,6 +2825,39 @@ do
   print("SETTINGS SWEEP (" .. lang .. "): " .. checked .. " combinations checked")
   end
   SettingsSweep()
+
+  -- The settings page check itself sees each kind of overlap, on any control (issue #58): a label
+  -- into a slider or an edit box, one row onto the next, a line past the page's edge
+  do
+    local page = CreateFrame("Frame"); page:SetSize(400, 200)
+    local function Box(y, text)
+      local b = CreateFrame("CheckButton", nil, page); b:SetSize(26, 26); b:SetPoint("TOPLEFT", page, "TOPLEFT", 10, y)
+      b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); b.label:SetPoint("LEFT", b, "RIGHT", 2, 1); b.label:SetText(text)
+      return b
+    end
+    local a = Box(-10, "Show recipes far below my skill")
+    local b = Box(-37, "Keep a small reminder")
+    assert(#FontMeasure.PageProblems(page) == 0, "a clean page: " .. table.concat(FontMeasure.PageProblems(page), "; "))
+    local slider = CreateFrame("Slider", nil, page); slider:SetSize(120, 16); slider:SetPoint("TOPLEFT", page, "TOPLEFT", 150, -15)
+    local p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("runs into a slider", 1, true), "a label into a slider: " .. p)
+    slider:Hide()
+    local edit = CreateFrame("EditBox", nil, page); edit:SetSize(100, 20); edit:SetPoint("TOPLEFT", b, "TOPRIGHT", 60, 0)
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("\"Keep a small reminder\" runs into an edit box", 1, true), "a label into an edit box: " .. p)
+    edit:Hide()
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", 10, -20)   -- the next row down, 10 points too high
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("\"Show recipes far below my skill\" runs into \"Keep a small reminder\"", 1, true)
+      and p:find("checkbox runs into the", 1, true), "one row onto the next: " .. p)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", 300, -60)
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("\"Keep a small reminder\" runs past the page's edge", 1, true), "past the edge: " .. p)
+    local btn = CreateFrame("Button", nil, page); btn:SetSize(60, 22); btn:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 10, 10); btn:SetText("Forget opened vendors")
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("its button 60", 1, true), "a button's words wider than it: " .. p)
+    print("ISSUE 58 SETTINGS PAGE CHECK PASSED")
+  end
 end
 
 -- The Collections journal shows what you haven't collected (issue #15, Paula). Forever starts

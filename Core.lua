@@ -16,6 +16,7 @@ local DEFAULTS = {
     trainers = {},      -- [npc key] = { name, mapID, x, y, zone, seen, services = { [name] = {...} } }
     chars = {},         -- ["Name-Realm"] = { known, knownIDs, knownProf, profs, class, level, ... }
     lowWindow = -1,     -- hide recipes more than this many skill points below yours (-1 = show all: collect them all)
+    laterAhead = 75,    -- "Later, for your other characters": up to this many skill points above theirs (ns.LATER_ALL = all)
     ignored = {},       -- ["i" .. itemID] or ["t" .. recipe name] = true
     forNew = false,     -- also show recipes for a character you haven't made yet (professions in watchProfs)
     forSale = false,    -- also show vendor recipes worth reselling on the auction house (with Auctionator)
@@ -1182,16 +1183,23 @@ function ns.CharKeyByName(name)
 end
 function ns._ResetCollection() collectionSets = nil end
 
+-- How far ahead "Later" looks (CookieCurse, Dec 16, issue #57: recipes at 250 for an alt at 51).
+-- 75 is about two training ranks. At the setting's top, 300, there's no limit: every later
+-- recipe, as before. A skill the data is unsure of ("~") is judged by its best estimate, the
+-- number the row shows.
+ns.LATER_ALL = 300
 function ns.AltsLater(entry)
     if not (db and db.chars and entry and entry.prof) then return nil end
     local out
+    local ahead = tonumber(db.laterAhead) or 75
     local myFaction = me and me.faction
     for key, char in pairs(db.chars) do
         if key ~= ns.charKey and type(char) == "table" and char.profs and char.knownProf
             and (not myFaction or not char.faction or char.faction == myFaction) then
             local p = char.profs[entry.prof]
             local req = entry.req or 0
-            if p and char.knownProf[entry.prof] and req > p.rank then
+            if p and char.knownProf[entry.prof] and req > p.rank
+                and (ahead >= ns.LATER_ALL or req - p.rank <= ahead) then
                 local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
                     or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
                 if not knows then

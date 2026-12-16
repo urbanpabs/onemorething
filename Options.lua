@@ -115,7 +115,9 @@ local RIGHT_WIDTH = 230
 -- The page's height, in points (from Paula's screenshot, Dec 12: the right column ran into the
 -- buttons at the bottom), and where the right column has to stop: above the line over the buttons
 local PAGE_HEIGHT, TOP_ROOM, BOTTOM_ROOM = 600, 72, 36 + 30 + 8
-ns.SettingsLayout = { rightWidth = RIGHT_WIDTH, rightHeight = PAGE_HEIGHT - TOP_ROOM - BOTTOM_ROOM }
+-- (pageWidth, pageHeight: the room the game gives the page; the tests check every control on it)
+ns.SettingsLayout = { rightWidth = RIGHT_WIDTH, rightHeight = PAGE_HEIGHT - TOP_ROOM - BOTTOM_ROOM,
+    pageWidth = RIGHT_X + RIGHT_WIDTH, pageHeight = PAGE_HEIGHT }
 
 local function Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -329,13 +331,20 @@ local function BuildPanel()
     controls.key:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(T("Reopen the card"), 1, 1, 1)
+        local key = ns.Gamepad and ns.Gamepad.CurrentKey()
+        if key and self.cut then GameTooltip:AddLine(T("Reopen key: %s", key), 1, 0.82, 0) end   -- (all of it)
         GameTooltip:AddLine(T("Click, then press any key or controller button. It shows or hides the card from anywhere. B or Escape cancels; Clear removes it."), 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     controls.key:SetScript("OnLeave", GameTooltip_Hide)
+    -- A long key name ("Shift-Mouse Wheel Down") is cut with "…" to fit the button, and its
+    -- tooltip says all of it (issue #58)
+    local keyMeasure = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    keyMeasure:Hide()
     controls.key.Load = function(self)
         local key = ns.Gamepad and ns.Gamepad.CurrentKey()
-        self:SetText(T("Reopen key: %s", key or T("none")))
+        self.cut = ns.FitText(keyMeasure, T("Reopen key: %s", key or T("none")), self:GetWidth() - 10)
+        self:SetText(keyMeasure:GetText())
     end
     controls.key.gap = 6
     controls.keyClear = Button(panel, "Clear", 62, function()   -- (room for "Löschen", issue #43)
@@ -365,8 +374,11 @@ local function BuildPanel()
     bar:SetPoint("BOTTOMLEFT", LEFT_X, BAR_Y + 30)
     bar:SetPoint("BOTTOMRIGHT", -16, BAR_Y + 30)
 
-    -- More options: the rarely changed settings, two columns, just above the action row
+    -- More options: the rarely changed settings. Open, they take the left column's place, from
+    -- its top, and "Fewer options" brings that column back. (They used to sit in two columns
+    -- above the action row, under the left column: as that column grew they ran into it, issue #58.)
     local adv = {}
+    local advHeader = Header(panel, "More options")
     -- Our own words in English on a translated client (issue #43). Shown only when there is a
     -- translation, at the top of its column, so English clients see no gap.
     controls.english = Checkbox(panel, "Show it in English",
@@ -400,6 +412,19 @@ local function BuildPanel()
     controls.low = Stepper(panel, "  ...otherwise up to", 5, 150, 5,
         function() return db.lowWindow < 0 and (db.lastLowWindow or 25) or db.lowWindow end,
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end, nil, 150)
+    -- How far ahead "Later, for your other characters" looks (issue #57); the top shows all
+    controls.laterAhead = Stepper(panel, "Later, for other characters: up to", 25, ns.LATER_ALL or 300, 25,
+        function() return db.laterAhead end, function(v) db.laterAhead = v end,
+        function(v) return v >= (ns.LATER_ALL or 300) and T("all") or ("+" .. v) end, 210)
+    controls.laterAhead:EnableMouse(true)
+    controls.laterAhead:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(T("Later, for other characters: up to"), 1, 1, 1)
+        GameTooltip:AddLine(T("Their recipes up to this many skill points above their skill. At the top, all of them."), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    controls.laterAhead:SetScript("OnLeave", GameTooltip_Hide)
+    ns.SettingsLayout.laterAhead = controls.laterAhead
     controls.unhide = Button(panel, "Show hidden recipes", 160, function()
         wipe(db.ignored)
         ns.Print(T("hidden recipes are back."))
@@ -413,24 +438,13 @@ local function BuildPanel()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
     end)
-    local advLeft = { controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned, controls.minimap, controls.unhide }
-    local advRight = { controls.keepPill, controls.collapse, controls.showLow, controls.low, controls.compare, controls.forget }
-    for _, c in ipairs(advLeft) do adv[#adv + 1] = c end
-    for _, c in ipairs(advRight) do adv[#adv + 1] = c end
-    -- Laid out upward from just above the action row
-    local function PlaceColumn(list, x)
-        local y = BAR_Y + 40
-        for i = #list, 1, -1 do
-            local c = list[i]
-            c:ClearAllPoints()
-            c:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", x, y)
-            y = y + 27
-        end
-    end
-    PlaceColumn(advLeft, LEFT_X)
-    PlaceColumn(advRight, 330)
-    FitLabels(advLeft, 330 - LEFT_X - 16)
-    FitLabels(advRight, RIGHT_X + RIGHT_WIDTH - 330)
+    controls.unhide.gap, controls.forget.gap = 6, 4
+    adv = { advHeader, controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned,
+        controls.minimap, controls.keepPill, controls.collapse, controls.showLow, controls.low,
+        controls.laterAhead, controls.compare, controls.unhide, controls.forget }
+    -- what More options takes the place of
+    local basic = { controls.soon, controls.soonSuffix }
+    for _, c in ipairs(leftList) do basic[#basic + 1] = c end
 
     -- Credits (foreverdb.net asks for this line wherever its data is used)
     local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -458,8 +472,15 @@ local function BuildPanel()
         controls.uncollected.label:SetText(aside and T("Collections: the %s addon handles it", aside)
             or T("Collections: show what I haven't collected"))
         controls.uncollected:SetEnabled(not aside)
+        for _, c in ipairs(basic) do c:SetShown(not advOpen) end
         for _, c in ipairs(adv) do c:SetShown(advOpen) end
         controls.english:SetShown(advOpen and (ns.Locale.Translated() or db.english == true))
+        -- (in one column from the top: "Show it in English" only on translated clients, so
+        -- English clients see no gap)
+        local advList = {}
+        for _, c in ipairs(adv) do if c:IsShown() then advList[#advList + 1] = c end end
+        Stack(advList, self, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
+        ns.SettingsLayout.advList = advList
         controls.more:SetText(T(advOpen and "Fewer options" or "More options"))
 
         -- Your professions
@@ -471,8 +492,6 @@ local function BuildPanel()
         local list = {}
         -- with the watch list open, it takes this space (the settings page has room for one list)
         if watchOpen and db.forNew then names = {} end
-        -- and with More options open, those take the bottom of the page: keep this column short
-        if advOpen then names = {} end
         -- the heading only over a list (it showed empty while the picks took its place)
         self.profHeader:SetShown(#names > 0)
         if #names > 0 then list[1] = self.profHeader end
@@ -569,8 +588,6 @@ local function BuildPanel()
 
     ns.SettingsLayout.OpenPicks = function() watchOpen, advOpen = true, false; panel:Refresh() end   -- (tests)
     ns.SettingsLayout.SetOpen = function(watch, adv) watchOpen, advOpen = watch, adv; panel:Refresh() end
-    -- with More options open, they take the bottom of the page from their top row up
-    ns.SettingsLayout.rightHeightAdv = PAGE_HEIGHT - (BAR_Y + 40 + 27 * (#advLeft - 1) + 26) - 8 - TOP_ROOM
     panel:SetScript("OnShow", function(self) self:Refresh() end)
     ns.panel = panel
 

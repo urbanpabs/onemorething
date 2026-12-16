@@ -419,3 +419,115 @@ function M.CardProblems(card)
   end
   return problems
 end
+
+-- The settings page (issue #58, CookieCurse: "Text is overlapping on 'More options' again").
+-- The same rules as the card, over every control on the page, whatever it is, so a new setting
+-- is checked the day it's added: every line of text (labels, values, headings, the words on
+-- buttons) fits its space and stays on the page, and no text or control runs into another
+-- line of text or another control (a checkbox, button, slider or edit box), across or down.
+-- page: the settings frame, its size set to the room the game gives it. Returns plain sentences.
+local CONTROL_KINDS = { Button = "button", CheckButton = "checkbox", Slider = "slider", EditBox = "edit box" }
+function M.PageProblems(page)
+  local problems, memo = {}, {}
+  local W, H = rawget(page, "_w") or 0, rawget(page, "_h") or 0
+  local texts, controls = {}, {}
+  local function Shown(x) return rawget(x, "_shown") or not rawget(x, "_toggled") end
+  local function Walk(x)
+    for _, k in ipairs(rawget(x, "_kids") or {}) do
+      if rawget(k, "_kind") == "fs" then
+        if rawget(k, "_text") and Plain(rawget(k, "_text")):find("%S") and Shown(k) then
+          local rect = Rect(k, page, memo)
+          if rect then texts[#texts + 1] = { fs = k, rect = rect } end
+        end
+      elseif Shown(k) then
+        if CONTROL_KINDS[rawget(k, "_kind")] then
+          local rect = Rect(k, page, memo)
+          if rect and rect.r - rect.l > 0 and rect.t - rect.b > 0 then controls[#controls + 1] = { f = k, rect = rect } end
+        end
+        Walk(k)
+      end
+    end
+  end
+  Walk(page)
+  local function Say(fmt, ...) problems[#problems + 1] = string.format(fmt, ...) end
+  local function Name(c)
+    local own = rawget(c.f, "_text")
+    if type(own) == "string" and Plain(own):find("%S") then return "the \"" .. Plain(own) .. "\" button" end
+    for _, k in ipairs(rawget(c.f, "_kids") or {}) do   -- a checkbox goes by its label
+      local t = rawget(k, "_kind") == "fs" and rawget(k, "_text")
+      if t and Plain(t):find("%S") then return "the \"" .. Plain(t) .. "\" " .. CONTROL_KINDS[rawget(c.f, "_kind")] end
+    end
+    local kind = CONTROL_KINDS[rawget(c.f, "_kind")]
+    return (kind:find("^[aeiou]") and "an " or "a ") .. kind
+  end
+  local function Off(d)
+    return d.l < -0.5 or d.r > W + 0.5 or d.t > 0.5 or d.b < -H - 0.5
+  end
+  -- a button's own words: one line, centered, with a little room at each side
+  for _, c in ipairs(controls) do
+    local own = rawget(c.f, "_text")
+    if rawget(c.f, "_kind") == "Button" and type(own) == "string" and Plain(own):find("%S") then
+      local w, room = M.Width(c.f, own), c.rect.r - c.rect.l
+      if w > room - 8 + 0.5 then Say("\"%s\" is %.0f wide, its button %.0f", Plain(own), w, room) end
+    end
+    if Off(c.rect) then
+      Say("%s runs past the page's edge (%.0f to %.0f of %.0f wide, %.0f to %.0f of %.0f tall)", Name(c),
+        c.rect.l, c.rect.r, W, -c.rect.t, -c.rect.b, H)
+    end
+  end
+  for _, t in ipairs(texts) do
+    local fs, rc = t.fs, t.rect
+    local label = Plain(rawget(fs, "_text"))
+    local width = M.Width(fs)
+    local room = rc.r - rc.l
+    if rc.boundW then
+      if rawget(fs, "_wrap") == false then
+        if width > room + 0.5 then Say("\"%s\" is %.0f wide, its line has %.0f (cut short)", label, width, room) end
+      else
+        local lines, widestWord = M.Wrap(fs, room)
+        if widestWord > room + 0.5 then Say("\"%s\" has a word %.0f wide in a line of %.0f", label, widestWord, room) end
+        if rawget(fs, "_maxLines") and rawget(fs, "_maxLines") > 0 and lines > rawget(fs, "_maxLines") then
+          Say("\"%s\" needs %d lines, it may use %d", label, lines, rawget(fs, "_maxLines"))
+        end
+      end
+    end
+    -- what it draws: its words where its justification puts them (the game centers by default)
+    local drawnL, drawnR = rc.l, rc.r
+    if not rc.boundW then drawnR = rc.l + width
+    elseif width < room then
+      local justify = rawget(fs, "_justify") or "CENTER"
+      if justify == "LEFT" then drawnR = rc.l + width
+      elseif justify == "RIGHT" then drawnL = rc.r - width
+      else drawnL = rc.l + (room - width) / 2; drawnR = drawnL + width end
+    end
+    local textH = M.Height(fs)
+    local mid = (rc.t + rc.b) / 2
+    local drawnT, drawnB = rc.t, rc.b
+    if rc.t - rc.b > textH then drawnT, drawnB = mid + textH / 2, mid - textH / 2 end
+    t.drawn = { l = drawnL, r = drawnR, t = drawnT, b = drawnB }
+    if Off(t.drawn) then
+      Say("\"%s\" runs past the page's edge (%.0f to %.0f of %.0f wide, %.0f to %.0f of %.0f tall)", label,
+        drawnL, drawnR, W, -drawnT, -drawnB, H)
+    end
+  end
+  local function Overlap(a, b) return math.min(a.r, b.r) - math.max(a.l, b.l) > 1 and math.min(a.t, b.t) - math.max(a.b, b.b) > 1 end
+  for i, t in ipairs(texts) do
+    local label = Plain(rawget(t.fs, "_text"))
+    for j = i + 1, #texts do
+      local u = texts[j]
+      if Overlap(t.drawn, u.drawn) then Say("\"%s\" runs into \"%s\"", label, Plain(rawget(u.fs, "_text"))) end
+    end
+    for _, c in ipairs(controls) do
+      if not IsAncestor(c.f, t.fs) and Overlap(t.drawn, c.rect) then Say("\"%s\" runs into %s", label, Name(c)) end
+    end
+  end
+  for i, c in ipairs(controls) do
+    for j = i + 1, #controls do
+      local d = controls[j]
+      if not IsAncestor(c.f, d.f) and not IsAncestor(d.f, c.f) and Overlap(c.rect, d.rect) then
+        Say("%s runs into %s", Name(c), Name(d))
+      end
+    end
+  end
+  return problems
+end
