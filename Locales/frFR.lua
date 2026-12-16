@@ -37,7 +37,7 @@ ns.Locale.Register("frFR", {
     ["Collections: the %s addon handles it"] = "Collections : l'addon %s s'en charge",
     ["Your professions"] = "Vos métiers",
     ["(open it once)"] = "(ouvrez-le une fois)",
-    ["Also show recipes for"] = "Montrer aussi les recettes pour",
+    ["Also show recipes for"] = "Recettes aussi pour",
     ["My other characters"] = "Mes autres personnages",
     ["What your other characters can learn, from what they know. Log in once on each so I know their professions."] = "Ce que vos autres personnages peuvent apprendre, d'après ce qu'ils savent. Connectez-vous une fois avec chacun pour que je connaisse leurs métiers.",
     ["A character I haven't made yet"] = "Un personnage pas encore créé",
