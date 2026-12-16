@@ -412,6 +412,19 @@ local function BuildPanel()
     controls.low = Stepper(panel, "  ...otherwise up to", 5, 150, 5,
         function() return db.lowWindow < 0 and (db.lastLowWindow or 25) or db.lowWindow end,
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end, nil, 150)
+    -- How far ahead "Later, for your other characters" looks (issue #57); the top shows all
+    controls.laterAhead = Stepper(panel, "Later, for other characters: up to", 25, ns.LATER_ALL or 300, 25,
+        function() return db.laterAhead end, function(v) db.laterAhead = v end,
+        function(v) return v >= (ns.LATER_ALL or 300) and T("all") or ("+" .. v) end, 210)
+    controls.laterAhead:EnableMouse(true)
+    controls.laterAhead:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(T("Later, for other characters: up to"), 1, 1, 1)
+        GameTooltip:AddLine(T("Their recipes up to this many skill points above their skill. At the top, all of them."), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    controls.laterAhead:SetScript("OnLeave", GameTooltip_Hide)
+    ns.SettingsLayout.laterAhead = controls.laterAhead
     controls.unhide = Button(panel, "Show hidden recipes", 160, function()
         wipe(db.ignored)
         ns.Print(T("hidden recipes are back."))
@@ -423,7 +436,7 @@ local function BuildPanel()
     controls.unhide.gap, controls.forget.gap = 6, 4
     adv = { advHeader, controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned,
         controls.minimap, controls.keepPill, controls.collapse, controls.showLow, controls.low,
-        controls.unhide, controls.forget }
+        controls.laterAhead, controls.unhide, controls.forget }
     -- what More options takes the place of
     local basic = { controls.soon, controls.soonSuffix }
     for _, c in ipairs(leftList) do basic[#basic + 1] = c end

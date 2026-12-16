@@ -99,4 +99,7 @@ ns.Locale.Register("frFR", {
     ["Fishing"] = "Pêche",
     ["Leatherworking"] = "Travail du cuir",
     ["Tailoring"] = "Couture",
+    ["Later, for other characters: up to"] = "Plus tard, autres persos : jusqu'à",
+    ["Their recipes up to this many skill points above their skill. At the top, all of them."] = "Leurs recettes jusqu'à ce nombre de points au-dessus de leur compétence. Au maximum, toutes.",
+    ["all"] = "toutes",
 })
