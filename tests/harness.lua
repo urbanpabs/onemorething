@@ -4017,6 +4017,121 @@ do
   print("ISSUE 59 PASSED")
 end
 
+-- CookieCurse on CurseForge, Dec 16 (issue #64): "the 'equipped' tooltip is on top of (covering most
+-- of) the recipe tooltip (they share the same top right corner). This is when One More Thing is on
+-- the left side of my screen. When on the right side, the recipe and finished product tooltips are
+-- on top of each other." The class: a row's tooltips (the recipe, what it makes, what you're
+-- wearing) must never cover each other, the card, or run off the screen, wherever the card is.
+-- This lays them out with real sizes and checks every pair.
+do
+  local savedItem = C_Item
+  C_Item = {
+    GetItemIconByID = function(id) return 500000 + id end,
+    GetItemNameByID = function() return nil end,
+    IsItemDataCachedByID = function() return true end,
+    GetItemInfo = function(id) return "Item " .. id, "item:" .. id end,
+    IsEquippableItem = function(id) return id == 3472 end,
+  }
+  local GAME = {
+    spells = { [3323] = { "Runed Copper Gauntlets", "Reagents: Copper Bar (8)" }, [2330] = { "Minor Healing Potion" } },
+    items = { [3472] = { "Runed Copper Gauntlets", "Hands" }, [118] = { "Minor Healing Potion" } },
+    equip = { [3472] = { "Currently Equipped", "Handstitched Leather Gloves" } },
+  }
+  local function Row(t) t.mapID, t.x, t.y, t.ready, t.rank, t.kind, t.who = 1429, 0.44, 0.66, true, 80, "trainer", "Smith Argus"; t.ignoreKey = "i64" .. t.recipe; return t end
+  local GLOVES = Row({ recipe = "Runed Copper Gauntlets", prof = "Blacksmithing", req = 75, learnID = 3323, product = 3472, icon = 503472 })
+  local POTION = Row({ recipe = "Minor Healing Potion", prof = "Alchemy", req = 1, learnID = 2330, product = 118, icon = 500118 })
+
+  -- sizes and anchors, the way the game resolves them
+  local W, H, A = {}, {}, {}
+  local function Geometry(f, w, h)
+    W[f], H[f] = w, h
+    rawset(f, "GetWidth", function() return W[f] end)
+    rawset(f, "GetHeight", function() return H[f] end)
+    rawset(f, "ClearAllPoints", function() A[f] = nil end)
+    rawset(f, "SetPoint", function(_, p, rel, rp, x, y) A[f] = { p, rel, rp or p, x or 0, y or 0 } end)
+  end
+  local fixed = {}
+  local function Rect(f, depth)
+    if fixed[f] then return fixed[f] end
+    assert((depth or 0) < 10, "anchors go round in a circle")
+    local a = assert(A[f], "a tooltip with no place on the screen")
+    local r = Rect(a[2], (depth or 0) + 1)
+    local X = a[3]:find("LEFT") and r.l or a[3]:find("RIGHT") and r.r or (r.l + r.r) / 2
+    local Y = a[3]:find("TOP") and r.t or a[3]:find("BOTTOM") and r.b or (r.t + r.b) / 2
+    local out = {}
+    if a[1]:find("RIGHT") then out.r = X + a[4]; out.l = out.r - W[f] else out.l = X + a[4]; out.r = out.l + W[f] end
+    if a[1]:find("BOTTOM") then out.b = Y + a[5]; out.t = out.b + H[f] else out.t = Y + a[5]; out.b = out.t - H[f] end
+    return out
+  end
+  local function Overlap(a, b) return a.l < b.r and b.l < a.r and a.b < b.t and b.b < a.t end
+
+  local shop1, shop2 = { _shown = false }, { _shown = false }
+  for _, s in ipairs({ shop1, shop2 }) do
+    s.IsShown = function(self) return self._shown end
+    Geometry(s, 280, 180)
+  end
+  local savedCompare = GameTooltip_ShowCompareItem
+  local savedScreen = rawget(UIParent, "GetWidth")
+  local cf = ns._CardFrame()
+  local savedCard = { rawget(cf, "GetLeft"), rawget(cf, "GetRight"), rawget(cf, "GetEffectiveScale") }
+  rawset(cf, "GetEffectiveScale", nil)
+
+  -- hover a row with the card at [cardL, cardR] on a screen this wide
+  local function Check(e, name, screen, cardL, cardR, wantCompare, label)
+    local tt = FakeTooltip(GAME)
+    local rt = FakeTooltip(GAME, ns.RecipeTooltip())
+    rawset(GameTooltip, "shoppingTooltips", { shop1, shop2 })
+    Geometry(GameTooltip, 280, 200); Geometry(ns.RecipeTooltip(), 260, 150)
+    shop1._shown = false; A[shop1] = nil
+    GameTooltip_ShowCompareItem = function(tip) savedCompare(tip); if tt.compare then shop1._shown = true; A[shop1] = { "TOPRIGHT", GameTooltip, "TOPLEFT", 0, 0 } end end
+    rawset(UIParent, "GetWidth", function() return screen end)
+    ns.ShowCard({ e }, "Goldshire")
+    local row
+    for _, r in ipairs(ns._Rows()) do if (r.name:GetText() or ""):find(name, 1, true) then row = r end end
+    rawset(row, "GetLeft", function() return cardL + 10 end); rawset(row, "GetRight", function() return cardR - 10 end)
+    local c = ns._CardFrame()
+    rawset(c, "GetLeft", function() return cardL end); rawset(c, "GetRight", function() return cardR end)
+    fixed = { [row] = { l = cardL + 10, r = cardR - 10, t = 700, b = 680 } }
+    local card = { l = cardL, r = cardR, t = 820, b = 300 }
+    row:GetScript("OnEnter")(row)
+    local list = {}
+    if rt.shown then list[#list + 1] = { "the recipe", Rect(ns.RecipeTooltip()) } end
+    if tt.shown then list[#list + 1] = { "what it makes", Rect(GameTooltip) } end
+    if shop1._shown then list[#list + 1] = { "what you're wearing", Rect(shop1) } end
+    assert(#list == (wantCompare and 3 or 2), label .. ": " .. #list .. " tooltips")
+    for i, a in ipairs(list) do
+      assert(a[2].l >= 0 and a[2].r <= screen, label .. ": " .. a[1] .. " runs off the screen")
+      assert(not Overlap(a[2], card), label .. ": " .. a[1] .. " covers the card")
+      for j = i + 1, #list do
+        assert(not Overlap(a[2], list[j][2]), label .. ": " .. a[1] .. " and " .. list[j][1] .. " cover each other")
+      end
+    end
+    row:GetScript("OnLeave")(row); tt.Restore(); rt.Restore()
+    return list
+  end
+  -- Cookie's two cases, on a wide screen: the card on the left, then on the right
+  local l = Check(GLOVES, "Runed Copper Gauntlets", 1920, 10, 350, true, "card on the left")
+  assert(l[1][2].l >= 350 and l[2][2].l > l[1][2].l, "card on the left: out to the right, the recipe first")
+  local r = Check(GLOVES, "Runed Copper Gauntlets", 1920, 1570, 1910, true, "card on the right")
+  assert(r[1][2].r <= 1570 and r[2][2].r < r[1][2].r, "card on the right: out to the left, the recipe first")
+  Check(GLOVES, "Runed Copper Gauntlets", 1920, 800, 1140, true, "card in the middle")
+  Check(POTION, "Minor Healing Potion", 1920, 1570, 1910, false, "a potion, card on the right")
+  -- a narrow screen: what you're wearing goes under what it makes; the card in the middle of one,
+  -- the recipe on the card's other side
+  Check(GLOVES, "Runed Copper Gauntlets", 1024, 10, 350, true, "narrow screen, card on the left")
+  Check(GLOVES, "Runed Copper Gauntlets", 1024, 664, 1014, true, "narrow screen, card on the right")
+  Check(GLOVES, "Runed Copper Gauntlets", 1024, 342, 682, true, "narrow screen, card in the middle")
+
+  for _, f in ipairs({ GameTooltip, ns.RecipeTooltip() }) do
+    for _, k in ipairs({ "GetWidth", "GetHeight", "ClearAllPoints", "SetPoint", "shoppingTooltips" }) do rawset(f, k, nil) end
+  end
+  rawset(UIParent, "GetWidth", savedScreen)
+  rawset(cf, "GetLeft", savedCard[1]); rawset(cf, "GetRight", savedCard[2]); rawset(cf, "GetEffectiveScale", savedCard[3])
+  GameTooltip_ShowCompareItem = savedCompare
+  C_Item = savedItem
+  print("ISSUE 64 PASSED")
+end
+
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
 assert(loadfile(ROOT .. "tests/cardtext.lua"))(ns)
 -- Pictures of the card: its states dumped for tools/render_card.py, checked well formed (#42)

@@ -135,7 +135,7 @@ local function GameTip(owner, method, id, tip)
     local lines = ok and tip.NumLines and tip:NumLines() or 0
     local owned = not tip.IsOwned or tip:IsOwned(owner)
     if ok and owned and lines > 0 then return true end
-    tip:SetOwner(owner, "ANCHOR_RIGHT")
+    tip:SetOwner(owner, "ANCHOR_NONE")   -- placed with the row's other tooltips (ns.PlaceTooltips)
     return false
 end
 
@@ -198,6 +198,83 @@ local function HideMakes()
     makesWaiting = nil
     if recipeTip and recipeTip.Hide then recipeTip:Hide() end
 end
+-- A row's tooltips side by side, out from the card on the side of the screen with room, never on
+-- top of each other (issue #64, CookieCurse: with the card on the left, the game put what you're
+-- wearing over the recipe; on the right, the screen's edge pushed what it makes onto the recipe).
+-- `tips` in order out from the row (the recipe's tooltip, then what it makes); what you're wearing
+-- (GameTooltip's compare tooltips) comes after them, or under what it makes when there isn't room.
+local TIP_GAP = 2
+local function InParent(f, x)   -- a frame's length in UIParent's units
+    local ok, s = pcall(function() return f:GetEffectiveScale() / UIParent:GetEffectiveScale() end)
+    return x * (ok and type(s) == "number" and s > 0 and s or 1)
+end
+local function TipWidth(f)
+    local w = f.GetWidth and f:GetWidth()
+    return type(w) == "number" and InParent(f, w) or 0
+end
+local function Shown(f) return f and f.IsShown and f:IsShown() and true or false end
+function ns.PlaceTooltips(owner, tips)
+    local compare = {}
+    for _, t in ipairs(type(GameTooltip.shoppingTooltips) == "table" and GameTooltip.shoppingTooltips or {}) do
+        if Shown(t) and t.SetPoint then compare[#compare + 1] = t end
+    end
+    -- room on each side of the row, in UIParent's units (unknown: all the room in the world)
+    -- out from the card's edge, not the row's (a row sits inside the card), level with the row
+    local function Edges(f)
+        local l, r = f and f.GetLeft and f:GetLeft(), f and f.GetRight and f:GetRight()
+        if type(l) == "number" and type(r) == "number" then return l, r end
+    end
+    local rowL, rowR = Edges(owner)
+    local cardL, cardR = Edges(card)
+    local edge = (rowL and cardL) and card or owner
+    local left, right = cardL or rowL, cardR or rowR
+    local dxL, dxR = (rowL and cardL) and (cardL - rowL) or 0, (rowR and cardR) and (cardR - rowR) or 0
+    local roomL, roomR = math.huge, math.huge
+    local screen = UIParent.GetWidth and UIParent:GetWidth()
+    if left and type(screen) == "number" and screen > 0 then
+        roomL, roomR = InParent(edge, left), screen - InParent(edge, right)
+    end
+    local main = 0
+    for _, t in ipairs(tips) do main = main + TipWidth(t) + TIP_GAP end
+    local all = main
+    for _, t in ipairs(compare) do all = all + TipWidth(t) + TIP_GAP end
+    local toRight
+    if roomR >= all then toRight = true
+    elseif roomL >= all then toRight = false
+    elseif roomR >= main then toRight = true
+    elseif roomL >= main then toRight = false
+    else toRight = roomR >= roomL end
+    local function Side(right) return right and "TOPLEFT" or "TOPRIGHT", right and "TOPRIGHT" or "TOPLEFT", right and TIP_GAP or -TIP_GAP end
+    local point, rel, gap = Side(toRight)
+    -- a narrow screen with the card in the middle, where they don't fit side by side on either
+    -- side: the recipe on the other side of the card, the rest on this one
+    local split = #tips > 1 and main > math.max(roomL, roomR)
+    local prev
+    for i, t in ipairs(tips) do
+        t:ClearAllPoints()
+        if split and i == 1 then
+            local p, r = Side(not toRight)
+            t:SetPoint(p, owner, r, toRight and dxL or dxR, 0)
+        else
+            t:SetPoint(point, prev or owner, rel, prev and gap or (toRight and dxR or dxL), 0)
+            prev = t
+        end
+    end
+    local used = 0
+    for i, t in ipairs(tips) do if not (split and i == 1) then used = used + TipWidth(t) + TIP_GAP end end
+    for _, t in ipairs(compare) do used = used + TipWidth(t) + TIP_GAP end
+    local below = used > (toRight and roomR or roomL)
+    for i, t in ipairs(compare) do
+        if t.ClearAllPoints then t:ClearAllPoints() end
+        if below and i == 1 then
+            t:SetPoint(point, tips[#tips], toRight and "BOTTOMLEFT" or "BOTTOMRIGHT", 0, -TIP_GAP)
+        else
+            t:SetPoint(point, prev, rel, gap, 0)
+        end
+        prev = t
+    end
+end
+
 -- What it makes in GameTooltip, beside the recipe's tooltip. False when the game couldn't draw it.
 local function ShowMakes(owner, itemID, beside)
     if not (GameTooltip.SetHyperlink and GameTooltip.NumLines) then return false end
@@ -212,6 +289,7 @@ local function ShowMakes(owner, itemID, beside)
     if ns.db.recipeCompare and Wearable(itemID) and GameTooltip_ShowCompareItem then
         pcall(GameTooltip_ShowCompareItem, GameTooltip)
     end
+    ns.PlaceTooltips(owner, { beside, GameTooltip })
     return true
 end
 -- The game loaded an item: if it's what the row we're pointing at makes, show it now
@@ -354,7 +432,7 @@ local function GetRow(index)
             if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, product) end
         end
         local tt = recipeTT or GameTooltip
-        tt:SetOwner(self, "ANCHOR_RIGHT")
+        tt:SetOwner(self, "ANCHOR_NONE")   -- placed once drawn (ns.PlaceTooltips, issue #64)
         -- The row's own lines, below the game's tooltip for the recipe
         local function RowLines(tt)
             if self.subFull then tt:AddLine(self.subFull, 0.8, 0.8, 0.8, true) end
@@ -436,7 +514,7 @@ local function GetRow(index)
                 self.omtLines = RowLines
             end
             local drawn = GameTip(self, "SetItemByID", e.itemID)
-            if drawn and ns.rowTooltipHook then GameTooltip:Show() return end
+            if drawn and ns.rowTooltipHook then GameTooltip:Show(); ns.PlaceTooltips(self, { GameTooltip }) return end
             self.omtLines = nil
             if not drawn then Recipe(GameTooltip) end
         else
@@ -444,13 +522,15 @@ local function GetRow(index)
         end
         RowLines(tt)
         tt:Show()
+        if not recipeTT then ns.PlaceTooltips(self, { tt }) end
         -- what it makes beside it; the game can't draw it after all: the recipe alone, in GameTooltip
         if recipeTT and not ShowMakes(self, product, recipeTT) then
             recipeTT:Hide()
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetOwner(self, "ANCHOR_NONE")
             Recipe(GameTooltip)
             RowLines(GameTooltip)
             GameTooltip:Show()
+            ns.PlaceTooltips(self, { GameTooltip })
         end
     end)
     row:SetScript("OnLeave", function(self) self.omtLines = nil; HideMakes(); GameTooltip_Hide() end)

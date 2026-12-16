@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A recipe's tooltips no longer cover each other. The recipe, what it makes and what you're wearing line up side by side, out from the card on the side of the screen with room, so they read the same with the card on the left or the right. On a narrow screen, what you're wearing goes under what it makes. Every layout is now checked with the card on the left, right and middle of wide and narrow screens, so no tooltip covers another or the card (thanks, CookieCurse).
+
 ## v0.10.19
 
 - "Later, for your other characters" only shows recipes up to 75 skill points above that character's skill, so an alt at 51 sees recipes up to 126, not 250. Change it under More options with "Later, for other characters: up to", from 25 to 300 in steps of 25; at the top it says "all" and shows every one (thanks, CookieCurse).
