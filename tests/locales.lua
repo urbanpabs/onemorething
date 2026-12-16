@@ -125,6 +125,15 @@ local function AdvancedFits(lang)
     Hover(c)
   end
   ButtonsFit(lang)
+  -- "Later, for other characters: up to" (issue #57): its widest values fit their box, and the
+  -- whole row stays inside the page
+  local later = L.laterAhead
+  for _, v in ipairs({ ns.T("all"), "+275" }) do
+    local w = FontMeasure.Width(later.value, v)
+    assert(w <= later.value._w, string.format("%s: the later value \"%s\" is %.0f wide, its box %d", lang, v, w, later.value._w))
+  end
+  print(string.format("%s: \"%s\" %.0f of %d", lang, later.label._text, later.label:GetStringWidth(), later.label._w))
+  assert(330 + later._w <= 450 + L.rightWidth, lang .. ": the later setting stays inside the page")
   -- the reopen key's button while it waits for a key
   local waiting = ns.T("Press a key or button...")
   assert(FontMeasure.Width(C.key, waiting) <= C.key._w - 8, lang .. ": the key button fits " .. waiting)

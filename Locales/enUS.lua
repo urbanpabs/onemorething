@@ -99,4 +99,7 @@ ns.Locale.Register("enUS", {
     ["Fishing"] = true,
     ["Leatherworking"] = true,
     ["Tailoring"] = true,
+    ["Later, for other characters: up to"] = true,
+    ["Their recipes up to this many skill points above their skill. At the top, all of them."] = true,
+    ["all"] = true,
 })

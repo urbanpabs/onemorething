@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- "Later, for your other characters" only shows recipes up to 75 skill points above that character's skill, so an alt at 51 sees recipes up to 126, not 250. Change it under More options with "Later, for other characters: up to", from 25 to 300 in steps of 25; at the top it says "all" and shows every one (thanks, CookieCurse).
+
 ## v0.10.18
 
 - The recipe data is refreshed from ForeverDB's latest: 17 more creatures that drop recipes and about 40 recipes newly found in Forever, and vendor prices are the ones players actually saw in Forever (thanks, ForeverDB by Fatedfr).

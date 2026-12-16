@@ -1686,7 +1686,8 @@ end
 -- saying what's needed
 do
   MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
-  local saved = ns.db.chars["Laterwing-Test"]
+  local saved, savedAhead = ns.db.chars["Laterwing-Test"], ns.db.laterAhead
+  ns.db.laterAhead = ns.LATER_ALL   -- (every later recipe: her skill is 1; issue #57 tests the limit)
   ns.db.chars["Laterwing-Test"] = { name = "Laterwing", class = "MAGE", faction = ns.me.faction,
     profs = { Tailoring = { rank = 1, max = 75 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
   local later
@@ -1725,7 +1726,60 @@ do
   ns.BindType = savedBind
   Auctionator = nil
   ns.db.forSale, ns.db.saleMin = savedSale, savedMin
-  ns.db.chars["Laterwing-Test"] = saved
+  ns.db.chars["Laterwing-Test"], ns.db.laterAhead = saved, savedAhead
+end
+
+-- Later, only so far ahead (CookieCurse, Dec 16, issue #57: "I'm seeing level 250 recipes for an
+-- alt who has skill 51"). An alt at 51 with recipes at 100, 126 and 250: by default (75 points
+-- ahead) 100 and 126 show, not 250; at the setting's top (300) all three; the summary counts
+-- what shows. An unsure skill ("~") is judged by its best estimate, the number the row shows.
+do
+  assert(ns.db.laterAhead == 75, "default: 75 points ahead, about two training ranks")
+  local savedChars, savedVendors = ns.db.chars, ns.db.vendors
+  ns.db.chars = { [ns.charKey] = savedChars[ns.charKey],
+    ["Shortstep-Test"] = { name = "Shortstep", class = "MAGE", faction = ns.me.faction,
+      profs = { Engineering = { rank = 51, max = 75 } }, knownProf = { Engineering = true }, known = {}, knownIDs = {} } }
+  ns.db.vendors = { npc990057 = { name = "Tess Gearwright", mapID = 9957, x = 0.5, y = 0.5, zone = "Test Vale", items = {
+    [990100] = { name = "Schematic: Test Hundred", recipe = "Test Hundred", prof = "Engineering", req = 100, cost = "1s" },
+    [990126] = { name = "Schematic: Test Edge", recipe = "Test Edge", prof = "Engineering", req = 126, cost = "1s" },
+    [990250] = { name = "Schematic: Test Far", recipe = "Test Far", prof = "Engineering", req = 250, cost = "1s" },
+  } } }
+  local function Later()
+    local shown, list = {}, ns.Errands(9957, "Test Vale", 0.5, 0.5)
+    local kept = {}
+    for _, e in ipairs(list) do
+      if e.later and e.forAlt == "Shortstep" then shown[e.req] = true; kept[#kept + 1] = e end
+    end
+    ns.ShowCard(kept, "Test Vale")
+    local summary = ns._CardFrame().subtitle:GetText() or ""
+    ns.HideAll()
+    return shown, #kept, summary
+  end
+  local shown, n, summary = Later()
+  assert(shown[100] and shown[126], "75 ahead of 51: 100 and 126 show")
+  assert(not shown[250], "and 250, 199 points ahead, doesn't")
+  assert(n == 2 and summary:find("2 for later", 1, true), "the summary counts the rows shown: " .. summary)
+  ns.db.laterAhead = 50
+  shown, n, summary = Later()
+  assert(shown[100] and not shown[126] and not shown[250] and summary:find("1 for later", 1, true), "50 ahead: just 100: " .. summary)
+  ns.db.laterAhead = 300
+  shown, n, summary = Later()
+  assert(shown[100] and shown[126] and shown[250], "at the top, 300: all three (the way it was before)")
+  assert(n == 3 and summary:find("3 for later", 1, true), "and all three counted: " .. summary)
+  -- the setting, under More options: steps of 25 from 25 to 300, the top reads "all", the card follows
+  local row = ns.SettingsLayout.laterAhead
+  assert(row and row.minus and row.plus, "a setting for it")
+  ns.SettingsLayout.SetOpen(false, true)
+  assert(row._shown and row.value._text == "all", "300 reads \"all\": " .. tostring(row.value._text))
+  row.plus:GetScript("OnClick")(row.plus)
+  assert(ns.db.laterAhead == 300, "no further than 300")
+  for _ = 1, 20 do row.minus:GetScript("OnClick")(row.minus) end
+  assert(ns.db.laterAhead == 25 and row.value._text == "+25", "down to 25: " .. tostring(row.value._text))
+  for _ = 1, 2 do row.plus:GetScript("OnClick")(row.plus) end
+  assert(ns.db.laterAhead == 75, "back up in steps of 25")
+  ns.SettingsLayout.SetOpen(false, false)
+  ns.db.chars, ns.db.vendors = savedChars, savedVendors
+  print("ISSUE 57 PASSED")
 end
 
 -- At a skill cap you could raise, anywhere (Paula, Dec 13: hours of fishing at 75 without
@@ -2696,6 +2750,13 @@ do
                     lang, tostring(ctl.label._text), ctl.label:GetStringWidth(), ctl.label._w))
                 end
               end
+            end
+            -- More options: "Later, for other characters: up to" (issue #57) shows, its words whole
+            local later = L.laterAhead
+            assert(later._shown == (open == "more"), "the later setting shows with More options only")
+            if open == "more" then
+              assert(later.label:GetStringWidth() <= later.label._w + 0.5, string.format("%s: \"%s\" is %.0f wide, its line has %d",
+                lang, tostring(later.label._text), later.label:GetStringWidth(), later.label._w))
             end
             local room = open == "more" and L.rightHeightAdv or L.rightHeight
             assert(h <= room, string.format("settings right column %d tall, room %d (new %s, sale %s, Auctionator %s, %s open, %d professions)",
