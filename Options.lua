@@ -404,12 +404,17 @@ local function BuildPanel()
         wipe(db.ignored)
         ns.Print(T("hidden recipes are back."))
     end)
+    -- (issue #59: the trainer window compares what a recipe makes with what you wear)
+    controls.compare = Checkbox(panel, "Recipes: compare with my gear",
+        "Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\".",
+        function() return db.recipeCompare end, function(v) db.recipeCompare = v end)
+    ns.SettingsLayout.compare = controls.compare
     controls.forget = Button(panel, "Forget opened vendors", 170, function()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
     end)
     local advLeft = { controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned, controls.minimap, controls.unhide }
-    local advRight = { controls.keepPill, controls.collapse, controls.showLow, controls.low, controls.forget }
+    local advRight = { controls.keepPill, controls.collapse, controls.showLow, controls.low, controls.compare, controls.forget }
     for _, c in ipairs(advLeft) do adv[#adv + 1] = c end
     for _, c in ipairs(advRight) do adv[#adv + 1] = c end
     -- Laid out upward from just above the action row
@@ -447,6 +452,7 @@ local function BuildPanel()
         controls.sound:SetEnabled(db.autoShow)
         controls.autoShowGray:SetEnabled(db.autoShow)
         controls.soundPinned:SetEnabled(db.autoShow and db.sound)
+        controls.compare:SetEnabled(db.trainerMakes)
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
         controls.uncollected.label:SetText(aside and T("Collections: the %s addon handles it", aside)

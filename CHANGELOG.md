@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Pointing at a recipe on the card now matches the trainer window: what it makes shows in the game's own item tooltip, so your gear and auction addons add their lines there again, and when it's something you can wear, what you're wearing in that slot shows beside it. Untick "Recipes: compare with my gear" under More options to leave that out (thanks, CookieCurse).
+
 ## v0.10.18
 
 - The recipe data is refreshed from ForeverDB's latest: 17 more creatures that drop recipes and about 40 recipes newly found in Forever, and vendor prices are the ones players actually saw in Forever (thanks, ForeverDB by Fatedfr).

@@ -65,6 +65,8 @@ ns.Locale.Register("enUS", {
     ["Report a bug"] = true,
     ["More options"] = true,
     ["Fewer options"] = true,
+    ["Recipes: compare with my gear"] = true,
+    ["Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\"."] = true,
     ["Show it in English"] = true,
     ["One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language."] = true,
     ["Pop up for coming soon too"] = true,

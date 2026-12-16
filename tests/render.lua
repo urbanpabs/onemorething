@@ -238,12 +238,12 @@ function R.Sweep(ns, card, where)
 end
 
 ---------------------------------------------------------------------------
--- Tooltips: the game's tooltip and "what it makes" beside it, with each line's color
+-- Tooltips: the recipe's tooltip and "what it makes" beside it (in GameTooltip, #59), with each line's color
 ---------------------------------------------------------------------------
 -- known: what the game knows (FakeTooltip's form); lines may carry |c color codes
 function R.Hover(ns, rowName, known)
   local tt = FakeTooltip(known)
-  local mt = FakeTooltip(known, ns.MakesTooltip())
+  local mt = FakeTooltip(known, ns.RecipeTooltip())
   local function Colors(TT, t)
     for _, m in ipairs({ "SetText", "AddLine", "AddDoubleLine" }) do
       local fn = rawget(TT, m)
@@ -255,11 +255,15 @@ function R.Hover(ns, rowName, known)
       end)
     end
   end
-  Colors(GameTooltip, tt); Colors(ns.MakesTooltip(), mt)
-  -- the game's tooltip has its lines as font strings (GameTooltipTextLeft1...), which the card
-  -- reads to not repeat the game's own "Reagents:" line
+  Colors(GameTooltip, tt); Colors(ns.RecipeTooltip(), mt)
+  -- a tooltip has its lines as font strings (GameTooltipTextLeft1...), which the card reads to
+  -- not repeat the game's own "Reagents:" line
   rawset(GameTooltip, "GetName", function() return "GameTooltip" end)
-  for i = 1, 30 do _G["GameTooltipTextLeft" .. i] = { GetText = function() return tt.lines[i] end } end
+  rawset(ns.RecipeTooltip(), "GetName", function() return "OneMoreThingRecipeTooltip" end)
+  for i = 1, 30 do
+    _G["GameTooltipTextLeft" .. i] = { GetText = function() return tt.lines[i] end }
+    _G["OneMoreThingRecipeTooltipTextLeft" .. i] = { GetText = function() return mt.lines[i] end }
+  end
   local row = HoverRow(rowName)
   local function Lines(t)
     local out = {}
@@ -270,12 +274,13 @@ function R.Hover(ns, rowName, known)
     return out
   end
   local tips = {}
-  if tt.shown then tips[#tips + 1] = { name = "GameTooltip", anchor = "ANCHOR_RIGHT", lines = Lines(tt) } end
-  if mt.shown then tips[#tips + 1] = { name = "OneMoreThingMakesTooltip", anchor = "BESIDE", lines = Lines(mt) } end
+  -- the recipe beside the row, and what it makes beside the recipe (or the recipe alone, in GameTooltip)
+  if mt.shown then tips[#tips + 1] = { name = "OneMoreThingRecipeTooltip", anchor = "ANCHOR_RIGHT", lines = Lines(mt) } end
+  if tt.shown then tips[#tips + 1] = { name = "GameTooltip", anchor = mt.shown and "BESIDE" or "ANCHOR_RIGHT", lines = Lines(tt) } end
   local function Done()
     row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
-    rawset(GameTooltip, "GetName", nil)
-    for i = 1, 30 do _G["GameTooltipTextLeft" .. i] = nil end
+    rawset(GameTooltip, "GetName", nil); rawset(ns.RecipeTooltip(), "GetName", nil)
+    for i = 1, 30 do _G["GameTooltipTextLeft" .. i] = nil; _G["OneMoreThingRecipeTooltipTextLeft" .. i] = nil end
   end
   return row, tips, Done
 end
