@@ -3,6 +3,7 @@
 ## Unreleased
 
 - "Later, for your other characters" only shows recipes up to 75 skill points above that character's skill, so an alt at 51 sees recipes up to 126, not 250. Change it under More options with "Later, for other characters: up to", from 25 to 300 in steps of 25; at the top it says "all" and shows every one (thanks, CookieCurse).
+- Text no longer overlaps on the settings page when you open More options. Those settings now take the left column's place, in one list from the top, and "Fewer options" brings the usual ones back. A long reopen key name ends with "…" on its button and shows in full when you point at it, and the French heading "Recettes aussi pour" stays on the page. Every setting is now checked in every language with More options open, closed and with each list open, so a new setting can't bring this back (thanks, CookieCurse).
 
 ## v0.10.18
 

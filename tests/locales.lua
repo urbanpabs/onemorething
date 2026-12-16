@@ -133,12 +133,21 @@ local function AdvancedFits(lang)
     assert(w <= later.value._w, string.format("%s: the later value \"%s\" is %.0f wide, its box %d", lang, v, w, later.value._w))
   end
   print(string.format("%s: \"%s\" %.0f of %d", lang, later.label._text, later.label:GetStringWidth(), later.label._w))
-  assert(330 + later._w <= 450 + L.rightWidth, lang .. ": the later setting stays inside the page")
+  assert(16 + later._w <= 450 - 16, lang .. ": the later setting stays in its column (the page check sees the rest, #58)")
   -- the reopen key's button while it waits for a key
   local waiting = ns.T("Press a key or button...")
   assert(FontMeasure.Width(C.key, waiting) <= C.key._w - 8, lang .. ": the key button fits " .. waiting)
   L.SetOpen(false, false)
   Hover(C.watchToggle); Hover(C.key)
+  -- a long key name is cut to fit its button, and its tooltip says all of it (#58)
+  GetBindingKey, GetBindingText = function() return "SHIFT-MOUSEWHEELDOWN" end, function() return "Shift-Mouse Wheel Down" end
+  ns.panel:Refresh()
+  assert(FontMeasure.Width(C.key, C.key._text) <= C.key._w - 8 and C.key._text:find("\226\128\166$"), lang .. ": a long key is cut to fit: " .. C.key._text)
+  local tt = FakeTooltip(); C.key:GetScript("OnEnter")(C.key)
+  assert(tt.Text():find("Shift-Mouse Wheel Down", 1, true), lang .. ": the tooltip says the whole key: " .. tt.Text())
+  tt.Restore()
+  GetBindingKey, GetBindingText = nil, nil
+  ns.panel:Refresh()
   C.unhide:GetScript("OnClick")(C.unhide)
 end
 for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
@@ -146,6 +155,16 @@ for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
   ns.panel:Refresh()
   SettingsSweep(NAMES[code])
   AdvancedFits(NAMES[code])
+  -- "Show it in English" ticked: English words, with that setting still at the top of More options (#58)
+  if code ~= "enUS" then
+    ns.db.english = true; Locale.Set(nil)
+    for _, open in ipairs({ "none", "picks", "more" }) do
+      L.SetOpen(open == "picks", open == "more")
+      SETTINGS_PAGE_FITS("Show it in English ticked, " .. open .. " open")
+      if open == "more" then assert(L.english:IsShown() and C.more._text == "Fewer options", "English words, the setting there to untick") end
+    end
+    ns.db.english = false; Locale.Set(nil); L.SetOpen(false, false)
+  end
   -- the credits keep the sources' own words (ForeverDB.net asks for "Data from ForeverDB.net")
   assert(ns.CREDITS:find("Data from ForeverDB.net", 1, true), "the required credit stays as asked")
 end

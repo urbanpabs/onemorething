@@ -41,6 +41,7 @@ local function Obj(kind)
       GetHeight = function(s) return s._h or 0 end,
       SetWidth = function(s, w) s._w = w end,
       SetWordWrap = function(s, v) s._wrap = v end,
+      SetJustifyH = function(s, j) s._justify = j end,   -- (where the words sit in their space, #58)
       SetScale = function(s, v) s._scale = v end,
       GetScale = function(s) return s._scale or 1 end,
       GetHighlightTexture = function(s) return Obj("tex") end,
@@ -2725,6 +2726,15 @@ do
   local savedNew, savedSale, savedProfs = ns.db.forNew, ns.db.forSale, ns.Professions
   local PROFS = { "Alchemy", "Herbalism", "Cooking", "First Aid", "Fishing" }
   local checked = 0
+  -- Every control on the page, whatever it is, measured with the game's fonts (issue #58,
+  -- CookieCurse: "Text is overlapping on 'More options' again"): no text past its space or the
+  -- page's edge, and nothing running into another line or control, across or down
+  local function PageFits(where)
+    ns.panel._w, ns.panel._h = L.pageWidth, L.pageHeight
+    local problems = FontMeasure.PageProblems(ns.panel)
+    assert(#problems == 0, string.format("%s, %s: the settings page overlaps:\n%s", lang, where, table.concat(problems, "\n")))
+  end
+  SETTINGS_PAGE_FITS = PageFits
   for _, forNew in ipairs({ false, true }) do
     for _, forSale in ipairs({ false, true }) do
       for _, auctionator in ipairs({ false, true }) do
@@ -2738,6 +2748,8 @@ do
               return out
             end
             L.SetOpen(open == "picks", open == "more")
+            PageFits(string.format("new %s, sale %s, Auctionator %s, %s open, %d professions",
+              tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
             local h = 0
             for i, ctl in ipairs(L.rightList) do
               h = h + (ctl._h or 18) + (i > 1 and (type(ctl.gap) == "number" and ctl.gap or 1) or 0)
@@ -2758,7 +2770,12 @@ do
               assert(later.label:GetStringWidth() <= later.label._w + 0.5, string.format("%s: \"%s\" is %.0f wide, its line has %d",
                 lang, tostring(later.label._text), later.label:GetStringWidth(), later.label._w))
             end
-            local room = open == "more" and L.rightHeightAdv or L.rightHeight
+            local room = L.rightHeight
+            if open == "more" then   -- More options in the left column's place, above the action row too
+              local adv = 0
+              for i, c in ipairs(L.advList) do adv = adv + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0) end
+              assert(adv <= room, string.format("%s: More options %d tall, room %d", lang, adv, room))
+            end
             assert(h <= room, string.format("settings right column %d tall, room %d (new %s, sale %s, Auctionator %s, %s open, %d professions)",
               h, room, tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
             checked = checked + 1
@@ -2774,6 +2791,17 @@ do
       C_AddOns = installed and { IsAddOnLoaded = function(n) return n == "Uncollected" end } or nil
       ns.db.showUncollected = on
       ns.db.trainerMakes = not on   -- (issue #21: its line, ticked or not)
+      -- each section open, with and without a reopen key (its Clear button) and a controller
+      for _, open in ipairs({ "none", "picks", "more" }) do
+        for _, pad in ipairs({ false, true }) do
+          InputUtil = pad and { IsGamepadUIEnabled = function() return true end } or nil
+          GetBindingKey = pad and function() return "PAD1" end or nil
+          GetBindingText = pad and function(k) return "Shift-Controller Button 1" end or nil
+          L.SetOpen(open == "picks", open == "more")
+          PageFits(string.format("Uncollected %s, journal %s, %s open, key and controller %s", tostring(installed), tostring(on), open, tostring(pad)))
+        end
+      end
+      InputUtil, GetBindingKey, GetBindingText = nil, nil, nil
       L.SetOpen(false, false)
       local left = 0
       for i, c in ipairs(L.leftList) do
@@ -2796,6 +2824,39 @@ do
   print("SETTINGS SWEEP (" .. lang .. "): " .. checked .. " combinations checked")
   end
   SettingsSweep()
+
+  -- The settings page check itself sees each kind of overlap, on any control (issue #58): a label
+  -- into a slider or an edit box, one row onto the next, a line past the page's edge
+  do
+    local page = CreateFrame("Frame"); page:SetSize(400, 200)
+    local function Box(y, text)
+      local b = CreateFrame("CheckButton", nil, page); b:SetSize(26, 26); b:SetPoint("TOPLEFT", page, "TOPLEFT", 10, y)
+      b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); b.label:SetPoint("LEFT", b, "RIGHT", 2, 1); b.label:SetText(text)
+      return b
+    end
+    local a = Box(-10, "Show recipes far below my skill")
+    local b = Box(-37, "Keep a small reminder")
+    assert(#FontMeasure.PageProblems(page) == 0, "a clean page: " .. table.concat(FontMeasure.PageProblems(page), "; "))
+    local slider = CreateFrame("Slider", nil, page); slider:SetSize(120, 16); slider:SetPoint("TOPLEFT", page, "TOPLEFT", 150, -15)
+    local p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("runs into a slider", 1, true), "a label into a slider: " .. p)
+    slider:Hide()
+    local edit = CreateFrame("EditBox", nil, page); edit:SetSize(100, 20); edit:SetPoint("TOPLEFT", b, "TOPRIGHT", 60, 0)
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("\"Keep a small reminder\" runs into an edit box", 1, true), "a label into an edit box: " .. p)
+    edit:Hide()
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", 10, -20)   -- the next row down, 10 points too high
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("\"Show recipes far below my skill\" runs into \"Keep a small reminder\"", 1, true)
+      and p:find("checkbox runs into the", 1, true), "one row onto the next: " .. p)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", 300, -60)
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("\"Keep a small reminder\" runs past the page's edge", 1, true), "past the edge: " .. p)
+    local btn = CreateFrame("Button", nil, page); btn:SetSize(60, 22); btn:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 10, 10); btn:SetText("Forget opened vendors")
+    p = table.concat(FontMeasure.PageProblems(page), "\n")
+    assert(p:find("its button 60", 1, true), "a button's words wider than it: " .. p)
+    print("ISSUE 58 SETTINGS PAGE CHECK PASSED")
+  end
 end
 
 -- The Collections journal shows what you haven't collected (issue #15, Paula). Forever starts
