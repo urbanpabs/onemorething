@@ -65,6 +65,8 @@ ns.Locale.Register("frFR", {
     ["Report a bug"] = "Signaler un bug",
     ["More options"] = "Plus d'options",
     ["Fewer options"] = "Moins d'options",
+    ["Recipes: compare with my gear"] = "Recettes : comparer à mon équipement",
+    ["Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\"."] = "Pointer une recette qui crée un objet à porter montre aussi ce que vous portez à cet emplacement, comme la fenêtre du maître. Nécessite \"Recettes : montrer ce qu'elles créent\".",
     ["Show it in English"] = "Afficher en anglais",
     ["One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language."] = "Les textes de One More Thing en anglais. Les noms du jeu, comme les recettes et les lieux, restent dans la langue de votre jeu.",
     ["Pop up for coming soon too"] = "Apparaître aussi pour bientôt",

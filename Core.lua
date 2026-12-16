@@ -49,6 +49,7 @@ local DEFAULTS = {
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     trainerMakes = true,    -- trainer recipes show what they make: its icon, and its tooltip with the reagents
+    recipeCompare = true,   -- ...and when you can wear it, what you're wearing in that slot (issue #59)
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
     english = false,        -- our own words in English on a translated client (issue #43)
     resaleCheck = true,     -- ...checked against the price's age, your own sold and expired auctions, and what you hold (issue #33)
