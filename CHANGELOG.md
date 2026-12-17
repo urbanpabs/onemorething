@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.10.21
+
 - Recipe drops for the whole zone, not just the mobs around you. They sit under their own "Drops in this zone" heading on the card, folded until you open it, nearest first, and each row says how far away the mob is. They never pop the card up by themselves, so it stays as quiet as before; mobs close by still do. On by default; untick "Recipe drops: the whole zone" under More options for only the mobs around you (thanks, Jenology).
 ## v0.10.20
 
