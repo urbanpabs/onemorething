@@ -976,7 +976,7 @@ do
   ns.db.lowWindow = -1
   local drop, watched
   for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do
-    if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt then drop = e end
+    if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt and not e.zoneDrop then drop = e end
     if e.newChar then watched = e end
   end
   assert(drop and drop.who == "Torn Fin Muckdweller" and drop.cost:find("%% drop") and drop.ready, "a drop here: " .. tostring(drop and drop.cost))
@@ -4171,6 +4171,76 @@ do
   assert(not ns._CardFrame().foldAll:IsShown(), "one heading: no button")
   ns.db.folded, ns.db.opened = savedFolded, savedOpened
   print("ISSUE 65 PASSED")
+end
+
+-- Jenology on Reddit, Dec 17 (issue #68): "the ones that flag as a drop from a mob only pop up when
+-- I'm near the mob. Could we make an option to show drops in the entire zone? I wouldn't mind going
+-- a little out the way to farm a recipe." On by default (Paula), under their own heading, folded
+-- until opened, nearest first with how far; they never pop the card by themselves.
+do
+  local savedMap, savedZone, savedX, savedY = MAPID, ZONE, PX, PY
+  MAPID, ZONE, PX, PY = 1424, "Hillsbrad Foothills", 0.2652, 0.7411
+  local savedSize = C_Map.GetMapWorldSize
+  C_Map.GetMapWorldSize = function(m) if m == 1424 then return 4000, 2700 end end
+  ns._ForgetMapSizes()
+  local savedOpened = ns.db.opened
+  ns.db.opened = {}
+  assert(ns.db.zoneDrops == true, "on by default")
+  local function Rows()
+    local near, zone = {}, {}
+    for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do
+      if e.kind == "drop" and not e.forAlt and not e.dungeon then
+        if e.zoneDrop then zone[#zone + 1] = e else near[#near + 1] = e end
+      end
+    end
+    return near, zone
+  end
+  local near, zone = Rows()
+  assert(#near >= 1 and near[1].who == "Torn Fin Muckdweller", "the mob nearby, as before")
+  assert(#zone >= 1, "and drops elsewhere in Hillsbrad")
+  for _, e in ipairs(zone) do
+    assert(e.yards and e.yards >= 150 and e.yards % 50 == 0, "how far, in yards: " .. tostring(e.yards))
+    assert(not ns.WorthPopping(e), "a drop elsewhere in the zone never pops the card: " .. e.recipe)
+    assert(e.who ~= near[1].who or e.recipe ~= near[1].recipe, "not the same row twice")
+  end
+  -- on the card: their own heading, folded, and the summary says so
+  local list = ns.Errands(1424, "Hillsbrad Foothills", PX, PY)
+  ns.ShowCard(list, "Hillsbrad Foothills")
+  local head
+  for _, it in ipairs(ns._CardItems()) do
+    if it.kind == "group" and tostring(it.foldKey):find("^zone:") then head = it end
+  end
+  assert(head and head.folded, "under \"Drops in this zone\", folded until opened")
+  local sub = ns._CardFrame().subtitle:GetText()
+  assert(sub:find(#zone .. " to farm in this zone", 1, true), "the summary counts them: " .. sub)
+  -- opened: the rows say how far
+  ns.FoldAll(false)
+  local said
+  for _, r in ipairs(ns._Rows()) do
+    if r:IsShown() and r.errand and r.errand.zoneDrop then said = r.subFull or (r.sub and r.sub:GetText()) end
+  end
+  assert(said and said:find("yards away", 1, true), "a zone row says how far: " .. tostring(said))
+  ns.FoldAll(true)
+  -- off: only the mobs around you, as before
+  ns.db.zoneDrops = false
+  near, zone = Rows()
+  assert(#near >= 1 and #zone == 0, "off: only nearby mobs")
+  ns.db.zoneDrops = true
+  -- the setting, under More options
+  local box = ns.SettingsLayout.zoneDrops
+  assert(box and box.label._text == "Recipe drops: the whole zone", "a setting for it")
+  ns.SettingsLayout.SetOpen(false, true)
+  assert(box:IsShown() and box:GetChecked() == true, "under More options, ticked")
+  box:SetChecked(false); box:GetScript("OnClick")(box)
+  assert(ns.db.zoneDrops == false, "unticking turns it off")
+  box:SetChecked(true); box:GetScript("OnClick")(box)
+  ns.SettingsLayout.SetOpen(false, false)
+
+  C_Map.GetMapWorldSize = savedSize
+  ns._ForgetMapSizes()
+  ns.db.opened = savedOpened
+  MAPID, ZONE, PX, PY = savedMap, savedZone, savedX, savedY
+  print("ISSUE 68 PASSED")
 end
 
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep

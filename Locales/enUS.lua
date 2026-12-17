@@ -67,6 +67,8 @@ ns.Locale.Register("enUS", {
     ["Fewer options"] = true,
     ["Recipes: compare with my gear"] = true,
     ["Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\"."] = true,
+    ["Recipe drops: the whole zone"] = true,
+    ["Mobs anywhere in the zone that drop a recipe you can use, under \"Drops in this zone\" on the card, nearest first. They never pop the card up by themselves. Untick for only the mobs around you."] = true,
     ["Show it in English"] = true,
     ["One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language."] = true,
     ["Pop up for coming soon too"] = true,

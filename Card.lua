@@ -22,6 +22,10 @@ local openGroups = {}                -- variant groups you've opened ("Leggings:
 local compactTab                     -- compact card: nil (just the bar), "recipes" or "mail"
 local TABS_HEIGHT = 44               -- the row of category buttons under the compact bar
 local Layout                        -- defined below; the card's buttons call it
+-- Headings that start folded until you open one: "Later" and "Drops in this zone" (#68), so a
+-- long list for another day or a farm doesn't crowd what's here now
+local START_FOLDED = { later = true, zone = true }
+function ns.StartsFolded(key) return START_FOLDED[tostring(key):match("^(%a+):") or ""] or false end
 local lastItems, lastDrawn = {}, {}  -- what the last layout could show, and what it drew (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
 
@@ -590,7 +594,7 @@ local function GetGroup(index)
     text.button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     text.button:SetScript("OnClick", function(self)
         if not self.key then return end
-        if self.key:find("^later:") then
+        if ns.StartsFolded(self.key) then
             ns.db.opened = ns.db.opened or {}
             ns.db.opened[self.key] = not ns.db.opened[self.key] or nil
         else
@@ -762,6 +766,8 @@ local function SubLine(e)
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     -- a dungeon's drop: say which dungeon (the waypoint goes to its entrance)
     if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
+    -- a drop elsewhere in the zone: how far (issue #68)
+    if e.zoneDrop then parts[2] = "|cff80c0ff" .. (e.yards and ("mob, ~" .. e.yards .. " yards away") or "mob in this zone") .. "|r" end
     -- taught by a quest: say which (and its level)
     if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
@@ -1156,7 +1162,7 @@ function Layout()  -- (the local declared at the top)
             if e.sale then sa = sa + 1
             elseif e.later then l = l + 1
             elseif e.mailed then m = m + 1
-            elseif e.dungeon and not e.forAlt then d = d + 1
+            elseif (e.dungeon or e.zoneDrop) and not e.forAlt then d = d + 1
             elseif e.newChar then n = n + 1
             elseif e.forAlt then a = a + 1
             elseif e.ready then r = r + 1 end
@@ -1169,7 +1175,10 @@ function Layout()  -- (the local declared at the top)
     if altCount > 0 then summary = summary .. ", " .. altCount .. " for your alts" end
     if mailedCount > 0 then summary = summary .. ", " .. mailedCount .. " in the mail" end
     if newCount > 0 then summary = summary .. ", " .. newCount .. " for a new character" end
-    if dungeonCount > 0 then summary = summary .. ", " .. dungeonCount .. " in a dungeon" end
+    local zoneCount = 0
+    for _, e in ipairs(currentList) do if e.zoneDrop and not (e.sale or e.later or e.newChar or e.forAlt or e.mailed) then zoneCount = zoneCount + 1 end end
+    if dungeonCount - zoneCount > 0 then summary = summary .. ", " .. (dungeonCount - zoneCount) .. " in a dungeon" end
+    if zoneCount > 0 then summary = summary .. ", " .. zoneCount .. " to farm in this zone" end
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     if laterCount > 0 then summary = summary .. ", " .. laterCount .. " for later" end
     card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
@@ -1232,7 +1241,7 @@ function Layout()  -- (the local declared at the top)
         local where = wantFor or (wantReady and "ready" or "soon")
         local section = {}
         for _, e in ipairs(currentList) do
-            local isFor = e.sale and "sale" or e.later and "later" or e.newChar and "new" or e.forAlt and "alt" or e.dungeon and "dungeon" or nil
+            local isFor = e.sale and "sale" or e.later and "later" or e.newChar and "new" or e.forAlt and "alt" or e.dungeon and "dungeon" or e.zoneDrop and "zone" or nil
             if isFor == wantFor and (wantFor or (e.ready and true or false) == wantReady) then
                 section[#section + 1] = e
             end
@@ -1249,7 +1258,7 @@ function Layout()  -- (the local declared at the top)
                 local key = where .. ":" .. tostring(e.prof)
                 -- "Later" starts folded: only opened ones show their rows
                 local isFolded = folded[key] and true or false
-                if where == "later" then isFolded = not (ns.db.opened and ns.db.opened[key]) end
+                if ns.StartsFolded(key) then isFolded = not (ns.db.opened and ns.db.opened[key]) end
                 groupItem = { kind = "group", e = e, h = GROUP_HEIGHT, members = {}, noWay = noWay,
                     foldKey = key, folded = isFolded }
                 items[#items + 1] = groupItem
@@ -1291,7 +1300,10 @@ function Layout()  -- (the local declared at the top)
         items[#items + 1] = head
         head.members = Collect(nil, wantFor, true)
     end
-    Section(sDungeon, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
+    local sZone = 0
+    for _, e in ipairs(list) do if e.zoneDrop and not (e.sale or e.later or e.newChar or e.forAlt) then sZone = sZone + 1 end end
+    Section(sDungeon - sZone, "In a dungeon here", "Waypoints to the dungeon entrances", "dungeon")
+    Section(sZone, "Drops in this zone", "Waypoints to the mobs, nearest first", "zone")
     Section(sAlt + sMailed, "For your other characters", "Waypoints for everything for your other characters", "alt")
     Section(sNew, "For a new character", "Waypoints for everything for a new character", "new")
     Section(sSale, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
@@ -1510,7 +1522,7 @@ function ns.FoldAll(shut)
     ns.db.opened = ns.db.opened or {}
     for _, it in ipairs(lastItems or {}) do
         if it.kind == "group" and it.foldKey then
-            if it.foldKey:find("^later:") then
+            if ns.StartsFolded(it.foldKey) then
                 ns.db.opened[it.foldKey] = (not shut) or nil
             else
                 ns.db.folded[it.foldKey] = shut and true or nil

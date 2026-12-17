@@ -44,6 +44,7 @@ local DEFAULTS = {
     includeVendors = true,
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
+    zoneDrops = true,       -- ...anywhere in the zone, not only nearby (issue #68, Jenology)
     cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
@@ -658,6 +659,14 @@ function ns.NearMeasure(mapID)
     if IsCity(mapID) then return "the whole city" end
     local size = MapYards(mapID)
     return size and string.format("%d yards (map %dx%d)", NEAR_YARDS, size[1], size[2]) or "a share of the map (no map size from the game)"
+end
+
+-- How far it is, in yards, rounded to 50 (nil when the game doesn't give the map's size)
+function ns.YardsTo(mapID, x, y, px, py)
+    local size = MapYards(mapID)
+    if not (size and x and y and px and py) then return nil end
+    local dx, dy = (x - px) * size[1], (y - py) * size[2]
+    return math.max(50, math.floor(math.sqrt(dx * dx + dy * dy) / 50 + 0.5) * 50)
 end
 
 -- Distance from (px, py) to (x, y) in "nearby" units: 1 = the edge of nearby
@@ -1325,7 +1334,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             kind = entry.kind or "vendor", itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             -- a dungeon's drop or a quest: say so on their row too (Paula, Dec 13: a Gnomeregan
             -- boss read as "mob", as if out here)
-            dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel,
+            dungeon = entry.dungeon, zoneDrop = entry.zoneDrop, yards = entry.yards, quest = entry.quest, questLevel = entry.questLevel,
             prof = entry.prof, rank = alts[1].rank, req = entry.req, forAlt = AltNames(alts), alts = alts,
             inBags = bind ~= "pickup" and ns.InBags(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
@@ -1350,7 +1359,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         list[#list + 1] = {
             kind = kind, itemID = entry.itemID, recipe = entry.recipe, name = entry.name or entry.recipe,
             prof = entry.prof, req = entry.req, forAlt = "new", alts = {}, newChar = true,
-            dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel, held = ns.ItemWhere(entry.itemID),
+            dungeon = entry.dungeon, zoneDrop = entry.zoneDrop, yards = entry.yards, quest = entry.quest, questLevel = entry.questLevel, held = ns.ItemWhere(entry.itemID),
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
@@ -1471,7 +1480,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             prof = entry.prof, rank = prof.rank, profIcon = prof.icon, req = entry.req,
             ready = req <= prof.rank and not blockedBy and not levelAhead, blockedBy = blockedBy, levelUnsure = levelUnsure,
             levelAhead = levelAhead,
-            dungeon = entry.dungeon, quest = entry.quest, questLevel = entry.questLevel,
+            dungeon = entry.dungeon, zoneDrop = entry.zoneDrop, yards = entry.yards, quest = entry.quest, questLevel = entry.questLevel,
             bind = (kind == "vendor" or kind == "drop") and ns.BindType(entry.itemID) or nil,
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = (makes and makes.icon) or entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
@@ -1561,8 +1570,13 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         -- Mobs that drop a recipe, out in the world: the nearest of their spots
         for npcID, d in pairs(S.drops or {}) do
             local x, y = NearestSeedSpot(d[3], mapID, px, py)
-            -- a dungeon's drops: anywhere in the zone its entrance is in (it's worth the trip)
-            if x and (d[5] or Here(mapID, x, y)) then
+            -- a dungeon's drops: anywhere in the zone its entrance is in (it's worth the trip).
+            -- Out in the world, anywhere in the zone too (issue #68, Jenology: "I wouldn't mind
+            -- going a little out the way to farm a recipe"), under their own heading; they never
+            -- pop the card by themselves, only nearby ones do.
+            local here = x and (d[5] or Here(mapID, x, y))
+            local zoneWide = x and not here and db.zoneDrops
+            if here or zoneWide then
                 local place = { name = d[1], mapID = mapID, x = x, y = y, key = "drop" .. npcID }
                 for _, row in ipairs(d[4]) do
                     local item = S.items[row[1]]
@@ -1575,6 +1589,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             yellowAt = row[6], grayAt = row[7],
                             icon = item[3] ~= 0 and item[3] or nil,
                             dungeon = d[5],
+                            zoneDrop = zoneWide or nil,
+                            yards = zoneWide and ns.YardsTo(mapID, x, y, px, py) or nil,
                         }, place, "drop", "i" .. row[1], true)
                     end
                 end
@@ -2021,7 +2037,7 @@ end
 
 -- Does this row deserve popping the card up by itself? (Mailed ones are waiting on your alt.)
 function ns.WorthPopping(errand)
-    if errand.mailed or errand.later then return false end
+    if errand.mailed or errand.later or errand.zoneDrop then return false end
     local skillUp = db.autoShowGray or errand.pinned or ns.SkillColor(errand) ~= "gray"
     return skillUp and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) and true or false
 end
