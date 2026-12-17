@@ -434,6 +434,11 @@ local function BuildPanel()
         "Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\".",
         function() return db.recipeCompare end, function(v) db.recipeCompare = v end)
     ns.SettingsLayout.compare = controls.compare
+    -- (issue #68, Jenology: drops anywhere in the zone, worth a detour to farm)
+    controls.zoneDrops = Checkbox(panel, "Recipe drops: the whole zone",
+        "Mobs anywhere in the zone that drop a recipe you can use, under \"Drops in this zone\" on the card, nearest first. They never pop the card up by themselves. Untick for only the mobs around you.",
+        function() return db.zoneDrops end, function(v) db.zoneDrops = v end)
+    ns.SettingsLayout.zoneDrops = controls.zoneDrops
     controls.forget = Button(panel, "Forget opened vendors", 170, function()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
@@ -441,7 +446,7 @@ local function BuildPanel()
     controls.unhide.gap, controls.forget.gap = 6, 4
     adv = { advHeader, controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned,
         controls.minimap, controls.keepPill, controls.collapse, controls.showLow, controls.low,
-        controls.laterAhead, controls.compare, controls.unhide, controls.forget }
+        controls.laterAhead, controls.compare, controls.zoneDrops, controls.unhide, controls.forget }
     -- what More options takes the place of
     local basic = { controls.soon, controls.soonSuffix }
     for _, c in ipairs(leftList) do basic[#basic + 1] = c end

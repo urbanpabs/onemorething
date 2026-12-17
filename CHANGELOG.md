@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recipe drops for the whole zone, not just the mobs around you. They sit under their own "Drops in this zone" heading on the card, folded until you open it, nearest first, and each row says how far away the mob is. They never pop the card up by themselves, so it stays as quiet as before; mobs close by still do. On by default; untick "Recipe drops: the whole zone" under More options for only the mobs around you (thanks, Jenology).
 ## v0.10.20
 
 - A new button at the top of the card folds every profession away in one click, and opens them all again, "Later" included. It shows a - while any are open and a + when all are folded, and only appears when there's more than one heading. Handy when you have a lot of alts (thanks, CookieCurse).

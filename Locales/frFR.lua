@@ -67,6 +67,8 @@ ns.Locale.Register("frFR", {
     ["Fewer options"] = "Moins d'options",
     ["Recipes: compare with my gear"] = "Recettes : comparer à mon équipement",
     ["Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\"."] = "Pointer une recette qui crée un objet à porter montre aussi ce que vous portez à cet emplacement, comme la fenêtre du maître. Nécessite \"Recettes : montrer ce qu'elles créent\".",
+    ["Recipe drops: the whole zone"] = "Recettes à looter : toute la zone",
+    ["Mobs anywhere in the zone that drop a recipe you can use, under \"Drops in this zone\" on the card, nearest first. They never pop the card up by themselves. Untick for only the mobs around you."] = "Les monstres de toute la zone qui lâchent une recette utile pour vous, sous \"Drops in this zone\" sur la carte, les plus proches d'abord. Ils ne font jamais apparaître la carte d'eux-mêmes. Décochez pour n'avoir que les monstres autour de vous.",
     ["Show it in English"] = "Afficher en anglais",
     ["One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language."] = "Les textes de One More Thing en anglais. Les noms du jeu, comme les recettes et les lieux, restent dans la langue de votre jeu.",
     ["Pop up for coming soon too"] = "Apparaître aussi pour bientôt",
