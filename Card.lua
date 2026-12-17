@@ -767,7 +767,7 @@ local function SubLine(e)
     -- a dungeon's drop: say which dungeon (the waypoint goes to its entrance)
     if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
     -- a drop elsewhere in the zone: how far (issue #68)
-    if e.zoneDrop then parts[2] = "|cff80c0ff" .. (e.yards and ("mob, ~" .. e.yards .. " yards away") or "mob in this zone") .. "|r" end
+    if e.zoneDrop then parts[2] = "|cff80c0ff" .. (e.yards and ("mob, about " .. e.yards .. " yards away") or "mob in this zone") .. "|r" end
     -- taught by a quest: say which (and its level)
     if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"

@@ -423,6 +423,16 @@ local function Posting(ns)
           itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
       }) end },
     -- what's new in this release (CHANGELOG "## Unreleased"): picked by tools/posting_images.sh
+    { key = "zone-drops", file = "new-zone-drops", width = 400, zone = "Hillsbrad Foothills",
+      caption = "Recipe drops for the whole zone, nearest first, with how far away each mob is. Mobs close by still pop the card.",
+      match = { "whole zone", "Drops in this zone" }, whatsNew = true,
+      opened = { "zone:Alchemy", "zone:Cooking", "zone:Tailoring" },
+      list = function() return Ready({
+        Drop(2375, 6391, { rank = 100, demoCollection = { 38, 118 } }),
+        Drop(2376, 249881, { rank = 130, demoCollection = { 41, 100 }, mapID = 1424, x = 0.4624, y = 0.6305, zoneDrop = true, yards = 550 }),
+        Drop(2376, 6390, { rank = 100, demoCollection = { 38, 118 }, mapID = 1424, x = 0.4624, y = 0.6305, zoneDrop = true, yards = 550 }),
+        Drop(2373, 6211, { rank = 155, demoCollection = { 52, 134 }, mapID = 1424, x = 0.6627, y = 0.6108, zoneDrop = true, yards = 1250 }),
+      }) end },
     { key = "long-names", file = "new-long-names", width = 380, zone = "Eastern Plaguelands", hover = "Enchant Bracer - Healing",
       caption = "Long recipe and vendor names stay inside the card. Point at a row to read all of it.",
       match = { "Long recipe", "…" }, whatsNew = true,
@@ -457,6 +467,7 @@ local function PostingShots(ns, write)
       end
     end
     ns.db.folded, ns.db.opened = {}, {}
+    for _, key in ipairs(st.opened or {}) do ns.db.opened[key] = true end   -- (headings that start folded, open)
     C_Item = st.itemNames and {
       GetItemNameByID = function(id) return st.itemNames[id] end,
       IsItemDataCachedByID = function() return true end,
