@@ -96,11 +96,11 @@ do
   table.sort(recipes); table.sort(npcs)
   local longRecipe, longNpc = Widest(recipes, "GameFontHighlight"), Widest(npcs, "GameFontDisableSmall")
   local SECTIONS = {
-    { prof = "Leatherworking", extra = {} },
+    { prof = "Leatherworking", extra = { unsold = true, listedAt = 123456, listedMargin = 12345 } },   -- (issue #73: "listed at about", muted)
     { prof = "Enchanting", extra = { ready = false, req = 150 } },
     { prof = "Blacksmithing", extra = { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } } },
     { prof = "Engineering", extra = { forAlt = "new", newChar = true, alts = {} } },
-    { prof = "Alchemy", extra = { forAlt = "sale", sale = true, alts = {}, margin = 12345, about = true } },
+    { prof = "Alchemy", extra = { forAlt = "sale", sale = true, alts = {}, margin = 12345, about = true, tryOne = true } },   -- (issue #73: "try one first")
     { prof = "Tailoring", extra = { kind = "drop", dungeon = "The Temple of Atal'Hakkar" } },
     { prof = "First Aid", extra = { forAlt = "Rime", later = true, alts = { { name = "Rime", rank = 10 } }, req = 200 } },
     { prof = "Cooking", extra = { forAlt = "Rime", mailed = "Rime", mailStatus = "auctioned", mailPrice = 123456, alts = { { name = "Rime", rank = 100 } } } },

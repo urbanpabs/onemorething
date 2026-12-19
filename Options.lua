@@ -439,6 +439,11 @@ local function BuildPanel()
         "Mobs anywhere in the zone that drop a recipe you can use, under \"Drops in this zone\" on the card, nearest first. They never pop the card up by themselves. Untick for only the mobs around you.",
         function() return db.zoneDrops end, function(v) db.zoneDrops = v end)
     ns.SettingsLayout.zoneDrops = controls.zoneDrops
+    -- (issue #73, under More options for room: a fresh price on a recipe nobody buys cost Paula her gold)
+    controls.resaleProven = Checkbox(panel, "Resale: only items I've seen sell",
+        "Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off.",
+        function() return db.resaleProven end, function(v) db.resaleProven = v; if ns.RefreshCard then ns.RefreshCard() end end)
+    ns.SettingsLayout.resaleProven = controls.resaleProven
     controls.forget = Button(panel, "Forget opened vendors", 170, function()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
@@ -446,7 +451,7 @@ local function BuildPanel()
     controls.unhide.gap, controls.forget.gap = 6, 4
     adv = { advHeader, controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned,
         controls.minimap, controls.keepPill, controls.collapse, controls.showLow, controls.low,
-        controls.laterAhead, controls.compare, controls.zoneDrops, controls.unhide, controls.forget }
+        controls.laterAhead, controls.compare, controls.zoneDrops, controls.resaleProven, controls.unhide, controls.forget }
     -- what More options takes the place of
     local basic = { controls.soon, controls.soonSuffix }
     for _, c in ipairs(leftList) do basic[#basic + 1] = c end
@@ -472,6 +477,7 @@ local function BuildPanel()
         controls.autoShowGray:SetEnabled(db.autoShow)
         controls.soundPinned:SetEnabled(db.autoShow and db.sound)
         controls.compare:SetEnabled(db.trainerMakes)
+        controls.resaleProven:SetEnabled(Auctionator and Auctionator.API and true or false)   -- (needs its prices)
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
         controls.uncollected.label:SetText(aside and T("Collections: the %s addon handles it", aside)

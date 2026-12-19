@@ -52,6 +52,8 @@ ns.Locale.Register("deDE", {
     ["at least"] = "mindestens",
     ["Check price age and my sales"] = "Preisalter, Auktionen prüfen",
     ["Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\"."] = "Wiederverkaufstipps zählen nur aktuelle Preise, hören auf, wenn deine letzten Auktionen eines Rezepts unverkauft abliefen, und sagen, was du schon hast, statt \"kauf mehr\".",
+    ["Resale: only items I've seen sell"] = "Nur schon Verkauftes",
+    ["Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off."] = "Rezepte gelten erst als lohnend zum Weiterverkauf, wenn einer deiner Charaktere eines verkauft hat. Bis dahin zeigt die Karte den Angebotspreis, und \"erst eines probieren\", wenn du das ausschaltest.",
     ["Shortcut"] = "Tastenkürzel",
     ["Controller"] = "Controller",
     ["Reopen key: %s"] = "Taste: %s",

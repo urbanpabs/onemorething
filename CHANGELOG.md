@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Resale tips no longer promise sales nobody makes. A price on the auction house is only what a seller hopes for, so a recipe counts as worth reselling only once one of your characters has sold one. Until then it stays off "to resell", and a row that's there for another reason says "listed at about 7g, no sales seen yet" in grey instead of "make 5g". After your first sale, the tip comes back from the low end of what it sold for. Untick "Resale: only items I've seen sell" under More options to see every tip again; those without a sale yet say "try one first" (thanks, Paula).
+
 ## v0.10.21
 
 - Recipe drops for the whole zone, not just the mobs around you. They sit under their own "Drops in this zone" heading on the card, folded until you open it, nearest first, and each row says how far away the mob is. They never pop the card up by themselves, so it stays as quiet as before; mobs close by still do. On by default; untick "Recipe drops: the whole zone" under More options for only the mobs around you (thanks, Jenology).

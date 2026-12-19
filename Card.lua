@@ -452,9 +452,18 @@ local function GetRow(index)
             elseif e.sale and e.noBuy == "stale" then
                 tt:AddLine(string.format("Auctionator's price for this is %d days old, so it isn't counted as worth reselling until a fresh scan.",
                     e.priceAge or 0), 1, 0.7, 0.3, true)
+            elseif e.sale and e.noBuy == "unsold" then
+                tt:AddLine("None of your characters has sold this on the auction house yet. Auctionator's price is what sellers are asking, not what buyers pay, so it isn't suggested for resale.",
+                    1, 0.7, 0.3, true)
             elseif e.sale then
                 tt:AddLine("Buy this from " .. (e.who or "the vendor") .. " and list it on the auction house. You'd make at least "
                     .. (ns.Money(ns.db.saleMin or 0) or "") .. ", your minimum.", 0.5, 0.75, 1, true)
+                if e.tryOne then
+                    tt:AddLine("None of your characters has sold this yet: try one first, and buy more once it sells.", 1, 0.7, 0.3, true)
+                end
+            elseif ns.WorthNoting(e.listedMargin) and e.listedAt and ns.Money and e.noBuy ~= "expired" then
+                tt:AddLine("Listed on the auction house at about " .. (ns.Money(ns.About(e.listedAt)) or "")
+                    .. ". None of your characters has sold one yet, so it isn't counted as a gain.", 0.6, 0.6, 0.6, true)
             end
             if e.margin and ns.Money and e.noBuy ~= "expired" then
                 tt:AddLine(string.format("Auction house: %s%s. After the 5%% cut and the %s it costs here, you'd make %s (Auctionator's %s).",
@@ -736,6 +745,7 @@ end
 function ns.ResaleWhy(e)
     if e.noBuy == "expired" then return string.format("your last %d expired, none sold", e.ownExpired or 0) end
     if e.noBuy == "stale" then return string.format("price from %d days ago", e.priceAge or 0) end
+    if e.noBuy == "unsold" then return "no sales seen yet" end
 end
 
 local function SubLine(e)
@@ -758,6 +768,8 @@ local function SubLine(e)
         end
         -- the data isn't sure it sells: say so, and don't promise (issue #33)
         local parts = { why and ("|cffffb347" .. why .. "|r") or ("|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r") }
+        -- nobody of yours has sold one yet: one, never more (issue #73)
+        if e.tryOne and not why then parts[#parts + 1] = "|cffffb347try one first|r" end
         if e.margin and ns.Money and not why then parts[#parts + 1] = "|cff80ff80make " .. ns.MarginText(e) .. " on the AH|r" end
         if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
         if e.limited then parts[#parts + 1] = "limited" end
@@ -775,6 +787,9 @@ local function SubLine(e)
     if ns.WorthNoting(e.margin) and ns.Money and e.noBuy ~= "expired" then
         parts[#parts + 1] = "|cff80ff80+" .. ns.MarginText(e) .. " AH|r"
             .. (e.noBuy == "stale" and ("  |cffffb347(" .. ns.ResaleWhy(e) .. ")|r") or "")
+    elseif ns.WorthNoting(e.listedMargin) and e.listedAt and ns.Money and e.noBuy ~= "expired" then
+        -- a listed price isn't a sale: say what it is, muted (issue #73)
+        parts[#parts + 1] = "|cff9d9d9dlisted at about " .. (ns.Money(ns.About(e.listedAt)) or "") .. ", no sales seen yet|r"
     end
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end

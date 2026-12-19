@@ -54,6 +54,7 @@ local DEFAULTS = {
     showMargin = true,      -- with Auctionator: what a vendor recipe sells for on the AH, after the 5% cut
     english = false,        -- our own words in English on a translated client (issue #43)
     resaleCheck = true,     -- ...checked against the price's age, your own sold and expired auctions, and what you hold (issue #33)
+    resaleProven = true,    -- ...and only counted once one of your characters has sold it (issue #73)
     auctions = {},          -- [itemID] = { { kind = "sold"|"expired", n, prices, exp, at } }: the auction house's mail, as seen
     showUncollected = true, -- the Collections journal shows what you haven't collected (Collections.lua)
     watchProfs = {},        -- professions none of your characters have, watched anyway
@@ -889,6 +890,7 @@ function ns.AddMargin(e)
     if not ah then return end
     local net = math.floor(ah * (1 - AH_CUT)) - e.copper
     if net > 0 then e.ahPrice, e.margin = ah, net end
+    ns.ResaleProven(e, ah)
     ns.ResaleCheck(e, ah)
 end
 
@@ -915,6 +917,49 @@ function ns.AuctionHistory(itemID)
         end
     end
     return out
+end
+-- Every sale of it by any of your characters (db.auctions is account-wide), as long as it's kept
+function ns.SoldEver(itemID)
+    local n, prices = 0, {}
+    local h = db and db.auctions and db.auctions[itemID]
+    if type(h) ~= "table" then return n, prices end
+    for _, ev in ipairs(h) do
+        if ev.kind == "sold" then
+            n = n + (ev.n or 1)
+            for _, p in ipairs(ev.prices or {}) do prices[#prices + 1] = p end
+        end
+    end
+    return n, prices
+end
+-- Proven by sales (Paula, Dec 18, issue #73: she bought a Schematic: Thorium Grenade on a fresh
+-- price, and none sold, even relisted at about 1g). A listed price is what a seller hopes for,
+-- not a sale. Until one of your characters has sold it:
+--   the setting on: no margin, so it neither clears the resale minimum nor puts a row under
+--     resale; a row there for another reason says what it's listed at, "no sales seen yet";
+--   the setting off: the tip shows as before, but says "try one first", never "buy more".
+-- (Auctionator's public API has prices and their age, nothing about sales: it can't prove one.)
+function ns.ResaleProven(e, ah)
+    if not (db and e and e.kind == "vendor" and e.itemID and ah) then return end
+    local sold, prices = ns.SoldEver(e.itemID)
+    if sold > 0 then
+        -- proven: from the low end of what it sold for (ResaleCheck does this when it's on)
+        if db.resaleProven and not db.resaleCheck and #prices > 0 and e.copper then
+            local lo, hi = ah, ah
+            for _, p in ipairs(prices) do lo, hi = math.min(lo, p), math.max(hi, p) end
+            local netLo = math.floor(lo * (1 - AH_CUT)) - e.copper
+            local netHi = math.floor(hi * (1 - AH_CUT)) - e.copper
+            e.margin = netLo > 0 and netLo or nil
+            e.marginHigh = (e.margin and netHi > netLo) and netHi or nil
+            e.ahPrice = e.margin and ah or nil
+        end
+        return
+    end
+    e.unsold, e.listedAt = true, ah
+    if db.resaleProven then
+        e.listedMargin, e.margin, e.ahPrice, e.noBuy = e.margin, nil, nil, "unsold"
+    else
+        e.tryOne = true
+    end
 end
 -- What you hold of it on this character: bags, bank and mail
 function ns.HeldCount(itemID)
