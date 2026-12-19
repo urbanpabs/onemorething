@@ -64,10 +64,26 @@ local LEGACY_EVENTS = {
 }
 
 ---------------------------------------------------------------------------------------------
+-- What Blizzard limits (issue #71): each documented function and event carries flags like
+-- HasRestrictions, IsProtectedFunction, SecretArguments or SecretReturns. Everything on an entry
+-- but its name, shape and notes, as "Key=value" in a sorted, comma-separated string.
+---------------------------------------------------------------------------------------------
+local NOT_A_LIMIT = { Name = true, Type = true, LiteralName = true, Arguments = true, Returns = true, Payload = true,
+  Documentation = true, MayReturnNothing = true, SynchronousEvent = true, UniqueEvent = true }
+function M.Restrictions(entry)
+  local out = {}
+  for k, v in pairs(entry) do
+    if type(k) == "string" and not NOT_A_LIMIT[k] and type(v) ~= "table" then out[#out + 1] = k .. "=" .. tostring(v) end
+  end
+  table.sort(out)
+  return #out > 0 and table.concat(out, ",") or "none"
+end
+
+---------------------------------------------------------------------------------------------
 -- What Forever's client has: functions, namespaces, events, enums and widget methods
 ---------------------------------------------------------------------------------------------
 function M.LoadDocs()
-  local api = { funcs = {}, namespaces = {}, events = {}, enums = {}, methods = {}, files = 0 }
+  local api = { funcs = {}, namespaces = {}, events = {}, enums = {}, methods = {}, files = 0, flags = {} }
   local toc = assert(io.open(DOCS .. "Blizzard_APIDocumentationGenerated.toc"), "missing API documentation")
   -- (the documentation names default values like Enum.X.Y and Constants.Z: any name reads as
   -- a placeholder, so the files load without the game around them)
@@ -84,10 +100,15 @@ function M.LoadDocs()
     else
       if t.Namespace then api.namespaces[t.Namespace] = true end
       for _, f in ipairs(t.Functions or {}) do
-        api.funcs[t.Namespace and (t.Namespace .. "." .. f.Name) or f.Name] = true
+        local name = t.Namespace and (t.Namespace .. "." .. f.Name) or f.Name
+        api.funcs[name] = true
+        api.flags[name] = M.Restrictions(f)
       end
     end
-    for _, e in ipairs(t.Events or {}) do api.events[e.LiteralName] = true end
+    for _, e in ipairs(t.Events or {}) do
+      api.events[e.LiteralName] = true
+      api.flags["event:" .. e.LiteralName] = M.Restrictions(e)
+    end
     for _, tb in ipairs(t.Tables or {}) do
       if tb.Type == "Enumeration" then api.enums[tb.Name] = true end
     end
@@ -282,7 +303,7 @@ function M.CheckSources(api, sources, ownGlobals)
   table.sort(problems)
   local n = 0
   for _ in pairs(checked) do n = n + 1 end
-  return problems, guarded, n
+  return problems, guarded, n, checked
 end
 
 function M.Run()
@@ -314,7 +335,8 @@ function M.Run()
       sources[path] = ReadFile(path)
     end
   end
-  local problems, guarded, n = M.CheckSources(api, sources, own2)
+  local problems, guarded, n, used = M.CheckSources(api, sources, own2)
+  M.used = used
   assert(#problems == 0, "the addon calls game API that Forever's client doesn't document " ..
     "(guard it, or add it to FRAMEXML in tests/apicheck.lua if the real client has it):\n  " ..
     table.concat(problems, "\n  "))
@@ -364,6 +386,72 @@ function M.CheckMethods(names)
   end
   table.sort(bad)
   return bad
+end
+
+---------------------------------------------------------------------------------------------
+-- The baseline (issue #71, Paula: "validate impacts to our own code at some interval"): every
+-- documented game function and event the addon uses, with what Blizzard limits on it, kept in
+-- tests/api-baseline.txt. A new client build that removes one or limits it differently fails
+-- here, by name, before players see it. Rewrite it after reading what changed:
+--   OMT_API_BASELINE=write lua tests/harness.lua
+---------------------------------------------------------------------------------------------
+M.BASELINE = ROOT .. "tests/api-baseline.txt"
+
+-- name -> flags, for every documented function and registered event the addon uses
+function M.Current(api, used, events)
+  local now = {}
+  for name in pairs(used or {}) do
+    if api.flags[name] then now[name] = api.flags[name] end
+  end
+  for _, e in ipairs(events or {}) do
+    now["event:" .. e] = api.flags["event:" .. e] or "gone"
+  end
+  return now
+end
+
+function M.ReadBaseline(path)
+  local f = io.open(path or M.BASELINE)
+  if not f then return nil end
+  local base = {}
+  for line in f:lines() do
+    local name, flags = line:match("^([^#%s][^\t]*)\t(.+)$")
+    if name then base[name] = flags end
+  end
+  f:close()
+  return base
+end
+
+function M.WriteBaseline(now, build, path)
+  local names = {}
+  for name in pairs(now) do names[#names + 1] = name end
+  table.sort(names)
+  local f = assert(io.open(path or M.BASELINE, "w"))
+  f:write("# Game API One More Thing uses, and what Blizzard limits on each (issue #71).\n")
+  f:write("# Client build: " .. (build or "?") .. ". Written by OMT_API_BASELINE=write lua tests/harness.lua\n")
+  for _, name in ipairs(names) do f:write(name, "\t", now[name], "\n") end
+  f:close()
+end
+
+-- What changed between the baseline and now: removed by Blizzard, limited differently, or a
+-- name the addon started or stopped using (the baseline needs a rewrite)
+function M.Compare(base, now, api)
+  local out = {}
+  for name, was in pairs(base) do
+    local fn = name:gsub("^event:", "")
+    local documented = name:find("^event:") and api.events[fn] or api.funcs[fn]
+    if not documented then
+      out[#out + 1] = "REMOVED by Blizzard: " .. name
+    elseif now[name] and now[name] ~= was then
+      out[#out + 1] = "LIMITS CHANGED: " .. name .. ": was " .. was .. ", now " .. now[name]
+    elseif not now[name] then
+      out[#out + 1] = "no longer used: " .. name
+    end
+  end
+  for name, flags in pairs(now) do
+    if not base[name] then out[#out + 1] = "newly used: " .. name .. " (" .. flags .. ")" end
+  end
+  table.sort(out)
+  return out
 end
 
 return M

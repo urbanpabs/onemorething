@@ -1,8 +1,8 @@
 # Blizzard's API documentation for WoW Forever
 
 `Blizzard_APIDocumentationGenerated/` is Blizzard's generated API documentation for the
-WoW Forever client, **1.60.1 build 71309**, copied unchanged from
-github.com/Ketho/wow-ui-source-forever (commit e52e9b10, Dec 5, 2026), which mirrors the
+WoW Forever client, **1.60.1 build 71427**, copied unchanged from
+github.com/Ketho/wow-ui-source-forever (commit 28a0b341, Dec 14, 2026), which mirrors the
 client's interface code. The same files come out of the game with `/exportinterfacefiles code`.
 
 Only the documentation is kept here. It is used by the tests (`tests/apicheck.lua`, issue #41)
