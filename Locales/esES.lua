@@ -52,6 +52,8 @@ ns.Locale.Register("esES", {
     ["at least"] = "al menos",
     ["Check price age and my sales"] = "Ver antigüedad y mis subastas",
     ["Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\"."] = "Los consejos de reventa solo cuentan un precio reciente, se detienen si tus últimas subastas de una receta caducaron sin venderse, y dicen lo que ya tienes en vez de \"compra más\".",
+    ["Resale: only items I've seen sell"] = "Solo lo que ya vendí",
+    ["Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off."] = "Las recetas cuentan como buena reventa solo cuando uno de tus personajes ha vendido una. Hasta entonces la tarjeta dice a cuánto está anunciada, y \"prueba con una primero\" si lo desactivas.",
     ["Shortcut"] = "Atajo",
     ["Controller"] = "Mando",
     ["Reopen key: %s"] = "Tecla: %s",

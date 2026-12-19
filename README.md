@@ -28,8 +28,9 @@ Polestar Guides or TomTom are used if installed, otherwise the game's own map pi
   as far as the game has shown. Soulbound ones say who has to buy them.
 - **A new character:** pick the professions your next character will have.
 - **Resale** (with Auctionator): vendor recipes worth buying to sell on the auction house,
-  after the cut. Only on a recent price, never when your own last auctions of it expired
-  unsold, and never "buy more" when you already have some.
+  after the cut. Only once one of your characters has sold one (a listed price isn't a sale),
+  only on a recent price, never when your own last auctions of it expired unsold, and never
+  "buy more" when you already have some.
 - **A small gem** on recipes only one vendor on your side sells, in limited stock.
 - **How much of each profession you've collected**, on each heading ("42 of 118").
 - **Holiday vendors and quests** only while the holiday is on (Winter Veil, the Darkmoon Faire,

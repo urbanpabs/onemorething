@@ -1076,6 +1076,7 @@ print("BUG REPORT PASSED")
 do
   local prices = {}
   Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return prices[id] end } } }
+  local savedProven = ns.db.resaleProven; ns.db.resaleProven = false   -- (the margin itself: issue #73's proof by sales has its own tests)
   local row
   for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
     if e.kind == "vendor" and e.copper and not e.forAlt then row = e break end
@@ -1127,6 +1128,7 @@ do
   ns.db.saleMin = 5000
   assert(#Sales() == 0, "no Auctionator, no prices, nothing to sell")
   ns.db.forSale, ns.db.lowWindow = false, savedLow
+  ns.db.resaleProven = savedProven
 end
 -- a new character with a profession you have: recipes you already know show too (CookieCurse),
 -- once, and never instead of your own row
@@ -1439,7 +1441,9 @@ for _, case in ipairs({ { "saved-0.6", 20752 }, { "saved-0.9.3", 22307 } }) do
   local pouch
   for _, e in ipairs(list) do if e.itemID == itemID then pouch = e end end
   assert(pouch, fixture .. ": the scanned recipe shows")
-  assert(pouch.margin and pouch.margin > 0, fixture .. ": AH margin from an old scan with no copper")
+  -- (no sales in old saved data: the margin is "listed at", not counted, issue #73)
+  local m = pouch.margin or pouch.listedMargin
+  assert(m and m > 0 and not pouch.margin and old.db.resaleProven == true, fixture .. ": AH margin from an old scan with no copper, listed only")
   assert(old.db.chars[old.charKey], fixture .. ": this character has its own record")
   if fixture == "saved-0.6" then
     assert(old.db.lowWindow == -1 and old.db.soonWindow == 10, "0.6 ranges moved to today's defaults")
@@ -1711,6 +1715,7 @@ do
   local savedSale, savedMin = ns.db.forSale, ns.db.saleMin
   ns.db.forSale, ns.db.saleMin = true, 1
   Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 50000000 end } } }
+  local savedProven = ns.db.resaleProven; ns.db.resaleProven = false   -- (the margin itself: issue #73's proof by sales has its own tests)
   -- (Paula, Dec 13: the order follows the collection journey; resale rides along as a note)
   local savedBind = ns.BindType
   ns.BindType = function() return "equip" end   -- the game has loaded it: binds when equipped, so it can be mailed
@@ -1728,6 +1733,7 @@ do
   ns.BindType = savedBind
   Auctionator = nil
   ns.db.forSale, ns.db.saleMin = savedSale, savedMin
+  ns.db.resaleProven = savedProven
   ns.db.chars["Laterwing-Test"], ns.db.laterAhead = saved, savedAhead
 end
 
@@ -3262,7 +3268,7 @@ function ResaleWorld()
   local W = { prices = {}, ages = {}, bags = {}, mail = {}, sell = {} }
   local saved = { Auctionator, C_Item.GetItemCount, C_Item.GetItemInfo, GetInboxNumItems, GetInboxHeaderInfo,
     GetInboxInvoiceInfo, GetInboxItemLink, GetInboxItem, ns.db.forSale, ns.db.saleMin, ns.db.lowWindow, ns.db.auctions,
-    ns.db.resaleCheck, ns.me.inMail }
+    ns.db.resaleCheck, ns.me.inMail, ns.db.resaleProven }
   Auctionator = { API = { v1 = {
     GetAuctionPriceByItemID = function(_, id) return W.prices[id] end,
     GetAuctionAgeByItemID = function(_, id) return W.ages[id] end,
@@ -3274,6 +3280,9 @@ function ResaleWorld()
     return realInfo(id)
   end
   ns.db.forSale, ns.db.saleMin, ns.db.lowWindow, ns.db.auctions, ns.db.resaleCheck = true, 5000, -1, {}, true
+  -- (proof by sales, issue #73, off here: issue #33's checks are about price age, expiries and
+  -- what you hold; tests for #73 turn it on)
+  ns.db.resaleProven = false
   -- the mailbox: a list of { subject, item, daysLeft, price }
   function W.Inbox(mails)
     GetInboxNumItems = function() return #mails end
@@ -3289,7 +3298,7 @@ function ResaleWorld()
   function W.Restore()
     Auctionator, C_Item.GetItemCount, C_Item.GetItemInfo, GetInboxNumItems, GetInboxHeaderInfo,
       GetInboxInvoiceInfo, GetInboxItemLink, GetInboxItem, ns.db.forSale, ns.db.saleMin, ns.db.lowWindow, ns.db.auctions,
-      ns.db.resaleCheck, ns.me.inMail = unpack(saved, 1, 14)
+      ns.db.resaleCheck, ns.me.inMail, ns.db.resaleProven = unpack(saved, 1, 15)
   end
   return W
 end
@@ -3441,6 +3450,132 @@ do
   W.Restore()
 end
 print("ISSUE 33 PASSED")
+-- Proof by sales (Paula, Dec 18, issue #73: "the card was like go buy this you can sell at 7g, i
+-- invested and have lost my shirt"). A fresh listed price on a Schematic: Thorium Grenade nobody
+-- buys still read as "make 5g". The class: a resale tip never promises a sale it has no evidence
+-- for. Evidence is a sale by any of your characters (db.auctions); Auctionator only lists prices.
+do
+  local W = ResaleWorld()
+  ns.db.resaleProven = true
+  local row
+  for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+    if e.kind == "vendor" and e.itemID and e.copper and e.bind ~= "pickup" and not e.forAlt then row = row or e end
+  end
+  assert(row, "a tradable vendor recipe in Stormwind")
+  local id, name = row.itemID, ns.SEED.items[row.itemID][1]
+  W.prices[id] = row.copper + 200000
+  local function Sale()
+    local saved = ns.IsKnown; ns.IsKnown = function() return true end
+    local e = W.Row(id); ns.IsKnown = saved
+    return e
+  end
+  local function Own()
+    for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do
+      if e.itemID == id and not e.sale and not e.forAlt then return e end
+    end
+  end
+  local errorsBefore = #UNEXPECTED_ERRORS + #(ns.db.errors or {})
+
+  -- 1. a fresh price, no sales seen: no "make", not under resale, the row says what it is
+  ns.db.saleMin = 1
+  assert(not Sale(), "no sales seen: not under resale, even with the lowest minimum")
+  local own = Own()
+  assert(own and not own.margin and not own.resale, "own row: no margin counted, no \"or resell\"")
+  local line = ns._SubLine(own)
+  assert(line:find("listed at about " .. ns.Money(ns.About(W.prices[id])) .. ", no sales seen yet", 1, true), "own row: listed, no sales: " .. line)
+  assert(line:find("|cff9d9d9dlisted", 1, true), "muted: " .. line)
+  assert(not line:find("make", 1, true) and not line:find(" AH", 1, true), "own row: never make: " .. line)
+  local tt = FakeTooltip({})
+  ns.ShowCard({ own }, "Stormwind City")
+  HoverRow(own.recipe)
+  assert(tt.Text():find("None of your characters has sold one yet", 1, true) and not tt.Text():find("you'd make", 1, true),
+    "tooltip: listed, not a gain: " .. tt.Text())
+  tt.Restore(); ns.HideAll()
+  -- a sale row built by hand (the sweep's way): says why, never buy
+  local hand = { kind = "vendor", sale = true, forAlt = "sale", itemID = id, copper = row.copper, who = "x", recipe = row.recipe, prof = "x", bind = "equip" }
+  ns.AddMargin(hand)
+  line = ns._SubLine(hand)
+  assert(not hand.margin and hand.noBuy == "unsold" and line:find("no sales seen yet", 1, true)
+    and not line:find("buy from", 1, true) and not line:find("make", 1, true), "sale row, no sales: why, no buy: " .. line)
+  tt = FakeTooltip({})
+  ns.ShowCard({ hand }, "Stormwind City")
+  HoverRow(hand.recipe)
+  assert(tt.Text():find("None of your characters has sold this", 1, true) and not tt.Text():find("Buy this", 1, true), "sale tooltip: why: " .. tt.Text())
+  tt.Restore(); ns.HideAll()
+  ns.db.saleMin = 5000
+
+  -- 2. one sale by any of your characters: the margin shows, from the sold price's low end
+  local soldAt = row.copper + 20000
+  W.Inbox({ { subject = "Auction successful: " .. name, price = soldAt, daysLeft = 29.9 } })
+  W.Inbox({})
+  local e = Sale()
+  local low = math.floor(soldAt * 0.95) - row.copper
+  assert(e and e.margin == low and not e.tryOne, "one sale: suggested, from the low end: " .. tostring(e and e.margin))
+  line = ns._SubLine(e)
+  assert(line:find("buy from", 1, true) and line:find("make ", 1, true) and not line:find("try one", 1, true), "proven: as before: " .. line)
+  -- sold on another character: the history is account-wide, so it counts the same
+  -- (and with the price-age check off, the low end still comes from the sale)
+  ns.db.resaleCheck = false
+  e = Sale()
+  assert(e and e.margin == low and e.marginHigh, "proven, check off: still the low end")
+  ns.db.resaleCheck = true
+
+  -- 3. the setting off: the tip shows, but says "try one first", never more
+  ns.db.auctions = {}
+  ns.db.resaleProven = false
+  e = Sale(); line = ns._SubLine(e)
+  assert(e and e.tryOne and line:find("buy from", 1, true) and line:find("try one first", 1, true), "off: try one first: " .. line)
+  tt = FakeTooltip({})
+  ns.ShowCard({ e }, "Stormwind City")
+  HoverRow(e.recipe)
+  assert(tt.Text():find("try one first, and buy more once it sells", 1, true), "off: the tooltip too: " .. tt.Text())
+  tt.Restore(); ns.HideAll()
+  ns.db.resaleProven = true
+
+  -- 4. the grenade: bought one, listed, expired, relisted lower, expired again, still unsold
+  for _, proven in ipairs({ true, false }) do
+    for _, check in ipairs({ true, false }) do
+      if proven or check then
+        ns.db.resaleProven, ns.db.resaleCheck, ns.db.auctions = proven, check, {}
+        W.bags[id] = 1
+        ns.NoteAuctionMail("expired", id, 1, nil, 100000)
+        ns.NoteAuctionMail("expired", id, 1, nil, 900000)
+        e = Sale()
+        line = e and ns._SubLine(e) or ""
+        assert(not line:find("buy", 1, true) and not line:find("make", 1, true) and not line:find("relist", 1, true),
+          string.format("grenade (proven %s, check %s): never buy, make or relist: %s", tostring(proven), tostring(check), line))
+        own = Own()
+        line = own and ns._SubLine(own) or ""
+        assert(not line:find("+", 1, true) and not line:find("make", 1, true), "grenade own row: no gain: " .. line)
+      end
+    end
+  end
+  W.bags[id] = nil
+  ns.db.resaleProven, ns.db.resaleCheck, ns.db.auctions = true, true, {}
+
+  -- 5. the settings page: under More options, on by default, needs Auctionator, follows the card
+  local box = ns.SettingsLayout.resaleProven
+  box.SetEnabled = function(self, on) self._enabled = on end   -- (the fake checkbox's is a no-op)
+  ns.SettingsLayout.SetOpen(false, true)
+  assert(box and box:IsShown() and box:GetChecked() == true and box._enabled, "a setting under More options, on by default")
+  local refreshed = false
+  local realRefresh = ns.RefreshCard
+  ns.RefreshCard = function() refreshed = true end
+  box:SetChecked(false); box:GetScript("OnClick")(box)
+  assert(ns.db.resaleProven == false and refreshed, "unticking turns it off and redraws the card")
+  box:SetChecked(true); box:GetScript("OnClick")(box)
+  assert(ns.db.resaleProven == true, "ticking turns it on")
+  ns.RefreshCard = realRefresh
+  local savedA = Auctionator
+  Auctionator = nil; ns.panel:Refresh()
+  assert(not box._enabled, "no Auctionator: greyed out")
+  Auctionator = savedA
+  ns.SettingsLayout.SetOpen(false, false)
+  box.SetEnabled = nil
+  assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors")
+  W.Restore()
+end
+print("ISSUE 73 PASSED")
 -- The resale states for every vendor recipe in the data (issue #33, in the every-row sweep's
 -- spirit): fresh, a stale price, your own expired auctions, copies you hold, your own sales, and
 -- the check turned off. Rules that must always hold: never "buy" when the data isn't sure or you
@@ -3458,14 +3593,18 @@ function ResaleSweep(S)
   local function Cents(line)   -- every money amount on the line ("12345c" in the fake game)
     local out = {} for c in line:gmatch("(%d+)c") do out[#out + 1] = tonumber(c) end return out
   end
-  local STATES = { "fresh", "stale", "expired", "held", "sold", "off" }
+  -- (issue #73's states: proof by sales on with none seen, on with one sale, off with none seen,
+  -- and the grenade: one held, two auctions expired, none sold)
+  local STATES = { "fresh", "stale", "expired", "held", "sold", "off", "unsold", "proven", "tryone", "grenade" }
+  local PROVEN = { unsold = true, proven = true, grenade = true }
   for id, who in pairs(items) do
     for _, state in ipairs(STATES) do
       local copper = 1000 + id % 5000
-      W.prices[id], W.ages[id], W.bags[id], W.sell[id] = copper * 4, state == "stale" and 4 or 0, state == "held" and 3 or nil, 2500
-      ns.db.auctions, ns.db.resaleCheck = {}, state ~= "off"
+      W.prices[id], W.ages[id], W.bags[id], W.sell[id] = copper * 4, state == "stale" and 4 or 0, (state == "held" and 3 or state == "grenade" and 1) or nil, 2500
+      ns.db.auctions, ns.db.resaleCheck, ns.db.resaleProven = {}, state ~= "off", PROVEN[state] or false
       if state == "expired" or state == "off" then ns.NoteAuctionMail("expired", id, 4, nil, 5000) end
-      if state == "sold" then ns.NoteAuctionMail("sold", id, 1, { copper * 2 }, 5000) end
+      if state == "grenade" then ns.NoteAuctionMail("expired", id, 1, nil, 5000); ns.NoteAuctionMail("expired", id, 1, nil, 90000) end
+      if state == "sold" or state == "proven" then ns.NoteAuctionMail("sold", id, 1, { copper * 2 }, 5000) end
       local e = { kind = "vendor", sale = true, forAlt = "sale", itemID = id, copper = copper, who = who,
         recipe = ns.RecipeFromItemName(S.items[id][1]), name = S.items[id][1], prof = "Sweep", bind = "equip" }
       ns.AddMargin(e)
@@ -3477,6 +3616,11 @@ function ResaleSweep(S)
       if state == "held" and (buys or not line:find("you have 3", 1, true)) then Problem(tag .. "what you have, never buy more: " .. line) end
       if state == "sold" and not (e.marginHigh and e.margin < e.marginHigh and line:find(" to ", 1, true)) then Problem(tag .. "a range from your sale: " .. line) end
       if state == "off" and (not buys or line:find("~", 1, true)) then Problem(tag .. "off: as before: " .. line) end
+      -- a listed price is never a sale (issue #73)
+      if state == "unsold" and (buys or line:find("make", 1, true) or e.margin or ns.ResaleWhy(e) ~= "no sales seen yet") then Problem(tag .. "no sales seen: no make, and why: " .. line) end
+      if state == "proven" and not (buys and e.margin and line:find("make ", 1, true) and not line:find("try one", 1, true)) then Problem(tag .. "one sale: suggested: " .. line) end
+      if state == "tryone" and not (buys and line:find("try one first", 1, true)) then Problem(tag .. "off, no sales: try one first: " .. line) end
+      if state == "grenade" and (buys or line:find("make", 1, true) or line:find("relist", 1, true) or not line:find("you have 1", 1, true)) then Problem(tag .. "grenade: what you have, never buy: " .. line) end
       if state ~= "off" then
         for _, c in ipairs(Cents(line)) do
           if c >= 100 and c % 100 ~= 0 and c ~= W.sell[id] then Problem(tag .. "more precise than the data: " .. line) break end
@@ -3491,20 +3635,24 @@ function ResaleSweep(S)
   ns.IsKnown = function() return true end
   for _, state in ipairs(STATES) do
     for id in pairs(items) do W.prices[id] = 10000000 end
-    ns.db.auctions, ns.db.resaleCheck, ns.db.saleMin = {}, state ~= "off", 1
+    ns.db.auctions, ns.db.resaleCheck, ns.db.saleMin, ns.db.resaleProven = {}, state ~= "off", 1, false
     local list = ns.Errands(1453, "Stormwind City")
+    ns.db.resaleProven = PROVEN[state] or false
     for _, e in ipairs(list) do
       if e.sale and e.itemID then
         if state == "stale" then W.ages[e.itemID] = 4 end
         if state == "held" then W.bags[e.itemID] = 2 end
-        if state == "expired" then ns.NoteAuctionMail("expired", e.itemID, 2, nil, 5000) end
-        if state == "sold" then ns.NoteAuctionMail("sold", e.itemID, 1, { (e.copper or 1000) * 2 }, 5000) end
+        if state == "grenade" then W.bags[e.itemID] = 1 end
+        if state == "expired" or state == "grenade" then ns.NoteAuctionMail("expired", e.itemID, 2, nil, 5000) end
+        if state == "sold" or state == "proven" then ns.NoteAuctionMail("sold", e.itemID, 1, { (e.copper or 1000) * 2 }, 5000) end
       end
     end
     list = ns.Errands(1453, "Stormwind City")
     local sales = {}
     for _, e in ipairs(list) do if e.sale then sales[#sales + 1] = e end end
-    if #sales == 0 then Problem(state .. ": no resale rows in Stormwind") end
+    -- no sales seen with proof on: nothing under resale at all (issue #73); otherwise there are rows
+    if state == "unsold" and #sales > 0 then Problem("unsold: " .. #sales .. " resale rows with no sales seen") end
+    if state ~= "unsold" and #sales == 0 then Problem(state .. ": no resale rows in Stormwind") end
     ns.ShowCard(sales, "Stormwind City")
     ns._ShowAll(true)
     for _, r in ipairs(ns._Rows()) do

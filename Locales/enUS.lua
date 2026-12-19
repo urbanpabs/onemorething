@@ -52,6 +52,8 @@ ns.Locale.Register("enUS", {
     ["at least"] = true,
     ["Check price age and my sales"] = true,
     ["Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\"."] = true,
+    ["Resale: only items I've seen sell"] = true,
+    ["Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off."] = true,
     ["Shortcut"] = true,
     ["Controller"] = true,
     ["Reopen key: %s"] = true,
