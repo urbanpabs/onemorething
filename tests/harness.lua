@@ -4284,6 +4284,34 @@ do
   local badMethods = ApiCheck.CheckMethods(methods)
   assert(#badMethods == 0, "the fake game has widget methods the real client doesn't document " ..
     "(tests/harness.lua NOOP or SPECIAL): " .. table.concat(badMethods, ", "))
+  -- what Blizzard limits on what we use, against the baseline (issue #71)
+  local build = (io.open(ROOT .. "data/sources/api/README.md") or { read = function() return "" end, close = function() end })
+  local readme = build:read("*a"); build:close()
+  build = readme:match("%*%*([%d%.]+ build %d+)%*%*")
+  local evNames = {}
+  for _, fr in ipairs(frames) do for e in pairs(rawget(fr, "_events") or {}) do evNames[e] = true end end
+  local evList = {}
+  for e in pairs(evNames) do if ApiCheck.api.events[e] then evList[#evList + 1] = e end end
+  local now = ApiCheck.Current(ApiCheck.api, ApiCheck.used, evList)
+  -- the comparison itself: a removed function and a newly limited one are both named
+  local fakeBase = { ["C_Timer.After"] = "none", ["C_Forever.Gone"] = "none", ["C_Map.GetBestMapForUnit"] = "HasRestrictions=true" }
+  local fakeNow = { ["C_Timer.After"] = "IsProtectedFunction=true", ["C_Map.GetBestMapForUnit"] = "HasRestrictions=true" }
+  local diff = table.concat(ApiCheck.Compare(fakeBase, fakeNow, ApiCheck.api), "\n")
+  assert(diff:find("REMOVED by Blizzard: C_Forever.Gone", 1, true) and diff:find("LIMITS CHANGED: C_Timer.After", 1, true)
+    and not diff:find("GetBestMapForUnit", 1, true), "the baseline comparison names what changed:\n" .. diff)
+  if os.getenv("OMT_API_BASELINE") == "write" then
+    ApiCheck.WriteBaseline(now, build)
+    print("API BASELINE WRITTEN")
+  end
+  local base = assert(ApiCheck.ReadBaseline(), "missing tests/api-baseline.txt: run OMT_API_BASELINE=write lua tests/harness.lua")
+  local changes = ApiCheck.Compare(base, now, ApiCheck.api)
+  assert(#changes == 0, "the game API we use changed against tests/api-baseline.txt (issue #71). Read each one, " ..
+    "fix or guard the code, then rewrite the baseline with OMT_API_BASELINE=write lua tests/harness.lua:\n  " ..
+    table.concat(changes, "\n  "))
+  local limited = 0
+  for _, flags in pairs(now) do if flags ~= "none" then limited = limited + 1 end end
+  print(string.format("API BASELINE PASSED: %d functions and events we use, %d with limits, unchanged since the baseline (%s)",
+    (function() local c = 0 for _ in pairs(now) do c = c + 1 end return c end)(), limited, tostring(build)))
   print(string.format("GAME API CHECK PASSED: %d names, %d events and %d widget methods are in Forever's client; " ..
     "%d guarded, and %d events kept for older clients", n, events, #methods, #guarded, #legacy))
   print("ISSUE 41 PASSED")
