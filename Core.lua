@@ -2802,14 +2802,46 @@ function ns.CheckSentToMe()
             else
                 local status, learn = ns.SentStatus(key, s)
                 if learn and status ~= "auctioned" and status ~= "soldAH" and status ~= "vendored" and status ~= "gone" then
-                    waiting[#waiting + 1] = s                -- (only ones they can learn)
+                    waiting[#waiting + 1] = { key = key, s = s }   -- (only ones they can learn)
                 end
             end
         end
     end
-    for _, s in ipairs(waiting) do
-        ns.Print(string.format("%s mailed you %s. Pick it up at a mailbox and learn it!", s.from or "Your other character", s.recipe))
+    -- What it says follows where the recipe is and whether you can learn it yet, and it says it
+    -- once per change, not at every loading screen (Paula, Dec 20: "I'm still getting this
+    -- reminder in the chat, I have long since picked this up": it was in her bags, and her
+    -- Cooking was too low to learn it).
+    for _, w in ipairs(waiting) do
+        local s = w.s
+        local line, state = ns.SentReminder(s, tonumber(w.key:match("^(%d+):")))
+        if line and s.said ~= state then
+            s.said = state
+            ns.Print(line)
+        end
     end
+end
+
+-- The reminder for a recipe mailed to this character: the line to say (nil: nothing to say now)
+-- and the state it describes, so the same thing is never said twice.
+function ns.SentReminder(s, itemID)
+    local from = s.from or "Your other character"
+    local info = itemID and ns.RecipeInfoForItem(itemID)
+    local prof, req = info and info.prof, info and info.req
+    local p = prof and ns.me and ns.me.profs and ns.me.profs[prof]
+    local rank = p and p.rank
+    local ready = not (req and rank and rank < req)
+    local where = s.where or "mail"
+    if where == "mail" then
+        if ready then
+            return string.format("%s mailed you %s. It's waiting at the mailbox, ready to learn.", from, s.recipe), "mail:ready"
+        end
+        return string.format("%s mailed you %s. It's waiting at the mailbox. You can learn it at %s %d.",
+            from, s.recipe, prof, req), "mail:later"
+    end
+    -- in your bags or bank: say nothing until you can learn it, then say so once
+    if not ready then return nil, where .. ":later" end   -- (the card's mail tab still shows it)
+    if where == "bags" then return string.format("%s is in your bags, and you can learn it now!", s.recipe), "bags:ready" end
+    return string.format("%s is in your bank, and you can learn it now!", s.recipe), "bank:ready"
 end
 
 function ns.OnLoot(message)
