@@ -1272,6 +1272,58 @@ do
 end
 print("MAILED TO AN ALT PASSED")
 
+-- Paula, Dec 20: "I'm still getting this reminder in the chat, I have long since picked this up."
+-- Rime mailed Kaldares Mithril Head Trout; it was in her bags, her Cooking too low to learn it,
+-- and every loading screen said "Pick it up at a mailbox and learn it!". The class: the reminder
+-- follows where it is and whether you can learn it, and says each thing once.
+do
+  local S = ns.SEED
+  local itemID, info
+  for _, v in pairs(S.vendors) do
+    for _, row in ipairs(v[4]) do
+      if not itemID and S.profs[row[2]] == "Cooking" and (row[3] or 0) >= 175 and S.items[row[1]] then itemID = row[1] end
+    end
+  end
+  info = ns.RecipeInfoForItem(itemID)
+  assert(info and info.prof == "Cooking" and info.req >= 175, "a Cooking recipe that needs 175 or more")
+  local savedPrint, savedName, savedProfs, savedSent = ns.Print, ns.me.name, ns.me.profs, ns.db.sent
+  local said = {}
+  ns.Print = function(m) said[#said + 1] = m end
+  ns.me.name = "Kaldares"
+  ns.me.profs = { Cooking = { rank = 149, max = 150 } }
+  ns.db.sent = { [itemID .. ":kaldares"] = { recipe = info.recipe, to = "Kaldares", from = "Rime", at = time(), where = "mail" } }
+  local s = ns.db.sent[itemID .. ":kaldares"]
+  local function Login() said = {}; ns.CheckSentToMe(); return table.concat(said, "\n") end
+  -- in the mail, can't learn it yet: says where and when, once
+  local t = Login()
+  assert(t:find("waiting at the mailbox", 1, true) and t:find("Cooking " .. info.req, 1, true) and not t:find("learn it!", 1, true),
+    "in the mail, not yet: " .. t)
+  assert(Login() == "", "the same thing isn't said at the next loading screen")
+  -- picked up, still can't learn it (Paula's case): nothing in chat
+  s.where = "bags"
+  assert(Login() == "", "in your bags and you can't learn it yet: no reminder")
+  assert(Login() == "", "and not at the next one either")
+  -- the skill gets there: said once, the right place
+  ns.me.profs.Cooking.rank = info.req
+  t = Login()
+  assert(t:find("is in your bags, and you can learn it now", 1, true) and not t:find("mailbox", 1, true), "ready, in your bags: " .. t)
+  assert(Login() == "", "said once")
+  -- banked
+  s.where = "bank"
+  t = Login()
+  assert(t:find("in your bank", 1, true), "ready, in your bank: " .. t)
+  -- never "pick it up at a mailbox" once it's out of the mail
+  for _, where in ipairs({ "bags", "bank" }) do
+    for _, rank in ipairs({ 1, info.req }) do
+      s.where, s.said = where, nil
+      ns.me.profs.Cooking.rank = rank
+      assert(not Login():find("mailbox", 1, true), where .. " at " .. rank .. ": no talk of the mailbox")
+    end
+  end
+  ns.Print, ns.me.name, ns.me.profs, ns.db.sent = savedPrint, savedName, savedProfs, savedSent
+  print("MAIL REMINDER PASSED")
+end
+
 -- Data check: what the built-in data got wrong, from vendors and trainers you opened
 do
   local savedV, savedT = ns.db.vendors, ns.db.trainers
