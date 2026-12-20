@@ -1202,7 +1202,8 @@ local TAB_ICON = {
     collections = "Interface\\Icons\\INV_Misc_Book_09",
     settings = "Interface\\Icons\\INV_Misc_Gear_01",
 }
-ns.BANNER_ICON = "Interface\\Icons\\INV_Misc_Map_01"
+-- the banner: our own icon, the one in the addon list (Paula, Dec 20)
+ns.BANNER_ICON = ns.ICON or "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
 -- no race known: a plain silhouette, never the game's blank portrait (a blue question mark that read
 -- as "something's wrong", Paula, Dec 20)
 ns.PORTRAIT_FALLBACK = "Interface\\Icons\\INV_Misc_GroupLooking"

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The card's tabs: your own tab shows your character's portrait, your list opens when the card pops, and every category is always there (dimmed when there's nothing in it), so the row of icons never shifts. A character who hasn't logged in with this version yet shows their class icon instead of a question mark, and the new-character tab is a single silhouette.
+- The card's tabs: your own tab shows your character's portrait, your list opens when the card pops, and every category is always there (dimmed when there's nothing in it), so the row of icons never shifts. The banner shows One More Thing's own icon. A character who hasn't logged in with this version yet shows their class icon instead of a question mark, and the new-character tab is a single silhouette.
 - Drops in this zone now only lists mobs really in the zone you're in, not ones just over the border (thanks, Paula).
 
 - Healing potions are a First Aid recipe in Forever, so the card no longer sends you to an alchemy trainer for them (thanks, Paula).
