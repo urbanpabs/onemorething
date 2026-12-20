@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Healing potions are a First Aid recipe in Forever, so the card no longer sends you to an alchemy trainer for them (thanks, Paula).
+
 - The card is shorter and easier to read: one list at a time instead of one long scroll. Up top, how many things are here for you and the top thing to do, with a waypoint button ("Kendor Kabonka has 2 Cooking recipes for you"). Under it, a row of tabs with a count on each: you first, then each of your characters with something here (the 3 with the most, the rest under "Other characters"), the mail, resale and later, plus the Collections journal and settings. Your tab opens by default, or the first one with something in it; point at a tab to see what's in it. Untick "Card: tabs, one list at a time" under More options for the one long list (thanks, Paula).
 
 - Resale tips no longer promise sales nobody makes. A price on the auction house is only what a seller hopes for, so a recipe counts as worth reselling only once one of your characters has sold one. Until then it stays off "to resell", and a row that's there for another reason says "listed at about 7g, no sales seen yet" in grey instead of "make 5g". After your first sale, the tip comes back from the low end of what it sold for. Untick "Resale: only items I've seen sell" under More options to see every tip again; those without a sale yet say "try one first" (thanks, Paula).

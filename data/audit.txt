@@ -8,6 +8,8 @@ renamed 25  # Trainer recipes renamed to Forever's own name
 skillPastYellow 3  # Skills past where Forever turns the recipe yellow, now the yellow and marked unsure
 itemProfession 8  # Vendor, drop and quest recipes filed under another profession than Forever's
 noAnswer 0  # Trainer recipes Forever's client data has no profession for, kept and marked unsure
+notTaught 47  # Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off
+notTaughtItem 1  # Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)
 
 ## Trainer recipes renamed to Forever's own name
 - Bolt of Silk (3874) -> Bolt of Silk Cloth
@@ -50,3 +52,55 @@ noAnswer 0  # Trainer recipes Forever's client data has no profession for, kept 
 - vendor item 275601: Leatherworking -> Blacksmithing
 - vendor item 275602: Leatherworking -> Blacksmithing
 - vendor item 275603: Leatherworking -> Blacksmithing
+
+## Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off
+- Greater Healing Potion (7182, Alchemy) off Ainethil (4160)
+- Greater Healing Potion (7182, Alchemy) off Doctor Herbert Halsey (4611)
+- Greater Healing Potion (7182, Alchemy) off Kylanna Windwhisper (7948)
+- Greater Healing Potion (7182, Alchemy) off Rogvar (1386)
+- Healing Potion (3458, Alchemy) off Ainethil (4160)
+- Healing Potion (3458, Alchemy) off Alchemist Narett (4900)
+- Healing Potion (3458, Alchemy) off Bena Winterhoof (3009)
+- Healing Potion (3458, Alchemy) off Doctor Herbert Halsey (4611)
+- Healing Potion (3458, Alchemy) off Doctor Marsh (4609)
+- Healing Potion (3458, Alchemy) off Jaxin Chong (2837)
+- Healing Potion (3458, Alchemy) off Kylanna (3964)
+- Healing Potion (3458, Alchemy) off Kylanna Windwhisper (7948)
+- Healing Potion (3458, Alchemy) off Lilyssia Nightbreeze (5499)
+- Healing Potion (3458, Alchemy) off Rogvar (1386)
+- Healing Potion (3458, Alchemy) off Serge Hinott (2391)
+- Healing Potion (3458, Alchemy) off Sylvanna Forestmoon (11042)
+- Healing Potion (3458, Alchemy) off Tally Berryfizz (5177)
+- Healing Potion (3458, Alchemy) off Yelmak (3347)
+- Lesser Healing Potion (2341, Alchemy) off Ainethil (4160)
+- Lesser Healing Potion (2341, Alchemy) off Alchemist Mallory (1215)
+- Lesser Healing Potion (2341, Alchemy) off Alchemist Narett (4900)
+- Lesser Healing Potion (2341, Alchemy) off Bena Winterhoof (3009)
+- Lesser Healing Potion (2341, Alchemy) off Carolai Anise (2132)
+- Lesser Healing Potion (2341, Alchemy) off Cyndra Kindwhisper (3603)
+- Lesser Healing Potion (2341, Alchemy) off Doctor Herbert Halsey (4611)
+- Lesser Healing Potion (2341, Alchemy) off Doctor Marsh (4609)
+- Lesser Healing Potion (2341, Alchemy) off Doctor Martin Felben (11044)
+- Lesser Healing Potion (2341, Alchemy) off Ghak Healtouch (1470)
+- Lesser Healing Potion (2341, Alchemy) off Jaxin Chong (2837)
+- Lesser Healing Potion (2341, Alchemy) off Kray (11047)
+- Lesser Healing Potion (2341, Alchemy) off Kylanna (3964)
+- Lesser Healing Potion (2341, Alchemy) off Kylanna Windwhisper (7948)
+- Lesser Healing Potion (2341, Alchemy) off Lilyssia Nightbreeze (5499)
+- Lesser Healing Potion (2341, Alchemy) off Miao'zan (3184)
+- Lesser Healing Potion (2341, Alchemy) off Milla Fairancora (11041)
+- Lesser Healing Potion (2341, Alchemy) off Rogvar (1386)
+- Lesser Healing Potion (2341, Alchemy) off Serge Hinott (2391)
+- Lesser Healing Potion (2341, Alchemy) off Sylvanna Forestmoon (11042)
+- Lesser Healing Potion (2341, Alchemy) off Tally Berryfizz (5177)
+- Lesser Healing Potion (2341, Alchemy) off Tel'Athir (5500)
+- Lesser Healing Potion (2341, Alchemy) off Vosur Brakthel (1246)
+- Lesser Healing Potion (2341, Alchemy) off Whuut (11046)
+- Lesser Healing Potion (2341, Alchemy) off Yelmak (3347)
+- Superior Healing Potion (11491, Alchemy) off Ainethil (4160)
+- Superior Healing Potion (11491, Alchemy) off Doctor Herbert Halsey (4611)
+- Superior Healing Potion (11491, Alchemy) off Kylanna Windwhisper (7948)
+- Superior Healing Potion (11491, Alchemy) off Rogvar (1386)
+
+## Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)
+- drop item 13492 (spell 17572)
