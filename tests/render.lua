@@ -452,6 +452,13 @@ local function Posting(ns)
         Vendor(11536, 19446, { rank = 295, demoCollection = { 142, 189 } }),
         Vendor(11536, 19447, { rank = 295, reqSure = true, only = "Quartermaster Miranda Breechlock", demoCollection = { 142, 189 } }),
       }) end },
+    { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
+      caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
+      match = { "capped", "raise it" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(3955, 16072, { rank = 149, req = 150, ready = true, capMax = 150, capped = true, soon = true, rankUp = 225,
+          zone = "Ashenvale", demoCollection = { 40, 118 } }),
+      }) end },
   }
 end
 

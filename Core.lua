@@ -245,6 +245,27 @@ function ns.RankCap(name)
     if word and RANK_CAP[word] and RANK_NOUN[rest] then return RANK_CAP[word], RANK_NOUN[rest] end
 end
 
+-- A book a vendor sells that raises a skill cap (issue #86: in Forever, Expert Cooking, Fishing
+-- and First Aid come from books, not trainers): item -> the cap it gives and its profession.
+-- In the data it's a vendor item that teaches no recipe and is named for a rank ("Expert Cookbook").
+local bookRanks
+function ns.BookRank(itemID)
+    local S = ns.SEED
+    if not (S and type(itemID) == "number") then return nil end
+    if not bookRanks then
+        bookRanks = {}
+        for _, v in pairs(S.vendors) do
+            for _, row in ipairs(v[4]) do
+                local item = S.items[row[1]]
+                local word = item and (row[7] or 0) == 0 and item[1]:match("^(%a+) ")
+                if word and RANK_CAP[word] and S.profs[row[2]] then bookRanks[row[1]] = { RANK_CAP[word], S.profs[row[2]] } end
+            end
+        end
+    end
+    local b = bookRanks[itemID]
+    if b then return b[1], b[2] end
+end
+
 function ns.Professions()
     local out = {}
     if not (GetProfessions and GetProfessionInfo) then return out end
@@ -1539,6 +1560,14 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local prof = profs[entry.prof]
         if not prof or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
         if kind == "vendor" and not db.includeVendors then return end
+        -- a book that raises a cap (issue #86) is a rank: only the next one, and near the cap the
+        -- capped row says it (with where else to get it)
+        local bookCap = kind == "vendor" and ns.BookRank(entry.itemID)
+        if bookCap then
+            local max = prof.max or 0
+            if not db.trainRanks or bookCap <= max or bookCap > max + 75 then return end
+            if (prof.rank or 0) >= max - ns.CAP_SOON then return end
+        end
         if kind == "trainer" and not db.includeTrainers then return end
         if builtIn and not me.knownProf[entry.prof] then
             -- We don't know which of these you have yet: ask for the window once
@@ -1575,7 +1604,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID or (makes and makes.learnID),
             pinned = db.pins[ignoreKey] or nil, only = only,
             reqSure = (not builtIn) or entry.reqSure or (kind ~= "trainer") or nil,
-            section = entry.section,
+            section = entry.section, rankUp = bookCap or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }
@@ -1743,18 +1772,27 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
 
     -- At a cap you could raise: the trainer who teaches the next rank, wherever you are (Paula,
     -- Dec 13: nothing to type; click the row for the waypoint). A trainer nearby wins the tie.
-    if db.trainRanks and db.includeTrainers then
+    -- A book a vendor sells counts the same (issue #86), and so does being within a few points of
+    -- the cap ("soon").
+    if db.trainRanks then
         for _, n in ipairs(ns.NextRanks()) do
-            if not db.ignored["cap" .. n.recipe] then
+            local book = n.kind == "vendor"
+            if not db.ignored["cap" .. n.recipe] and (book and db.includeVendors or not book and db.includeTrainers) then
+                local bind = book and ns.BindType(n.itemID) or nil
                 list[#list + 1] = {
-                    kind = "trainer", recipe = n.recipe, name = n.recipe, prof = n.prof, rank = n.rank, req = n.cap,
-                    ready = true, rankUp = n.cap + 75, who = n.who, mapID = n.mapID, x = n.x, y = n.y,
+                    kind = n.kind, itemID = n.itemID, recipe = n.recipe, name = n.recipe, prof = n.prof, rank = n.rank,
+                    req = n.cap, capMax = n.cap, needSkill = n.needSkill, needsLevel = n.needsLevel,
+                    ready = not n.needsLevel, rankUp = n.cap + 75, who = n.who, mapID = n.mapID, x = n.x, y = n.y,
+                    zone = n.zone, soon = n.soon, cost = n.copper and n.copper > 0 and Money(n.copper) or nil,
+                    exactPrice = n.exactPrice, bind = bind, ahToo = book and bind and bind ~= "pickup" or nil,
                     ignoreKey = "cap" .. n.recipe, builtIn = true, npcKey = "cap" .. n.prof, capped = true,
                     profIcon = ns.Professions()[n.prof] and ns.Professions()[n.prof].icon,
+                    dist = (px and py and n.mapID == mapID) and ((n.x - px) ^ 2 + (n.y - py) ^ 2) or nil,
                 }
-                -- a rank wears its profession's icon, not a recipe scroll (CookieCurse, Dec 14)
+                -- a rank wears its profession's icon, not a recipe scroll (CookieCurse, Dec 14); a
+                -- book is an item, and wears its own
                 local row = list[#list]
-                row.icon = row.profIcon or (db.profIcons and db.profIcons[n.prof]) or nil
+                row.icon = (book and n.icon) or row.profIcon or (db.profIcons and db.profIcons[n.prof]) or nil
             end
         end
     end
@@ -1841,6 +1879,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local ga = a.sale and 3 or a.newChar and 2 or 1
         local gb = b.sale and 3 or b.newChar and 2 or 1
         if ga ~= gb then return ga < gb end
+        -- where to raise a capped skill: at the top (issue #86)
+        if (a.capped and true or false) ~= (b.capped and true or false) then return a.capped and true or false end
         if (a.ready and true or false) ~= (b.ready and true or false) then return a.ready and true or false end
         if a.prof ~= b.prof then
             local pa, pb = profBest[a.prof], profBest[b.prof]
@@ -2040,41 +2080,82 @@ local function NpcStates(mapID, zone, px, py)
 end
 
 -- At a skill cap you could raise, wherever you are (Paula, Dec 13: hours of fishing at 75 without
--- knowing Journeyman Fishing was waiting at the trainer): the next rank and who teaches it
+-- knowing Journeyman Fishing was waiting at the trainer): the next rank and who teaches it, or
+-- (issue #86) the vendor who sells its book. From CAP_SOON points under the cap it's "soon".
+ns.CAP_SOON = 5
+local function ZoneName(mapID)
+    local info = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, mapID))
+    return type(info) == "table" and Clean(info.name) or nil
+end
+-- The level an item needs, from the game (nil until it's loaded)
+function ns.ItemMinLevel(itemID)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not (getInfo and type(itemID) == "number") then return nil end
+    local ok, lvl = pcall(function() return select(5, getInfo(itemID)) end)
+    lvl = ok and Clean(lvl)
+    if type(lvl) == "number" then return lvl end
+    if ns.LoadItemSoon then ns.LoadItemSoon(itemID) end
+end
 local function NextRankFor(name, p)
     local S = ns.SEED
-    if not (S and p and p.max and p.rank and p.rank >= p.max and p.max < 300) then return nil end
+    if not (S and p and p.max and p.rank and p.rank >= p.max - ns.CAP_SOON and p.max < 300) then return nil end
     local level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or 60
     local mapID, px, py
     if ns.Here then mapID, px, py = ns.Here() end
     local best, bestScore, bestDist
+    local function Offer(spots, make, met)
+        for _, spot in ipairs(spots) do
+            -- one you can use now first; then here, then a capital, then anywhere
+            local score = (spot[1] == mapID and 3) or (S.cities and S.cities[spot[1]] and 2) or 1
+            if met then score = score + 10 end
+            -- on your map, the nearest one (Cookie, Dec 13: two Herbalism trainers on
+            -- Zephras Isle, and the card picked the far one)
+            local dist = (spot[1] == mapID and px and py) and ((spot[2] / 10000 - px) ^ 2 + (spot[3] / 10000 - py) ^ 2) or nil
+            if not bestScore or score > bestScore or (score == bestScore and dist and bestDist and dist < bestDist) then
+                bestScore, bestDist = score, dist
+                best = make()
+                best.mapID, best.x, best.y = spot[1], spot[2] / 10000, spot[3] / 10000
+            end
+        end
+    end
     for npcID, t in pairs(S.trainers) do
         if FactionOK(t[2]) then
             for _, spellID in ipairs(t[4]) do
                 local sp = S.spells[spellID]
                 if sp and S.profs[sp[2]] == name and sp[9] == p.max + 75 and (sp[5] or 0) <= level
                     and ns.SpellFactionOK(spellID) then
-                    for _, spot in ipairs(t[3]) do
-                        -- here first, then a capital, then anywhere
-                        local score = (spot[1] == mapID and 3) or (S.cities and S.cities[spot[1]] and 2) or 1
-                        -- on your map, the nearest one (Cookie, Dec 13: two Herbalism trainers on
-                        -- Zephras Isle, and the card picked the far one)
-                        local dist = (score == 3 and px and py) and ((spot[2] / 10000 - px) ^ 2 + (spot[3] / 10000 - py) ^ 2) or nil
-                        if not bestScore or score > bestScore or (score == bestScore and dist and bestDist and dist < bestDist) then
-                            bestScore, bestDist = score, dist
-                            best = { recipe = sp[1], who = t[1], mapID = spot[1], x = spot[2] / 10000, y = spot[3] / 10000,
-                                prof = name, cap = p.max }
-                        end
-                    end
+                    Offer(t[3], function()
+                        return { kind = "trainer", recipe = sp[1], who = t[1], copper = sp[4],
+                            needSkill = (sp[3] or 0) > p.rank and sp[3] or nil }
+                    end, (sp[3] or 0) <= p.rank)
                 end
             end
         end
     end
+    -- a vendor's book (issue #86): the game says the level it needs; said, not hidden
+    for npcID, v in pairs(S.vendors) do
+        if FactionOK(v[2]) and ns.HolidayOpen(v[5]) then
+            for _, row in ipairs(v[4]) do
+                local cap, prof = ns.BookRank(row[1])
+                if cap and prof == name and cap == p.max + 75 then
+                    local minLevel = ns.ItemMinLevel(row[1])
+                    local needsLevel = minLevel and minLevel > level and minLevel or nil
+                    local needSkill = (row[3] or 0) > p.rank and row[3] or nil
+                    local item = S.items[row[1]]
+                    Offer(v[3], function()
+                        return { kind = "vendor", itemID = row[1], recipe = item[1], who = v[1], copper = row[4],
+                            exactPrice = row[6] == 1 or nil, icon = item[3] ~= 0 and item[3] or nil,
+                            needsLevel = needsLevel, needSkill = needSkill }
+                    end, not (needsLevel or needSkill))
+                end
+            end
+        end
+    end
+    if best then
+        best.prof, best.cap, best.soon = name, p.max, p.rank < p.max or nil
+        best.zone = ZoneName(best.mapID)
+    end
     return best
-end
-local function ZoneName(mapID)
-    local info = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, mapID))
-    return type(info) == "table" and Clean(info.name) or nil
 end
 function ns.NextRanks()
     local out = {}
@@ -2090,14 +2171,16 @@ function ns.CapNudge()
     db.capNoted = db.capNoted or {}
     for name, p in pairs(ns.Professions()) do
         local key = name .. ":" .. tostring(p.max)
-        if not db.capNoted[key] then
+        -- (said once, at the cap itself; "soon" is only on the card)
+        if not db.capNoted[key] and p.rank and p.max and p.rank >= p.max then
             local nextRank = NextRankFor(name, p)
             if nextRank then
                 db.capNoted[key] = true
                 ns.lastCap = nextRank
-                local zone = ZoneName(nextRank.mapID)
-                ns.Print(string.format("%s is capped at %d. %s is on your card: %s%s. Click it for a waypoint.",
-                    name, p.max, nextRank.recipe, nextRank.who, zone and (" in " .. zone) or ""))
+                local zone = nextRank.zone
+                local needs = nextRank.needsLevel and string.format(" (it needs level %d)", nextRank.needsLevel) or ""
+                ns.Print(string.format("%s is capped at %d. %s is on your card: %s%s%s. Click it for a waypoint.",
+                    name, p.max, nextRank.recipe, nextRank.who, zone and (" in " .. zone) or "", needs))
                 -- nothing to type: the card opens once, with the trainer's row to click
                 if ns.Check then ns.Check(true) end
             end
