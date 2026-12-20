@@ -981,7 +981,8 @@ do
   ns.db.lowWindow = -1
   local drop, watched
   for _, e in ipairs(ns.Errands(1424, "Hillsbrad Foothills", PX, PY)) do
-    if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt and not e.zoneDrop then drop = e end
+    -- (every spawn counts since #78, so the Torn Fin Coastrunners camped nearby show too)
+    if e.kind == "drop" and e.prof == "Enchanting" and not e.forAlt and not e.zoneDrop and e.who == "Torn Fin Muckdweller" then drop = e end
     if e.newChar then watched = e end
   end
   assert(drop and drop.who == "Torn Fin Muckdweller" and drop.cost:find("%% drop") and drop.ready, "a drop here: " .. tostring(drop and drop.cost))
@@ -4538,6 +4539,96 @@ do
   local fa2 = assert(io.open("data/audit.txt")); local report = fa2:read("*a"); fa2:close()
   assert(report:find("\nnotTaught %d+"), "the audit report counts recipes Forever doesn't teach on that line")
   print("ISSUE 77 PASSED")
+end
+
+-- Paula, Dec 20 (issue #78), in the Barrens: "there are things showing to me from the wetlands. We
+-- need to think about zone specific, not adjacent zones." A zone's map is a rectangle that overlaps
+-- its neighbors, and the data build put a spot on every map whose rectangle held the mob: Windshear
+-- Geomancers (Stonetalon), Bloodfen Lashtails (Dustwallow Marsh) and Woodpaw Mystics (Feralas) all
+-- had spots on the Barrens' edges. Fix the class: a spot counts for a zone only inside the zone's
+-- real border (ForeverDB's zone borders, from Forever's client terrain), and the game is asked too.
+do
+  local S = ns.SEED
+  local MOBS = { [4003] = { "Windshear Geomancer", 1442 }, [4357] = { "Bloodfen Lashtail", 1445 }, [5254] = { "Woodpaw Mystic", 1444 } }
+  for npc, m in pairs(MOBS) do
+    local d = S.drops[npc]
+    assert(d and d[1] == m[1], m[1] .. " is in the data")
+    local own = false
+    for _, sp in ipairs(d[3]) do
+      assert(sp[1] ~= 1413, m[1] .. " has no spot in the Barrens: " .. sp[2] .. "," .. sp[3])
+      if sp[1] == m[2] then own = true end
+    end
+    assert(own, m[1] .. " still has spots in its own zone (" .. m[2] .. ")")
+  end
+  -- a mob that really lives in two zones keeps both: Anvilrage Wardens around Blackrock Mountain
+  local both = {}
+  for _, sp in ipairs(S.drops[8890][3]) do both[sp[1]] = true end
+  assert(both[1427] and both[1428], "Anvilrage Warden: Searing Gorge and Burning Steppes")
+  -- the same for trainers and vendors: Narett is in Theramore, not on the Barrens' map
+  for _, sp in ipairs(S.trainers[4900][3]) do assert(sp[1] ~= 1413, "Narett isn't in the Barrens") end
+  -- on the card in the Barrens, with every profession these mobs drop for, and for alts too
+  local savedProfs, savedKP = ns.Professions, ns.me.knownProf
+  ns.Professions = function() return { Cooking = { rank = 300, max = 300 }, ["First Aid"] = { rank = 300, max = 300 },
+    Enchanting = { rank = 190, max = 225 } } end
+  ns.me.knownProf = { Cooking = true, ["First Aid"] = true, Enchanting = true }
+  local savedZD, savedLow = ns.db.zoneDrops, ns.db.lowWindow
+  ns.db.zoneDrops, ns.db.lowWindow = true, -1
+  local function Who(mapID, zone, x, y)
+    local out = {}
+    for _, e in ipairs(ns.Errands(mapID, zone, x, y)) do if e.kind == "drop" then out[e.who] = e end end
+    return out
+  end
+  local barrens = Who(1413, "The Barrens", 0.5, 0.5)
+  for _, m in pairs(MOBS) do assert(not barrens[m[1]], m[1] .. " doesn't show in the Barrens") end
+  assert(next(barrens), "the Barrens' own mobs still show")
+  assert(Who(1442, "Stonetalon Mountains", 0.5, 0.5)["Windshear Geomancer"], "Windshear Geomancer shows in Stonetalon")
+
+  -- the game's answer: a spot the game says is in another zone doesn't count here
+  local EDGE = 999078
+  S.drops[EDGE] = { "Edge Mob", "", { { 1413, 2938, 963 } }, S.drops[2374][4] }
+  local savedC = { GetMapInfo = C_Map.GetMapInfo, GetMapRectOnMap = C_Map.GetMapRectOnMap, GetMapInfoAtPosition = C_Map.GetMapInfoAtPosition }
+  local asked = 0
+  local answer = 1442
+  C_Map.GetMapInfo = function(m) return { mapID = m, parentMapID = 1414, name = "The Barrens" } end
+  C_Map.GetMapRectOnMap = function(m, top) if m == 1413 and top == 1414 then return 0.4, 0.6, 0.4, 0.8 end end
+  C_Map.GetMapInfoAtPosition = function(top, x, y)
+    asked = asked + 1
+    if math.abs(x - (0.4 + 0.2938 * 0.2)) < 1e-6 and math.abs(y - (0.4 + 0.0963 * 0.4)) < 1e-6 then
+      return answer and { mapID = answer, parentMapID = 1414 } or nil
+    end
+    return { mapID = 1413, parentMapID = 1414 }
+  end
+  ns._ForgetSpotZones()
+  assert(not Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "the game says Stonetalon: not in the Barrens")
+  local n = asked
+  Who(1413, "The Barrens", 0.5, 0.5)
+  assert(asked == n, "asked once per spot, then remembered")
+  answer = 1413; ns._ForgetSpotZones()
+  assert(Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "the game says the Barrens: it shows")
+  answer = nil; ns._ForgetSpotZones()
+  assert(Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "no answer from the game: the data's spot stands")
+  answer = 1442; ns._ForgetSpotZones()
+  C_Map.GetMapInfoAtPosition = function() error("blocked") end
+  assert(Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "the game's call fails: the data's spot stands")
+  C_Map.GetMapInfoAtPosition = nil; ns._ForgetSpotZones()
+  assert(Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "a client without the call: the data's spot stands")
+  -- the check can be turned off
+  C_Map.GetMapInfoAtPosition = function() return { mapID = 1442, parentMapID = 1414 } end; ns._ForgetSpotZones()
+  assert(not Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "on")
+  assert(ns.db.zoneCheck == true, "on by default")
+  ns.db.zoneCheck = false
+  assert(Who(1413, "The Barrens", 0.5, 0.5)["Edge Mob"], "off: every spot in the data counts")
+  ns.db.zoneCheck = true
+  S.drops[EDGE] = nil
+  for k, v in pairs(savedC) do C_Map[k] = v end
+  ns._ForgetSpotZones()
+  ns.Professions, ns.me.knownProf = savedProfs, savedKP
+  ns.db.zoneDrops, ns.db.lowWindow = savedZD, savedLow
+  -- the data audit lists what the zone borders took off
+  local fa = assert(io.open("data/audit.txt")); local report = fa:read("*a"); fa:close()
+  assert(report:find("\nborderDropped %d+"), "the audit counts spots outside their zone's border")
+  assert(report:find("Windshear Geomancer (4003): map 1413", 1, true), "and lists them")
+  print("ISSUE 78 PASSED")
 end
 
 -- ISSUE 75 (Paula, Dec 20: "the long scroll list is the issue, it's starting to become too

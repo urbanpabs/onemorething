@@ -168,20 +168,62 @@ local SKIP_MAPS = { [947] = true, [1414] = true, [1415] = true }
 -- capitals (Cookie, Dec 13: Malorne Bladeleaf's spot on 1464 beat the trainer on Zephras Isle).
 for m, u in pairs(D.umap) do if type(u[3]) == "number" and u[3] <= 2 then SKIP_MAPS[m] = true end end
 for m, u in pairs(D.umap) do if u[4] == 0 and not SKIP_MAPS[m] then cities[m] = true end end
+-- Zone borders (issue #78): a map is a rectangle that overlaps its neighbors, so a spawn falls
+-- inside several maps' rectangles (a Windshear Geomancer in Stonetalon also landed on the
+-- Barrens' top edge). ForeverDB's zbord has each zone's real border, from Forever's client
+-- terrain, as polygons in that map's own 0-1000 coordinates. A spot counts for a map only if
+-- it's inside the map's border; maps without one (cities, small maps) keep the rectangle.
+local BORDERS = {}   -- [uiMapID] = { polygon, ... }
+for _, z in pairs(D.zbord or {}) do
+  if type(z) == "table" and (z.ui or 0) > 0 and type(z.m) == "table" and #z.m > 0 then BORDERS[z.ui] = z.m end
+end
+local function InPolygon(poly, x, y)
+  local inside, j = false, #poly - 1
+  for i = 1, #poly - 1, 2 do
+    local xi, yi, xj, yj = poly[i], poly[i + 1], poly[j], poly[j + 1]
+    if (yi > y) ~= (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi then inside = not inside end
+    j = i
+  end
+  return inside
+end
+-- true: inside the map's border (or the map has none); x, y are 0-1
+local function InZone(m, x, y)
+  local polys = BORDERS[m]
+  if not polys then return true end
+  for _, poly in ipairs(polys) do if InPolygon(poly, x * 1000, y * 1000) then return true end end
+  return false
+end
+local BORDER_DROPPED, borderNoted = {}, {}   -- for the audit: "name: map" spots taken off, outside that zone's border
+local function NoteBorder(s) if not borderNoted[s] then borderNoted[s] = true; BORDER_DROPPED[#BORDER_DROPPED + 1] = s end end
+-- One world point -> every map it's on: { {map, x, y}, ... } (0-1), border-checked. A point no
+-- border claims (borders are drawn a little inside the coast) keeps every rectangle it's in.
+local function Project(inst, wx, wy, skipCities)
+  local all, kept = {}, {}
+  for m, b in pairs(bounds) do
+    if not SKIP_MAPS[m] and not (skipCities and cities[m]) and b.inst == inst then
+      local x = (b.maxY - wy) / (b.maxY - b.minY)
+      local y = (b.maxX - wx) / (b.maxX - b.minX)
+      if x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+        all[#all + 1] = { m, x, y }
+        if InZone(m, x, y) then kept[#kept + 1] = all[#all] end
+      end
+    end
+  end
+  local claimed = false
+  for _, p in ipairs(kept) do if BORDERS[p[1]] then claimed = true end end
+  if not claimed then return all, {} end
+  local dropped = {}
+  for _, p in ipairs(all) do if not InZone(p[1], p[2], p[3]) then dropped[#dropped + 1] = p[1] end end
+  return kept, dropped
+end
 local function Spots(npc)
   local out = {}
   local w = D.spw["c" .. npc]
   if w and w[1] then
-    local inst, wx, wy = w[1][1], w[1][2], w[1][3]
-    for m, b in pairs(bounds) do
-      if not SKIP_MAPS[m] and b.inst == inst then
-        local x = (b.maxY - wy) / (b.maxY - b.minY)
-        local y = (b.maxX - wx) / (b.maxX - b.minX)
-        if x >= 0 and x <= 1 and y >= 0 and y <= 1 then
-          out[#out + 1] = { m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) }
-        end
-      end
-    end
+    local kept, dropped = Project(w[1][1], w[1][2], w[1][3], false)
+    for _, p in ipairs(kept) do out[#out + 1] = { p[1], math.floor(p[2] * 10000 + 0.5), math.floor(p[3] * 10000 + 0.5) } end
+    local n = D.npc[npc]
+    for _, m in ipairs(dropped) do NoteBorder((n and n[1] or ("npc " .. npc)) .. " (" .. npc .. "): map " .. m) end
   end
   if #out == 0 and D.spm["c" .. npc] then
     for m, xy in pairs(D.spm["c" .. npc]) do
@@ -233,27 +275,36 @@ end
 
 -- mob drops: recipes that drop from mobs out in the world, at 1% or better.
 -- Every spawn counts (a mob roams a camp, not one spot), merged into a few spots per map.
+-- (spw is { { instance, x, y, x, y, ... }, ... }: every spawn, not just the first, issue #78, so a
+-- mob that really lives in two zones has spots in both)
 local function AllSpots(npc)
-  local out, seen = {}, {}
+  local out, seen, dropped, perMap = {}, {}, {}, {}
   for _, w in ipairs(D.spw["c" .. npc] or {}) do
-    local inst, wx, wy = w[1], w[2], w[3]
-    for m, b in pairs(bounds) do
-      if not SKIP_MAPS[m] and not cities[m] and b.inst == inst then
-        local x = (b.maxY - wy) / (b.maxY - b.minY)
-        local y = (b.maxX - wx) / (b.maxX - b.minX)
-        if x >= 0 and x <= 1 and y >= 0 and y <= 1 then
-          local cell = m .. ":" .. math.floor(x * 20) .. ":" .. math.floor(y * 20)   -- one spot per 5% square
-          if not seen[cell] then
-            seen[cell] = true
-            out[#out + 1] = { m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) }
-          end
+    local inst = w[1]
+    for i = 2, #w - 1, 2 do
+      local kept, off = Project(inst, w[i], w[i + 1], true)
+      for _, m in ipairs(off) do dropped[m] = true end
+      for _, p in ipairs(kept) do
+        local m, x, y = p[1], p[2], p[3]
+        local cell = m .. ":" .. math.floor(x * 20) .. ":" .. math.floor(y * 20)   -- one spot per 5% square
+        if not seen[cell] then
+          seen[cell] = true
+          out[#out + 1] = { m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) }
         end
       end
     end
   end
   table.sort(out, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end if a[2] ~= b[2] then return a[2] < b[2] end return a[3] < b[3] end)
-  while #out > 12 do table.remove(out) end
-  return out
+  local capped = {}   -- at most 12 spots on each map
+  for _, sp in ipairs(out) do
+    perMap[sp[1]] = (perMap[sp[1]] or 0) + 1
+    if perMap[sp[1]] <= 12 then capped[#capped + 1] = sp end
+  end
+  local n = D.npc[npc] or (F.npc and F.npc[npc])
+  for m in pairs(dropped) do
+    if not perMap[m] then NoteBorder((n and n[1] or ("npc " .. npc)) .. " (" .. npc .. "): map " .. m) end
+  end
+  return capped
 end
 local drops, nd, ndi, ndungeon = {}, 0, 0, 0
 -- A mob inside a dungeon (Unstable Sentinel in the City of Dalaran, Dec 12: its Blueprint:
@@ -705,7 +756,7 @@ end
 -- AUDIT holds the counts, written to data/audit.txt next to Data.lua; the harness fails when a
 -- disagreement is left in the data.
 local AUDIT = { checked = 0, profession = {}, offTrainer = {}, renamed = {}, skillPastYellow = {}, noAnswer = {},
-  itemProfession = {}, notTaught = {}, notTaughtItem = {} }
+  itemProfession = {}, notTaught = {}, notTaughtItem = {}, borderDropped = BORDER_DROPPED }
 local LINEOF = {} for line, p in pairs(SKILLLINE) do LINEOF[p] = line end
 -- AcquireMethod 3 on the recipe's own profession line: Forever's trainers of that line don't teach it
 local function NotTaught(spell, prof)
@@ -1052,6 +1103,7 @@ do
     { "noAnswer", "Trainer recipes Forever's client data has no profession for, kept and marked unsure" },
     { "notTaught", "Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off" },
     { "notTaughtItem", "Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)" },
+    { "borderDropped", "NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)" },
   }
   for _, k in ipairs(KINDS) do table.sort(AUDIT[k[1]]) end
   local r = {

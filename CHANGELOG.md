@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Drops in this zone now only lists mobs really in the zone you're in, not ones just over the border (thanks, Paula).
+
 - Healing potions are a First Aid recipe in Forever, so the card no longer sends you to an alchemy trainer for them (thanks, Paula).
 
 - The card is shorter and easier to read: one list at a time instead of one long scroll. Up top, how many things are here for you and the top thing to do, with a waypoint button ("Kendor Kabonka has 2 Cooking recipes for you"). Under it, a row of tabs with a count on each: you first, then each of your characters with something here (the 3 with the most, the rest under "Other characters"), the mail, resale and later, plus the Collections journal and settings. Your tab opens by default, or the first one with something in it; point at a tab to see what's in it. Untick "Card: tabs, one list at a time" under More options for the one long list (thanks, Paula).

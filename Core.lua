@@ -45,6 +45,7 @@ local DEFAULTS = {
     includeTrainers = true,
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
     zoneDrops = true,       -- ...anywhere in the zone, not only nearby (issue #68, Jenology)
+    zoneCheck = true,       -- built-in spots only count in the zone the game says they're in (issue #78)
     cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     cardTabs = true,        -- the card: a banner, a tab per character and kind, one list at a time (issue #75)
@@ -702,10 +703,48 @@ function ns.SpellFactionOK(spellID)
     return FactionOK(S and S.spellFaction and S.spellFaction[spellID])
 end
 
+-- Is this spot really in this zone, by the game's own answer (issue #78)? A zone's map is a
+-- rectangle that overlaps its neighbors, so a point on the Barrens' edge can be in Stonetalon.
+-- The data build already checks every spot against Forever's zone borders; this asks the game
+-- too, where it can say: the spot on the continent's map, and which zone is there. True when
+-- the game can't say (no answer is never a reason to hide something). Asked once per spot.
+local inZone = {}
+local function SpotInZone(mapID, x, y)
+    if IsCity(mapID) then return true end   -- (a city sits inside its zone's rectangle)
+    local key = mapID .. ":" .. x .. ":" .. y
+    local known = inZone[key]
+    if known ~= nil then return known end
+    local answer = true
+    if C_Map and C_Map.GetMapInfo and C_Map.GetMapRectOnMap and C_Map.GetMapInfoAtPosition then
+        local ok, info = pcall(C_Map.GetMapInfo, mapID)
+        local top = ok and type(info) == "table" and Clean(info.parentMapID)
+        if type(top) == "number" and top > 0 then
+            local ok2, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, mapID, top)
+            if ok2 and type(minX) == "number" and type(maxX) == "number" and type(minY) == "number" and type(maxY) == "number" then
+                local cx, cy = minX + x * (maxX - minX), minY + y * (maxY - minY)
+                local ok3, at = pcall(C_Map.GetMapInfoAtPosition, top, cx, cy)
+                local atID = ok3 and type(at) == "table" and Clean(at.mapID)
+                -- another zone of the same continent: not here. This zone, a map inside it, the
+                -- continent itself or no answer: here.
+                if type(atID) == "number" and atID ~= mapID and atID ~= top and Clean(at.parentMapID) == top
+                    and not IsCity(atID) then
+                    answer = false
+                end
+            end
+        end
+    end
+    inZone[key] = answer
+    return answer
+end
+function ns._ForgetSpotZones() wipe(inZone) end   -- (tests)
+ns.SpotInZone = SpotInZone
+
 -- A built-in NPC's spot on this map, or nil
 local function SeedSpot(spots, mapID)
     for _, spot in ipairs(spots) do
-        if spot[1] == mapID then return spot[2] / 10000, spot[3] / 10000 end
+        if spot[1] == mapID and (not db.zoneCheck or SpotInZone(mapID, spot[2] / 10000, spot[3] / 10000)) then
+            return spot[2] / 10000, spot[3] / 10000
+        end
     end
 end
 
@@ -713,7 +752,7 @@ end
 local function NearestSeedSpot(spots, mapID, px, py)
     local bx, by, best
     for _, spot in ipairs(spots) do
-        if spot[1] == mapID then
+        if spot[1] == mapID and (not db.zoneCheck or SpotInZone(mapID, spot[2] / 10000, spot[3] / 10000)) then
             local x, y = spot[2] / 10000, spot[3] / 10000
             local d = (px and py) and ((x - px) ^ 2 + (y - py) ^ 2) or 0
             if not best or d < best then bx, by, best = x, y, d end
