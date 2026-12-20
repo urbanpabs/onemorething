@@ -75,23 +75,23 @@ local C = L.controls
 assert(L.english and C, "the English setting is on the settings page")
 assert(ns.db.english == false, "off by default")
 Client("deDE")
-L.SetOpen(false, true)
-assert(L.english:IsShown(), "German client: More options has \"Show it in English\"")
+L.Open("look")
+assert(L.english:IsShown(), "German client: Look has \"Show it in English\"")
 assert(L.english.label._text == "Auf Englisch anzeigen", "in German: " .. tostring(L.english.label._text))
-assert(C.more._text == "Weniger Optionen" and C.preview._text == "Karte ansehen", "the page reads German: " .. tostring(C.more._text))
-L.SetOpen(false, false)
-assert(not L.english:IsShown(), "only with More options open")
-L.SetOpen(false, true)
+assert(C.preview._text == "Karte ansehen" and L.sectionButtons[6].label._text ~= "Help", "the page reads German: " .. tostring(C.preview._text))
+L.Open("popups")
+assert(not L.english:IsShown(), "only in its own section")
+L.Open("look")
 L.english:SetChecked(true); L.english:GetScript("OnClick")(L.english)
 assert(ns.db.english == true and Locale.Active() == "enUS", "ticked: English")
-assert(C.more._text == "Fewer options" and C.preview._text == "Preview the card", "the open page reads English at once: " .. tostring(C.more._text))
+assert(C.preview._text == "Preview the card" and L.sectionButtons[6].label._text == "Help", "the open page reads English at once: " .. tostring(C.preview._text))
 assert(L.english:IsShown(), "still there to untick")
 L.english:SetChecked(false); L.english:GetScript("OnClick")(L.english)
-assert(ns.db.english == false and C.more._text == "Weniger Optionen", "unticked: German again")
+assert(ns.db.english == false and C.preview._text == "Karte ansehen", "unticked: German again")
 Client("enUS"); ns.panel:Refresh()
-assert(not L.english:IsShown(), "English client: no English setting, and no gap (it's at the top of its column)")
-assert(C.more._text == "Fewer options", "English client reads English")
-L.SetOpen(false, false)
+assert(not L.english:IsShown(), "English client: no English setting, and no gap (it's last in its section)")
+assert(C.preview._text == "Preview the card", "English client reads English")
+L.Open("popups")
 print("ISSUE 43 ENGLISH SETTING PASSED")
 
 -- 4. Every language: every string resolves, and the settings page fits, measured in the game's fonts
@@ -115,30 +115,37 @@ local function ButtonsFit(lang)
     end
   end
 end
-local function AdvancedFits(lang)
-  L.SetOpen(false, true)
-  for name, c in pairs(C) do
-    if c._shown and type(c.label) == "table" and not c.autoLabel and c.label._w and c.label._w > 0 then
-      assert(c.label:GetStringWidth() <= c.label._w + 0.5, string.format("%s: \"%s\" (%s) is %.0f wide, its room %d",
-        lang, tostring(c.label._text), name, c.label:GetStringWidth(), c.label._w))
+local function EverySectionFits(lang)
+  for _, def in ipairs(ns.SETTINGS_SECTIONS) do
+    L.Open(def.key)
+    for name, c in pairs(C) do
+      if c._shown and type(c.label) == "table" and not c.autoLabel and c.label._w and c.label._w > 0 then
+        assert(c.label:GetStringWidth() <= c.label._w + 0.5, string.format("%s: \"%s\" (%s) is %.0f wide, its room %d",
+          lang, tostring(c.label._text), name, c.label:GetStringWidth(), c.label._w))
+      end
+      if c._shown then Hover(c) end
     end
-    Hover(c)
+    Hover(L.sectionButtons[1])
+    ButtonsFit(lang)
   end
-  ButtonsFit(lang)
   -- "Later, for other characters: up to" (issue #57): its widest values fit their box, and the
-  -- whole row stays inside the page
+  -- whole row stays inside the narrowest page
   local later = L.laterAhead
   for _, v in ipairs({ ns.T("all"), "+275" }) do
     local w = FontMeasure.Width(later.value, v)
     assert(w <= later.value._w, string.format("%s: the later value \"%s\" is %.0f wide, its box %d", lang, v, w, later.value._w))
   end
   print(string.format("%s: \"%s\" %.0f of %d", lang, later.label._text, later.label:GetStringWidth(), later.label._w))
-  assert(16 + later._w <= 450 - 16, lang .. ": the later setting stays in its column (the page check sees the rest, #58)")
+  local narrowest = SETTINGS_CANVASES[#SETTINGS_CANVASES][1]
+  assert(16 + 24 + later._w <= narrowest - 16, lang .. ": the later setting stays on the narrowest page (the page check sees the rest, #58)")
   -- the reopen key's button while it waits for a key
   local waiting = ns.T("Press a key or button...")
   assert(FontMeasure.Width(C.key, waiting) <= C.key._w - 8, lang .. ": the key button fits " .. waiting)
-  L.SetOpen(false, false)
-  Hover(C.watchToggle); Hover(C.key)
+  L.Open("characters"); ns.db.forNew = true; ns.panel:Refresh()
+  Hover(C.watchToggle)
+  ns.db.forNew = false
+  L.Open("popups")
+  Hover(C.key)
   -- a long key name is cut to fit its button, and its tooltip says all of it (#58)
   GetBindingKey, GetBindingText = function() return "SHIFT-MOUSEWHEELDOWN" end, function() return "Shift-Mouse Wheel Down" end
   ns.panel:Refresh()
@@ -154,16 +161,16 @@ for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
   Client(code)
   ns.panel:Refresh()
   SettingsSweep(NAMES[code])
-  AdvancedFits(NAMES[code])
-  -- "Show it in English" ticked: English words, with that setting still at the top of More options (#58)
+  EverySectionFits(NAMES[code])
+  -- "Show it in English" ticked: English words on every section, the setting there to untick (#58)
   if code ~= "enUS" then
     ns.db.english = true; Locale.Set(nil)
-    for _, open in ipairs({ "none", "picks", "more" }) do
-      L.SetOpen(open == "picks", open == "more")
-      SETTINGS_PAGE_FITS("Show it in English ticked, " .. open .. " open")
-      if open == "more" then assert(L.english:IsShown() and C.more._text == "Fewer options", "English words, the setting there to untick") end
+    for _, def in ipairs(ns.SETTINGS_SECTIONS) do
+      L.Open(def.key)
+      SETTINGS_PAGE_FITS("Show it in English ticked")
+      if def.key == "look" then assert(L.english:IsShown() and C.preview._text == "Preview the card", "English words, the setting there to untick") end
     end
-    ns.db.english = false; Locale.Set(nil); L.SetOpen(false, false)
+    ns.db.english = false; Locale.Set(nil); L.Open("popups")
   end
   -- the credits keep the sources' own words (ForeverDB.net asks for "Data from ForeverDB.net")
   assert(ns.CREDITS:find("Data from ForeverDB.net", 1, true), "the required credit stays as asked")

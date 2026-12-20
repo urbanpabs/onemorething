@@ -781,6 +781,21 @@ local function SubLine(e)
         if e.limited then parts[#parts + 1] = "limited" end
         return table.concat(parts, "  ·  ")
     end
+    -- where to raise a capped skill (issue #86): how close you are, what's in the way, then who,
+    -- where and what it costs, and the auction house for a book that doesn't bind
+    if e.capped and e.capMax and not e.forAlt then
+        local prof = e.prof or ""
+        local parts = { e.soon and string.format("|cff80ff80%s %d of %d: this is next|r", prof, e.rank or 0, e.capMax)
+            or string.format("|cff80ff80%s is capped: %d of %d|r", prof, e.rank or e.capMax, e.capMax) }
+        if e.needsLevel then parts[#parts + 1] = string.format("|cffffb347needs level %d|r", e.needsLevel) end
+        if e.needSkill then parts[#parts + 1] = string.format("|cffffb347needs %s %d|r", prof, e.needSkill) end
+        parts[#parts + 1] = e.who or "?"
+        parts[#parts + 1] = e.kind == "trainer" and "trainer" or "vendor"
+        if e.zone then parts[#parts + 1] = e.zone end
+        if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
+        if e.ahToo then parts[#parts + 1] = "or on the auction house" end
+        return table.concat(parts, "  ·  ")
+    end
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     -- a dungeon's drop: say which dungeon (the waypoint goes to its entrance)
     if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
@@ -1202,6 +1217,51 @@ local TAB_ICON = {
     collections = "Interface\\Icons\\INV_Misc_Book_09",
     settings = "Interface\\Icons\\INV_Misc_Gear_01",
 }
+ns.TAB_ICON = TAB_ICON   -- (the settings page's Selling section wears the same coins, issue #85)
+
+-- Which settings section a card tab's right-click opens (issue #85, Paula: "consistent as users
+-- navigate"): your and your characters' tabs open Characters, the coins open Selling.
+local TAB_SECTION = { me = "characters", alt = "characters", others = "characters", new = "characters",
+    later = "characters", sale = "selling", mail = "recipes", collections = "look" }
+function ns.TabSection(kind) return TAB_SECTION[kind] end
+
+-- One row of icons, built once and used in both places (issue #85): the card's tabs and the settings
+-- page's sections. The same size and frame, the same gold border on the selected one, the same
+-- dimmed look for an empty one, and the same three-line tooltip: its name, one plain line, then
+-- what a click does.
+local IconTab = { SIZE = 34 }
+ns.IconTab = IconTab
+function IconTab.Create(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(IconTab.SIZE, IconTab.SIZE)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b.border = b:CreateTexture(nil, "OVERLAY")
+    b.border:SetPoint("TOPLEFT", -2, 2)
+    b.border:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.border:SetColorTexture(1, 0.82, 0, 0.35)
+    b.border:Hide()
+    b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    b.count:SetPoint("BOTTOMRIGHT", 4, -2)
+    b.iconTab = true
+    return b
+end
+function IconTab.Look(b, icon, selected, empty)
+    b.iconPath = icon
+    b:SetNormalTexture(icon)
+    local tex = b.GetNormalTexture and b:GetNormalTexture()
+    if tex and tex.SetDesaturated then tex:SetDesaturated(empty and true or false) end
+    if b.SetAlpha then b:SetAlpha(empty and 0.6 or 1) end
+    b.border:SetShown(selected and true or false)
+    b.selected, b.empty = selected and true or false, empty and true or false
+end
+function IconTab.Tip(owner, name, line, action)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(name or "", 1, 1, 1)
+    if line then GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
+    if action then GameTooltip:AddLine(action, 0.5, 0.75, 1) end
+    GameTooltip:Show()
+end
+
 -- the banner: our own icon, the one in the addon list (Paula, Dec 20)
 ns.BANNER_ICON = ns.ICON or "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
 -- no race known: a plain silhouette, never the game's blank portrait (a blue question mark that read
@@ -1256,7 +1316,7 @@ function ns.CardTabs(list)
     local bucket = {
         new = { key = "new", kind = "new", name = T("A new character"), icon = TAB_ICON.new, entries = {} },
         mail = { key = "mail", kind = "mail", name = T("In the mail"), icon = TAB_ICON.mail, entries = {} },
-        sale = { key = "sale", kind = "sale", name = T("To resell"), icon = TAB_ICON.sale, entries = {} },
+        sale = { key = "sale", kind = "sale", name = T("Selling"), icon = TAB_ICON.sale, entries = {} },
         later = { key = "later", kind = "later", name = T("Later"), icon = TAB_ICON.later, entries = {} },
     }
     for _, e in ipairs(list or {}) do
@@ -1378,23 +1438,17 @@ local lastCardTabs = {}
 local function GetCardTab(index)
     local tab = ctabs[index]
     if tab then return tab end
-    tab = CreateFrame("Button", nil, card)
-    tab:SetSize(32, 32)
-    tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    tab = IconTab.Create(card)
     -- the player's own face (SetPortraitTexture), over the icon
     tab.portrait = tab:CreateTexture(nil, "ARTWORK")
     tab.portrait:SetAllPoints()
     tab.portrait:Hide()
-    tab.border = tab:CreateTexture(nil, "OVERLAY")
-    tab.border:SetPoint("TOPLEFT", -2, 2)
-    tab.border:SetPoint("BOTTOMRIGHT", 2, -2)
-    tab.border:SetColorTexture(1, 0.82, 0, 0.35)
-    tab.border:Hide()
-    tab.count = tab:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    tab.count:SetPoint("BOTTOMRIGHT", 4, -2)
-    tab:SetScript("OnClick", function(self)
+    -- right-click: the settings for what's in it (issue #85)
+    tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    tab:SetScript("OnClick", function(self, button)
         local def = self.def
         if not def then return end
+        if button == "RightButton" then ns.OpenSettings(ns.TabSection(def.kind)) return end
         if def.kind == "settings" then ns.OpenSettings() return end
         if def.kind == "collections" then ns.OpenCollections() return end
         if def.empty then return end
@@ -1406,16 +1460,8 @@ local function GetCardTab(index)
     tab:SetScript("OnEnter", function(self)
         local def = self.def
         if not def then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(def.name or "", 1, 1, 1)
-        if def.empty then
-            GameTooltip:AddLine(T("Nothing here right now"), 0.6, 0.6, 0.6, true)
-            GameTooltip:Show()
-            return
-        end
-        if def.tip then GameTooltip:AddLine(def.tip, 0.8, 0.8, 0.8, true) end
-        GameTooltip:AddLine((self.open and ns.db.compactCard) and T("Click to close") or T("Click to open"), 0.5, 0.75, 1)
-        GameTooltip:Show()
+        if def.empty then IconTab.Tip(self, def.name, T("Nothing here right now")) return end
+        IconTab.Tip(self, def.name, def.tip, (self.open and ns.db.compactCard) and T("Click to close") or T("Click to open"))
     end)
     tab:SetScript("OnLeave", GameTooltip_Hide)
     ctabs[index] = tab
@@ -1440,7 +1486,7 @@ local function LayoutTabs(tabs, headExtra)
     local shown = {}
     for _, t in ipairs(tabs) do if t.shown then shown[#shown + 1] = t end end
     -- as many as there are, sized to fit the card's width
-    local step = math.min(42, math.floor((W() - 28 + 8) / math.max(1, #shown)))
+    local step = math.min(IconTab.SIZE + 8, math.floor((W() - 28 + 8) / math.max(1, #shown)))
     local size = step - 8
     for _, b in ipairs(ctabs) do b:Hide(); b.def = nil end
     for i, t in ipairs(shown) do
@@ -1449,20 +1495,10 @@ local function LayoutTabs(tabs, headExtra)
         b:SetSize(size, size)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 14 + (i - 1) * step, -50 - headExtra)
-        b.iconPath = t.icon
         b.portrait:Hide()
-        if t.portrait then
-            b.iconPath = ns.PortraitIcon(ns.me)
-            b:SetNormalTexture(b.iconPath)
-        else
-            b:SetNormalTexture(t.icon)
-        end
         -- an empty category: dimmed, and its tooltip says so
-        local tex = b.GetNormalTexture and b:GetNormalTexture()
-        if tex and tex.SetDesaturated then tex:SetDesaturated(t.empty) end
-        if b.SetAlpha then b:SetAlpha(t.empty and 0.6 or 1) end
+        IconTab.Look(b, t.portrait and ns.PortraitIcon(ns.me) or t.icon, b.open, t.empty)
         b.count:SetText((t.entries and t.count > 0) and tostring(t.count) or "")
-        b.border:SetShown(b.open)
         b:Show()
     end
     return open and byKey[open].entries or nil, tabs, open
@@ -2027,8 +2063,10 @@ function ns.ShowDemo()
         -- a trainer, and one that raises your skill cap
         E{ kind = "trainer", recipe = "Wool Bandage", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 80, ready = true,
            cost = ns.Money(250), who = "Shaina Fuller", yellowAt = 105, grayAt = 125, demoCollection = { 3, 25 } },
-        E{ kind = "trainer", recipe = "Expert First Aid", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 75, ready = true,
-           capped = true, rankUp = 225, cost = ns.Money(10000), who = "Shaina Fuller" },
+        -- where to raise a capped skill: here, a book a vendor sells (issue #86)
+        E{ kind = "vendor", recipe = "Expert First Aid - Under Wraps", itemID = 16084, prof = "First Aid", rank = 150, capMax = 150,
+           profIcon = aidIcon, req = 150, ready = true, capped = true, rankUp = 225, cost = ns.Money(9000), exactPrice = true,
+           ahToo = true, zone = "Arathi Highlands", who = "Deneb Walker" },
         -- limited stock
         E{ kind = "vendor", recipe = "Elixir of Wisdom", prof = "Alchemy", rank = alch, profIcon = alchIcon, req = 90, ready = true,
            cost = ns.Money(225), exactPrice = true, limited = true, who = "Ulthir", yellowAt = 110, grayAt = 130,
