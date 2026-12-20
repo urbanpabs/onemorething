@@ -1324,6 +1324,40 @@ do
   print("MAIL REMINDER PASSED")
 end
 
+-- Paula, Dec 20: "on the expert cooking book it said that Rime knows this and also said Rime can
+-- learn this, even though she is past this level on cooking." A book that raises a cap teaches
+-- no recipe, so asking "does she know a recipe called Expert Cookbook" always said no. The class:
+-- one known check for every place that asks, and cap books known by the cap.
+do
+  local info = ns.RecipeInfoForItem(16072)
+  assert(info and info.prof == "Cooking" and ns.BookCap(info) == 225, "the Expert Cookbook raises Cooking to 225")
+  assert(ns.BookCap(ns.RecipeInfoForItem(16083)) == 225, "so does the Expert Fishing book")
+  local saved = ns.db.chars["RimeBook-Test"]
+  local rime = { name = "RimeBook", faction = ns.me.faction, profs = { Cooking = { rank = 190, max = 225 } }, knownProf = { Cooking = true }, known = {}, knownIDs = {} }
+  ns.db.chars["RimeBook-Test"] = rime
+  local function Names(list) local t = {} for _, a in ipairs(list or {}) do t[#t + 1] = a.name end return table.concat(t, ",") end
+  assert(not Names(ns.AltsFor(info)):find("RimeBook", 1, true), "past Journeyman: she doesn't need the book")
+  assert(ns.CharKnows(rime, info), "and she counts as knowing it")
+  local known = ns.KnownBy(info)
+  assert(known and tostring(known):find("RimeBook", 1, true), "who knows it: her")
+  -- capped at 150: she needs it
+  rime.profs.Cooking = { rank = 150, max = 150 }
+  assert(Names(ns.AltsFor(info)):find("RimeBook", 1, true), "capped at 150: she can learn it")
+  assert(not ns.CharKnows(rime, info), "and doesn't know it")
+  -- you: the same answer
+  local savedProfs = ns.Professions
+  ns.Professions = function() return { Cooking = { rank = 149, max = 150 } } end
+  assert(not ns.IsKnown(info), "you at 149 of 150: not known, it's on your card")
+  ns.Professions = function() return { Cooking = { rank = 200, max = 225 } } end
+  assert(ns.IsKnown(info), "you with Expert: known")
+  ns.Professions = savedProfs
+  -- an ordinary recipe is untouched
+  local plain = { recipe = "Some Ordinary Recipe", prof = "Cooking", learnID = 999999, req = 1 }
+  assert(ns.BookCap(plain) == nil and not ns.CharKnows(rime, plain), "an ordinary recipe: known by name or spell, as before")
+  ns.db.chars["RimeBook-Test"] = saved
+  print("CAP BOOKS PASSED")
+end
+
 -- Data check: what the built-in data got wrong, from vendors and trainers you opened
 do
   local savedV, savedT = ns.db.vendors, ns.db.trainers

@@ -336,6 +336,11 @@ local LEARN_PATTERN = ns.FormatToPattern(ERR_LEARN_RECIPE_S or "You have learned
 local LEARN_SPELL_PATTERN = ns.FormatToPattern(ERR_LEARN_SPELL_S or "You have learned a new spell: %s.")
 
 function ns.IsKnown(entry)
+    local cap = ns.BookCap and ns.BookCap(entry)
+    if cap then   -- a cap book: known once your cap is that high (never by name)
+        local p = entry.prof and ns.Professions and ns.Professions()[entry.prof]
+        return (p and p.max and p.max >= cap) and true or false
+    end
     if entry.recipe and me.known[entry.recipe:lower()] then return true end
     -- Names can differ between Classic and Forever; the recipe's spell ID can't
     if entry.learnID then
@@ -1282,6 +1287,30 @@ function ns._ResetCollection() collectionSets = nil end
 -- recipe, as before. A skill the data is unsure of ("~") is judged by its best estimate, the
 -- number the row shows.
 ns.LATER_ALL = 300
+-- A book that raises a skill's cap ("Expert Cookbook", "Expert Fishing - The Bass and You"):
+-- the cap it gives, or nil for an ordinary recipe. It teaches no recipe, so a character "knows"
+-- it once their cap is that high already (Paula, Dec 20: the Expert Cookbook said Rime could
+-- learn it, her Cooking already past Journeyman).
+function ns.BookCap(entry)
+    if type(entry) ~= "table" or entry.learnID then return nil end
+    local name = entry.name or entry.recipe
+    local word = type(name) == "string" and name:match("^(%a+) ")
+    return word and RANK_CAP[word] or nil
+end
+
+-- Does this saved character know it? One answer for every place that asks (alts now, alts
+-- later, who knows it), so a fix here reaches them all.
+function ns.CharKnows(char, entry)
+    if type(char) ~= "table" or type(entry) ~= "table" then return false end
+    local cap = ns.BookCap(entry)
+    if cap then
+        local p = entry.prof and char.profs and char.profs[entry.prof]
+        return (p and p.max and p.max >= cap) and true or false
+    end
+    return ((entry.recipe and char.known and char.known[entry.recipe:lower()])
+        or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])) and true or false
+end
+
 function ns.AltsLater(entry)
     if not (db and db.chars and entry and entry.prof) then return nil end
     local out
@@ -1294,8 +1323,7 @@ function ns.AltsLater(entry)
             local req = entry.req or 0
             if p and char.knownProf[entry.prof] and req > p.rank
                 and (ahead >= ns.LATER_ALL or req - p.rank <= ahead) then
-                local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
-                    or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
+                local knows = ns.CharKnows(char, entry)
                 if not knows then
                     out = out or {}
                     out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class, rank = p.rank, key = key }
@@ -1318,8 +1346,7 @@ function ns.AltsFor(entry)
             local req = entry.req or 0
             if p and char.knownProf[entry.prof] and req <= p.rank
                 and ((db.lowWindow or -1) < 0 or req >= p.rank - db.lowWindow) then
-                local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
-                    or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
+                local knows = ns.CharKnows(char, entry)
                 if not knows then
                     out = out or {}
                     out[#out + 1] = { name = char.name or key:match("^[^-]+") or key, class = char.class,
@@ -1338,8 +1365,7 @@ function ns.KnownBy(entry)
     local names, youKnow = {}, false
     for key, char in pairs(db.chars) do
         if type(char) == "table" then
-            local knows = (entry.recipe and char.known and char.known[entry.recipe:lower()])
-                or (entry.learnID and char.knownIDs and char.knownIDs[entry.learnID])
+            local knows = ns.CharKnows(char, entry)
             if knows then
                 if key == ns.charKey then youKnow = true
                 else names[#names + 1] = char.name or key:match("^[^-]+") or key end
