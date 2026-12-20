@@ -2764,7 +2764,14 @@ do
             b:GetScript("OnEnter")(b)
             for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
             assert(tipSet and tipSet ~= "", where0 .. ": " .. t.key .. " has a tooltip")
-            if t.entries then
+            if t.entries and #t.entries == 0 then
+              -- an empty category: there, dimmed, and a click opens nothing (Paula, Dec 20)
+              local before = 0
+              for _, other in ipairs(ns._CardTabs()) do if other.open then before = before + 1 end end
+              b:GetScript("OnClick")(b)
+              assert(not b.open, where0 .. ": " .. t.key .. " is empty and doesn't open")
+              assert(t.empty, where0 .. ": " .. t.key .. " is marked empty (dimmed)")
+            elseif t.entries then
               if not t.open then b:GetScript("OnClick")(b) end
               local where = where0 .. ", " .. t.key .. " open"
               local open = 0
@@ -4786,14 +4793,33 @@ do
   assert(icon.mail == "Interface\\Icons\\INV_Letter_15" and icon.sale == "Interface\\Icons\\INV_Misc_Coin_02"
     and icon.later == "Interface\\Icons\\INV_Misc_PocketWatch_01" and icon.collections == "Interface\\Icons\\INV_Misc_Book_09"
     and icon.settings == "Interface\\Icons\\INV_Misc_Gear_01" and c.icon._texture == nil or true, "the game's icons")
+  -- yours: the same square race-and-gender portrait as the alts' (Paula, Dec 20: the game's live
+  -- portrait is round and read as a blue blob, "show the character icon like in our mock up")
   local portraitOf
   SetPortraitTexture = function(tex, unit) portraitOf = unit end
   ns.RefreshCardList(list)
-  assert(portraitOf == "player" and ns._CardTabs()[1].icon == "portrait:player", "your tab: your own face")
-  SetPortraitTexture = function() error("no portrait") end
-  ns.RefreshCardList(list)
-  assert(ns._CardTabs()[1].icon == ns.PortraitIcon(ns.me), "no portrait from the game: your race's icon")
+  assert(portraitOf == nil and ns._CardTabs()[1].icon == ns.PortraitIcon(ns.me), "your tab: your race's square portrait")
   SetPortraitTexture = nil
+  -- every category is always there, dimmed when empty: the menu never shifts (Paula, Dec 20)
+  ns.RefreshCardList({ list[1] })
+  local keys, empties = {}, {}
+  for _, t in ipairs(ns._CardTabs()) do keys[#keys + 1] = t.key; if t.empty then empties[t.key] = true end end
+  local order = table.concat(keys, ",")
+  for _, k in ipairs({ "me", "new", "mail", "sale", "later", "collections", "settings" }) do
+    assert(order:find(k, 1, true), "the " .. k .. " tab is there even when empty: " .. order)
+  end
+  assert(empties.sale and empties.later, "empty ones are marked: " .. order)
+  -- the default: your own list opens when the card pops, compact too
+  local savedCompact = ns.db.compactCard
+  for _, compact in ipairs({ false, true }) do
+    ns.db.compactCard = compact
+    ns.ShowCard(list, "Stormwind City")
+    local open
+    for _, t in ipairs(ns._CardTabs()) do if t.open then open = t.key end end
+    assert(open == "me", (compact and "compact" or "full") .. ": your list opens by default, not " .. tostring(open))
+  end
+  ns.db.compactCard = savedCompact
+  ns.RefreshCardList(list)
   -- the character's race and gender are saved when they log in
   local savedRace, savedSex = UnitRace, UnitSex
   UnitRace = function() return "Night Elf", "NightElf" end
@@ -4806,15 +4832,18 @@ do
   for _, e in ipairs(list) do if ns.TabOf(e) ~= "me" then noMine[#noMine + 1] = e end end
   ns.ShowCard(noMine, "Stormwind City")
   tabs = ns._CardTabs()
-  assert(tabs[1].key == "alt:Rime-Test75" and tabs[1].open, "yours is hidden when empty; Rime's opens")
+  local rimeTab
+  for _, t in ipairs(tabs) do if t.key == "alt:Rime-Test75" then rimeTab = t end end
+  assert(tabs[1].key == "me" and tabs[1].empty and not tabs[1].open and rimeTab and rimeTab.open,
+    "yours stays, dimmed when empty; Rime's opens")
   assert(c.title:GetText() == "Kaldares: nothing for you here", "banner: " .. tostring(c.title:GetText()))
   assert(c.subtitle:GetText() == "Mythrin'dir has 4 Enchanting recipes for Rime", "banner line: " .. tostring(c.subtitle:GetText()))
-  -- hidden empty tabs, and no "Other characters" with 3 alts or fewer
+  -- empty categories stay (dimmed), and no "Other characters" with 3 alts or fewer
   local few = { list[1], Alt("Rime"), Alt("Rime"), Alt("Nyx") }
   ns.ShowCard(few, "Stormwind City")
   keys = {}
   for _, t in ipairs(ns._CardTabs()) do keys[#keys + 1] = t.key end
-  assert(table.concat(keys, " ") == "me alt:Rime-Test75 alt:Nyx-Test75 collections settings", "only tabs with something: " .. table.concat(keys, " "))
+  assert(table.concat(keys, " ") == "me alt:Rime-Test75 alt:Nyx-Test75 new mail sale later collections settings", "every category, alts with something: " .. table.concat(keys, " "))
   -- the open tab stays open while it has rows, and falls back when it empties
   ns._CardTabs()[2].button:GetScript("OnClick")(ns._CardTabs()[2].button)
   ns.RefreshCardList({ list[1], few[2] })
@@ -4825,19 +4854,22 @@ do
   ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
   ns.ShowCard(few, "Stormwind City")
   assert(ns._CardTabs()[1].open, "a new arrival: yours")
-  -- an empty card: just Collections and Settings, and the usual line
+  -- an empty card: every category there, all dimmed, and the usual line
   ns.ShowCard({}, "Stormwind City")
-  assert(#ns._CardTabs() == 2 and c.more:IsShown(), "nothing here: Collections, Settings and \"Nothing to pick up\"")
+  local allEmpty = true
+  for _, t in ipairs(ns._CardTabs()) do if t.entries and not t.empty then allEmpty = false end end
+  assert(#ns._CardTabs() == 7 and allEmpty and c.more:IsShown(), "nothing here: every category, dimmed, and \"Nothing to pick up\"")
   assert(not ns._BannerWay():IsShown(), "no waypoint without a top thing to do")
-  -- 7. compact: arrives as the banner and its tabs; a tab opens its list and closes again
+  -- 7. compact: arrives with your list open (Paula, Dec 20); the open tab closes to the slim
+  -- banner, and opens again
   ns.db.compactCard = true
   ns.ShowCard(list, "Stormwind City")
-  assert(#ns._Rows() == 0 and not ns._CardTabs()[1].open, "compact: no list on arrival")
-  local slim = c:GetHeight()
+  assert(#ns._Rows() == 5 and ns._CardTabs()[1].open, "compact: your list on arrival")
+  local tall = c:GetHeight()
   ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
-  assert(#ns._Rows() == 5 and c:GetHeight() > slim, "compact: a click opens yours")
+  assert(#ns._Rows() == 0 and c:GetHeight() < tall, "compact: the open tab closes to the banner")
   ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
-  assert(#ns._Rows() == 0 and math.abs(c:GetHeight() - slim) < 1, "compact: the same tab closes it again")
+  assert(#ns._Rows() == 5 and math.abs(c:GetHeight() - tall) < 1, "compact: and opens again")
   ns.db.compactCard = false
   -- 8. turned off: the one long list, as before
   ns.db.cardTabs = false
