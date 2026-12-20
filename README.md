@@ -79,6 +79,11 @@ pops the card up once; it can again after you've gone well away from it.
 - **X** on a row: don't remind me about that one again.
 - Drag the card (or pill) to move it. Ctrl + mouse wheel makes it bigger or smaller
   (BlizzMove works too). Controllers work through the game's Gamepad UI.
+- **Tabs, one list at a time**: the banner says how many things are here for you and the top
+  thing to do, with a waypoint to it. Under it, a tab for you, each of your characters with
+  something here (up to 3, then "Other characters"), the mail, resale, later, the Collections
+  journal and settings. Click a tab for just its list. Untick "Card: tabs, one list at a time"
+  under More options for one long list.
 - **Compact card** (a setting): one slim line saying what's here, with a button per category.
 - **Forever-style frame** (a setting): the game's own dark dialog look with a gold border.
 

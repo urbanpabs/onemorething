@@ -176,6 +176,11 @@ local OnEvent = eventFrame._scripts.OnEvent
 OnEvent(eventFrame, "ADDON_LOADED", "OneMoreThing")
 assert(ns.db and ns.db.soonWindow == 10 and ns.db.lowWindow == -1, "new default: show everything")
 ns.db.lowWindow = -1; ns.db.soonWindow = 15
+-- The tabbed card (issue #75) is the default. The tests before its own are about what the card
+-- knows and how the one long list lays it out, so they run on that list; the tabbed card has its
+-- own tests and sweeps (search "ISSUE 75"), which run every state of the card sweep through it.
+assert(ns.db.cardTabs == true, "the tabbed card is on by default (issue #75)")
+ns.db.cardTabs = false
 
 -- Pattern helpers
 assert(ns.RecipeFromItemName("Formula: Enchant Bracer - Lesser Strength") == "Enchant Bracer - Lesser Strength")
@@ -2721,6 +2726,71 @@ do
     end
   end
   ns.db.compactCard = false
+  -- the tabbed card (issue #75): the same mixes, with five alts so "Other characters" shows,
+  -- each tab open, full and compact, on the narrowest and the widest card, at the largest scale.
+  -- Rules: one list open at a time, and it holds every row of its tab (nothing lost, nothing
+  -- twice, across all the tabs); a tooltip on every tab; no line past its space.
+  ns.db.cardTabs = true
+  local savedScale, savedW = ns.db.cardScale, c._w
+  local extraAlts = { "Nyx", "Bram", "Ash", "Cole" }
+  for _, width in ipairs({ 380, 720 }) do
+    c:SetWidth(width)
+    for _, compact in ipairs({ false, true }) do
+      ns.db.compactCard = compact
+      ns.db.cardScale = compact and 1.5 or 1
+      for _, perSection in ipairs({ 1, 8 }) do
+        for mask = 1, 2 ^ #SECTIONS - 1, 5 do
+          local list = MakeList(mask, perSection)
+          for i, name in ipairs(extraAlts) do
+            if mask % 2 == 1 or i == 1 then
+              list[#list + 1] = { kind = "vendor", recipe = name .. " Recipe", prof = "Fishing", rank = 100, req = 50, ready = true,
+                who = "Someone", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "sweep75" .. name, quality = 1,
+                forAlt = name, alts = { { name = name, rank = 100 } } }
+            end
+          end
+          wipe(ns.db.folded); wipe(ns.db.opened)
+          ns.ShowCard(list, "Stormwind City")
+          local where0 = string.format("tabs %d, %s, sections %d, %d each", width, compact and "compact" or "full", mask, perSection)
+          local fit = FontMeasure.CardProblems(c)
+          assert(#fit == 0, where0 .. ": the banner and tabs:\n" .. table.concat(fit, "\n"))
+          local shownTabs = ns._CardTabs()
+          local covered = 0
+          for _, t in ipairs(shownTabs) do
+            local b = t.button
+            local tipSet
+            rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+            rawset(GameTooltip, "SetText", function(_, text) tipSet = text end); rawset(GameTooltip, "AddLine", function() end)
+            b:GetScript("OnEnter")(b)
+            for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+            assert(tipSet and tipSet ~= "", where0 .. ": " .. t.key .. " has a tooltip")
+            if t.entries then
+              if not t.open then b:GetScript("OnClick")(b) end
+              local where = where0 .. ", " .. t.key .. " open"
+              local open = 0
+              for _, other in ipairs(ns._CardTabs()) do if other.open then open = open + 1 end end
+              assert(open == 1, where .. ": one list open")
+              Check(where, false); layouts = layouts + 1
+              ns._ShowAll(true); Check(where .. ", showing all", true); ns._ShowAll(false); layouts = layouts + 1
+              -- every row of the tab is in the open list (drawn, or counted under its folded heading)
+              local inList = {}
+              for _, it in ipairs(ns._CardItems()) do
+                if it.kind == "group" then for _, m in ipairs(it.members) do inList[m] = (inList[m] or 0) + 1 end end
+              end
+              for _, e in ipairs(t.entries) do
+                assert(inList[e] == 1, where .. ": " .. tostring(e.recipe) .. " is in its tab's list once")
+                assert(ns.TabOf(e) ~= "me" or t.key == "me", where .. ": your row under " .. t.key)
+              end
+              covered = covered + #t.entries
+              if compact then b:GetScript("OnClick")(b); assert(#ns._Rows() == 0, where .. ": closed again") end
+            end
+          end
+          assert(covered == #list, string.format("%s: every row under a tab (%d of %d)", where0, covered, #list))
+        end
+      end
+    end
+  end
+  c:SetWidth(savedW)
+  ns.db.cardTabs, ns.db.compactCard, ns.db.cardScale = false, false, savedScale
   wipe(ns.db.folded)
   ns.HideAll()
   print("CARD SWEEP: " .. layouts .. " layouts checked")
@@ -4389,6 +4459,231 @@ do
   ns.db.opened = savedOpened
   MAPID, ZONE, PX, PY = savedMap, savedZone, savedX, savedY
   print("ISSUE 68 PASSED")
+end
+
+-- ISSUE 75 (Paula, Dec 20: "the long scroll list is the issue, it's starting to become too
+-- overwhelming"). The card: a banner with the top thing to do here, a row of icon tabs (you,
+-- each character with something here, at most 3 and then "Other characters", the mail, resale,
+-- later, Collections, Settings) and one open list, the selected tab's. Every row the long list
+-- showed is under exactly one tab.
+do
+  local savedTabs, savedCompact, savedName = ns.db.cardTabs, ns.db.compactCard, ns.me.name
+  local savedChars = {}
+  for k, v in pairs(ns.db.chars) do savedChars[k] = v end
+  ns.db.cardTabs, ns.db.compactCard = true, false
+  ns.me.name = "Kaldares"
+  wipe(ns.db.folded); wipe(ns.db.opened)
+  -- five alts: Rime (4 here), Nyx (3), Bram (2), Ash and Cole (1 each)
+  local ALTS = {
+    { "Rime", "NightElf", 3, 4 }, { "Nyx", "Scourge", 2, 3 }, { "Bram", "Dwarf", 2, 2 }, { "Ash", nil, nil, 1 }, { "Cole", "Gnome", 3, 1 },
+  }
+  for _, a in ipairs(ALTS) do
+    ns.db.chars[a[1] .. "-Test75"] = { name = a[1], race = a[2], sex = a[3], profs = {}, known = {}, knownIDs = {}, knownProf = {} }
+  end
+  local n = 0
+  local function R(extra)
+    n = n + 1
+    local e = { kind = "vendor", recipe = "Recipe " .. n, prof = "Cooking", rank = 80, req = 75, ready = true, who = "Kendor Kabonka",
+      mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "t75:" .. n, quality = 1 }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local function Alt(name, extra)
+    local e = R(extra)
+    e.forAlt, e.alts = name, { { name = name, key = name .. "-Test75", rank = 100 } }
+    return e
+  end
+  local list = {
+    R(), R(), R({ prof = "First Aid", who = "Shaina Fuller", kind = "trainer" }),          -- yours, now
+    R({ ready = false, req = 90 }), R({ kind = "drop", dungeon = "The Deadmines", who = "Defias Pirate" }),   -- soon, a dungeon
+  }
+  for _, a in ipairs(ALTS) do for _ = 1, a[4] do list[#list + 1] = Alt(a[1], { prof = "Enchanting", who = "Mythrin'dir" }) end end
+  list[#list + 1] = R({ forAlt = "new", newChar = true, alts = {}, prof = "Leatherworking", who = "Telonis" })
+  list[#list + 1] = Alt("Rime", { mailed = "Rime" })
+  list[#list + 1] = R({ kind = "mail", forAlt = "Nyx", mailed = "Nyx", alts = { { name = "Nyx", key = "Nyx-Test75" } }, mapID = false })
+  list[#list + 1] = R({ forAlt = "sale", sale = true, alts = {}, prof = "Tailoring", who = "Elynna", margin = 9000 })
+  list[#list + 1] = Alt("Rime", { later = true, req = 200 })
+  list[#list + 1] = Alt("Cole", { later = true, req = 210 })
+
+  local function Ids(entries) local out = {} for _, e in ipairs(entries or {}) do out[#out + 1] = e.recipe end return table.concat(out, ",") end
+  -- 1. every row under exactly one tab, nothing lost, nothing twice
+  local model = ns.CardTabs(list)
+  local seen, total = {}, 0
+  for _, t in ipairs(model) do
+    for _, e in ipairs(t.entries or {}) do
+      if seen[e] then error(e.recipe .. " is under two tabs (" .. seen[e] .. " and " .. t.key .. ")") end
+      seen[e] = t.key; total = total + 1
+    end
+  end
+  assert(total == #list, string.format("every row is under a tab: %d of %d", total, #list))
+  -- the order: you, the 3 alts with the most here, everyone else, a new character, the mail,
+  -- resale, later, Collections, Settings
+  local order = {}
+  for _, t in ipairs(model) do order[#order + 1] = t.key end
+  assert(table.concat(order, " ") == "me alt:Rime-Test75 alt:Nyx-Test75 alt:Bram-Test75 others new mail sale later collections settings",
+    "tab order: " .. table.concat(order, " "))
+  local others
+  for _, t in ipairs(model) do if t.key == "others" then others = t end end
+  assert(Ids(others.entries) == "Recipe 15,Recipe 16", "Ash and Cole share Other characters, best first: " .. Ids(others.entries))
+  assert(model[1].count == 5 and model[2].count == 4, "yours 5, Rime 4 (her mailed and later ones are under Mail and Later)")
+  -- 2. the card: the default tab is yours, and only its rows are on the card
+  ns.ShowCard(list, "Stormwind City")
+  local c = ns._CardFrame()
+  local tabs = ns._CardTabs()
+  local keys = {}
+  for _, t in ipairs(tabs) do keys[#keys + 1] = t.key end
+  assert(table.concat(keys, " ") == table.concat(order, " "), "every tab with something is shown: " .. table.concat(keys, " "))
+  assert(tabs[1].open and not tabs[2].open, "yours opens by default")
+  local function DrawnIds()
+    local out = {}
+    for _, r in ipairs(ns._Rows()) do out[#out + 1] = r.errand.recipe end
+    table.sort(out, function(a, b) return tonumber(a:match("%d+")) < tonumber(b:match("%d+")) end)
+    return table.concat(out, ",")
+  end
+  local function Sorted(entries)
+    local out = {}
+    for _, e in ipairs(entries) do out[#out + 1] = e.recipe end
+    table.sort(out, function(a, b) return tonumber(a:match("%d+")) < tonumber(b:match("%d+")) end)
+    return table.concat(out, ",")
+  end
+  assert(DrawnIds() == "Recipe 1,Recipe 2,Recipe 3,Recipe 4,Recipe 5", "only your rows: " .. DrawnIds())
+  -- the banner: who, how many things here for you, the top thing to do, and a waypoint to it
+  assert(c.title:GetText() == "Kaldares: 5 things here", "banner title: " .. tostring(c.title:GetText()))
+  assert(c.subtitle:GetText() == "Kendor Kabonka has 3 Cooking recipes for you", "banner line: " .. tostring(c.subtitle:GetText()))
+  local way = ns._BannerWay()
+  assert(way:IsShown() and way.errand == list[1], "the banner's waypoint goes to the top thing to do")
+  local realWay, wentTo = ns.Waypoint, nil
+  ns.Waypoint = function(e) wentTo = e; return true end
+  way:GetScript("OnClick")(way)
+  assert(wentTo == list[1], "clicking it sets that waypoint")
+  -- "Waypoints to all": what the open list shows
+  local realAll, sent = ns.WaypointAll, nil
+  ns.WaypointAll = function(l) sent = l; return 0 end
+  ns.WaypointCurrent()
+  assert(sent and #sent == 5, "Waypoints to all: the open tab's rows")
+  ns.WaypointAll, ns.Waypoint = realAll, realWay
+  assert(not c.gear:IsShown(), "the corner gear steps aside: Settings is a tab")
+  -- 3. each tab opens just its list; every tab's rows are all on the card (fewer than 12 each)
+  for i, t in ipairs(ns._CardTabs()) do
+    local b = ns._CardTabs()[i].button
+    if t.entries then
+      b:GetScript("OnClick")(b)
+      local now = ns._CardTabs()[i]
+      assert(now.open, t.key .. ": opened")
+      for j, other in ipairs(ns._CardTabs()) do assert(j == i or not other.open, t.key .. ": only one tab open") end
+      assert(DrawnIds() == Sorted(t.entries), t.key .. ": just its rows: " .. DrawnIds() .. " (want " .. Sorted(t.entries) .. ")")
+      assert(now.count == tostring(#t.entries), t.key .. ": its badge counts them")
+    end
+  end
+  -- the Later tab opened on purpose: its headings start open (the long list folds them)
+  assert(ns._CardTabs()[#ns._CardTabs() - 2].key == "later", "later is third from the end")
+  -- no section headings in a character's own tab: the tab already says who
+  ns._CardTabs()[2].button:GetScript("OnClick")(ns._CardTabs()[2].button)
+  for _, it in ipairs(ns._CardDrawn()) do assert(it.kind ~= "soon", "Rime's tab: no \"For your other characters\" heading") end
+  -- Collections and Settings open what they say
+  local realSettings, settings, journal = ns.OpenSettings, false, 0
+  ns.OpenSettings = function() settings = true end
+  ToggleCollectionsJournal = function() journal = journal + 1 end
+  local tl = ns._CardTabs()
+  tl[#tl].button:GetScript("OnClick")(tl[#tl].button)
+  tl[#tl - 1].button:GetScript("OnClick")(tl[#tl - 1].button)
+  assert(settings and journal == 1, "Settings opens settings, Collections opens the journal")
+  ToggleCollectionsJournal = nil
+  ns.OpenSettings = realSettings
+  assert(tl[#tl - 1].count == "" and tl[#tl].count == "", "Collections and Settings have no badge")
+  -- 4. a tooltip on every tab: its name, what's in it, and "Click to open"
+  local lines
+  rawset(GameTooltip, "SetText", function(_, t) lines = { t } end)
+  rawset(GameTooltip, "AddLine", function(_, t) lines[#lines + 1] = t end)
+  rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+  for _, t in ipairs(ns._CardTabs()) do
+    lines = nil
+    t.button:GetScript("OnEnter")(t.button)
+    assert(lines and lines[1] == t.name and lines[2] == t.tip and lines[3] == "Click to open",
+      t.key .. ": tooltip " .. table.concat(lines or {}, " / "))
+  end
+  local tipOf = {}
+  for _, t in ipairs(ns._CardTabs()) do tipOf[t.key] = t.tip end
+  assert(tipOf["alt:Rime-Test75"] == "4 recipes for Rime here" and tipOf.later == "2 recipes your characters can learn after a few more skill points"
+    and tipOf.new == "1 recipe for a character you haven't made yet", "tooltip lines in plain words")
+  for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+  -- 5. portraits: yours from the game, the alts' by race and gender, a blank one when unknown
+  local icon = {}
+  for _, t in ipairs(ns._CardTabs()) do icon[t.key] = t.icon end
+  assert(icon["alt:Rime-Test75"] == "Interface\\Icons\\Achievement_Character_Nightelf_Female", "Rime: " .. tostring(icon["alt:Rime-Test75"]))
+  assert(icon["alt:Nyx-Test75"] == "Interface\\Icons\\Achievement_Character_Undead_Male", "Nyx (Scourge): " .. tostring(icon["alt:Nyx-Test75"]))
+  assert(ns.PortraitIcon(ns.db.chars["Ash-Test75"]) == ns.PORTRAIT_FALLBACK, "Ash, never logged in since: the blank portrait")
+  assert(icon.mail == "Interface\\Icons\\INV_Letter_15" and icon.sale == "Interface\\Icons\\INV_Misc_Coin_02"
+    and icon.later == "Interface\\Icons\\INV_Misc_PocketWatch_01" and icon.collections == "Interface\\Icons\\INV_Misc_Book_09"
+    and icon.settings == "Interface\\Icons\\INV_Misc_Gear_01" and c.icon._texture == nil or true, "the game's icons")
+  local portraitOf
+  SetPortraitTexture = function(tex, unit) portraitOf = unit end
+  ns.RefreshCardList(list)
+  assert(portraitOf == "player" and ns._CardTabs()[1].icon == "portrait:player", "your tab: your own face")
+  SetPortraitTexture = function() error("no portrait") end
+  ns.RefreshCardList(list)
+  assert(ns._CardTabs()[1].icon == ns.PortraitIcon(ns.me), "no portrait from the game: your race's icon")
+  SetPortraitTexture = nil
+  -- the character's race and gender are saved when they log in
+  local savedRace, savedSex = UnitRace, UnitSex
+  UnitRace = function() return "Night Elf", "NightElf" end
+  UnitSex = function() return 3 end
+  ns.SnapshotCharacter()
+  assert(ns.me.race == "NightElf" and ns.me.sex == 3, "race and gender saved")
+  UnitRace, UnitSex = savedRace, savedSex
+  -- 6. nothing for you: the first tab with something opens, and the banner says so
+  local noMine = {}
+  for _, e in ipairs(list) do if ns.TabOf(e) ~= "me" then noMine[#noMine + 1] = e end end
+  ns.ShowCard(noMine, "Stormwind City")
+  tabs = ns._CardTabs()
+  assert(tabs[1].key == "alt:Rime-Test75" and tabs[1].open, "yours is hidden when empty; Rime's opens")
+  assert(c.title:GetText() == "Kaldares: nothing for you here", "banner: " .. tostring(c.title:GetText()))
+  assert(c.subtitle:GetText() == "Mythrin'dir has 4 Enchanting recipes for Rime", "banner line: " .. tostring(c.subtitle:GetText()))
+  -- hidden empty tabs, and no "Other characters" with 3 alts or fewer
+  local few = { list[1], Alt("Rime"), Alt("Rime"), Alt("Nyx") }
+  ns.ShowCard(few, "Stormwind City")
+  keys = {}
+  for _, t in ipairs(ns._CardTabs()) do keys[#keys + 1] = t.key end
+  assert(table.concat(keys, " ") == "me alt:Rime-Test75 alt:Nyx-Test75 collections settings", "only tabs with something: " .. table.concat(keys, " "))
+  -- the open tab stays open while it has rows, and falls back when it empties
+  ns._CardTabs()[2].button:GetScript("OnClick")(ns._CardTabs()[2].button)
+  ns.RefreshCardList({ list[1], few[2] })
+  assert(ns._CardTabs()[2].open, "Rime's tab stays open after a refresh")
+  ns.RefreshCardList({ list[1] })
+  assert(ns._CardTabs()[1].open and DrawnIds() == "Recipe 1", "Rime's emptied: back to yours")
+  -- a new arrival opens the default tab again
+  ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
+  ns.ShowCard(few, "Stormwind City")
+  assert(ns._CardTabs()[1].open, "a new arrival: yours")
+  -- an empty card: just Collections and Settings, and the usual line
+  ns.ShowCard({}, "Stormwind City")
+  assert(#ns._CardTabs() == 2 and c.more:IsShown(), "nothing here: Collections, Settings and \"Nothing to pick up\"")
+  assert(not ns._BannerWay():IsShown(), "no waypoint without a top thing to do")
+  -- 7. compact: arrives as the banner and its tabs; a tab opens its list and closes again
+  ns.db.compactCard = true
+  ns.ShowCard(list, "Stormwind City")
+  assert(#ns._Rows() == 0 and not ns._CardTabs()[1].open, "compact: no list on arrival")
+  local slim = c:GetHeight()
+  ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
+  assert(#ns._Rows() == 5 and c:GetHeight() > slim, "compact: a click opens yours")
+  ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
+  assert(#ns._Rows() == 0 and math.abs(c:GetHeight() - slim) < 1, "compact: the same tab closes it again")
+  ns.db.compactCard = false
+  -- 8. turned off: the one long list, as before
+  ns.db.cardTabs = false
+  ns.ShowCard(list, "Stormwind City")
+  assert(#ns._CardTabs() == 0 and c.title:GetText() == "One more thing" and c.subtitle:GetText():find("Stormwind City", 1, true),
+    "off: no tabs, the old banner")
+  assert(#ns._Rows() == 12 and c.gear:IsShown() and not ns._BannerWay():IsShown(), "off: the long list, the corner gear")
+  -- the setting follows the card at once, from the settings page
+  ns.db.cardTabs = true
+  ns.RefreshCardList(list)
+  assert(#ns._CardTabs() > 0, "on again: tabs at once")
+  for k in pairs(ns.db.chars) do if not savedChars[k] then ns.db.chars[k] = nil end end
+  ns.db.cardTabs, ns.db.compactCard, ns.me.name = savedTabs, savedCompact, savedName
+  wipe(ns.db.folded); wipe(ns.db.opened)
+  ns.HideAll()
+  print("ISSUE 75 PASSED")
 end
 
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep

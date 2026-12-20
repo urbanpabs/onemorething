@@ -30,7 +30,7 @@ function CardTextProblems(where)
 end
 
 local c = ns._CardFrame()
-local savedW, savedStyle, savedCompact = c._w, ns.db.cardStyle, ns.db.compactCard
+local savedW, savedStyle, savedCompact, savedTabs = c._w, ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs
 c:SetWidth(380)   -- the narrowest card: the hardest case
 
 -- A long recipe name and a long NPC name (the widest in the data) on the narrowest card: each
@@ -104,6 +104,11 @@ do
     { prof = "Tailoring", extra = { kind = "drop", dungeon = "The Temple of Atal'Hakkar" } },
     { prof = "First Aid", extra = { forAlt = "Rime", later = true, alts = { { name = "Rime", rank = 10 } }, req = 200 } },
     { prof = "Cooking", extra = { forAlt = "Rime", mailed = "Rime", mailStatus = "auctioned", mailPrice = 123456, alts = { { name = "Rime", rank = 100 } } } },
+    -- four more characters, so the tabbed card (#75) has every tab, "Other characters" too, on the narrowest card
+    { prof = "Fishing", extra = { forAlt = "Wwwwwwwwwwww", alts = { { name = "Wwwwwwwwwwww", rank = 100 } } } },
+    { prof = "Mining", extra = { forAlt = "Mmmmmmmmmmmm", alts = { { name = "Mmmmmmmmmmmm", rank = 100 } } } },
+    { prof = "Skinning", extra = { forAlt = "Nyx", alts = { { name = "Nyx", rank = 100 } } } },
+    { prof = "Herbalism", extra = { forAlt = "Bram", alts = { { name = "Bram", rank = 100 } } } },
   }
   local function MakeList(mask, perSection)
     local list, n = {}, 0
@@ -135,11 +140,16 @@ do
       if not seen[what] and #problems < 30 then seen[what] = true; problems[#problems + 1] = p end
     end
   end
+  -- the card's name in the tabbed card's banner: the widest a character's first name can be (12)
+  local savedName = ns.me.name
+  ns.me.name = "Wwwwwwwwwwww"
+  local MODES = { { false, false }, { false, true }, { true, false }, { true, true } }   -- { tabbed (#75), compact }
   for _, style in ipairs({ "modern", "forever" }) do
     ns.db.cardStyle = style
     ns.RestyleAll()
-    for _, compact in ipairs({ false, true }) do
-      ns.db.compactCard = compact
+    for _, mode in ipairs(MODES) do
+      local tabbed, compact = mode[1], mode[2]
+      ns.db.cardTabs, ns.db.compactCard = tabbed, compact
       for _, perSection in ipairs({ 1, 8 }) do
         for _, mask in ipairs(masks) do
           for _, foldAll in ipairs({ false, true }) do
@@ -151,8 +161,20 @@ do
               if where == "later" then ns.db.opened[key] = not foldAll or nil elseif foldAll then ns.db.folded[key] = true end
             end
             ns.ShowCard(list, "The Temple of Atal'Hakkar")
-            local where = string.format("%s, %s, sections %d, %d each%s", style, compact and "compact" or "full", mask, perSection, foldAll and ", folded" or "")
-            if compact then
+            local where = string.format("%s, %s%s, sections %d, %d each%s", style, tabbed and "tabs, " or "", compact and "compact" or "full", mask, perSection, foldAll and ", folded" or "")
+            if tabbed then
+              if Render then Render.Sweep(ns, c, where .. ", the banner") end
+              for _, p in ipairs(FontMeasure.CardProblems(c)) do Add({ where .. ", the banner: " .. p }) end
+              layouts = layouts + 1
+              for i, tab in ipairs(ns._CardTabs()) do
+                if tab.entries then
+                  local b = ns._CardTabs()[i].button
+                  if not ns._CardTabs()[i].open then b:GetScript("OnClick")(b) end
+                  Add(CardTextProblems(where .. ", " .. tab.key .. " open")); layouts = layouts + 1
+                  if compact then b:GetScript("OnClick")(b) end
+                end
+              end
+            elseif compact then
               if Render then Render.Sweep(ns, c, where .. ", the bar") end
               for _, p in ipairs(FontMeasure.CardProblems(c)) do Add({ where .. ", the bar: " .. p }) end
               layouts = layouts + 1
@@ -171,8 +193,17 @@ do
       -- the preview: one of everything the card can say
       ns.db.chars = { ["Rime-Realm"] = { name = "Rime" } }   -- (the names the pictures use: Kaldares and Rime)
       ns.ShowDemo()
-      local where = string.format("%s, %s, the preview", style, compact and "compact" or "full")
-      if compact then
+      local where = string.format("%s, %s%s, the preview", style, tabbed and "tabs, " or "", compact and "compact" or "full")
+      if tabbed then
+        for i, tab in ipairs(ns._CardTabs()) do
+          if tab.entries then
+            local b = ns._CardTabs()[i].button
+            if not ns._CardTabs()[i].open then b:GetScript("OnClick")(b) end
+            Add(CardTextProblems(where .. ", " .. tab.key .. " open")); layouts = layouts + 1
+            if compact then b:GetScript("OnClick")(b) end
+          end
+        end
+      elseif compact then
         for _, tab in ipairs(ns._Tabs()) do
           tab.button:GetScript("OnClick")(tab.button)
           Add(CardTextProblems(where .. ", " .. tab.key .. " open")); layouts = layouts + 1
@@ -184,7 +215,8 @@ do
       ns.db.chars = savedChars
     end
   end
-  ns.db.cardStyle, ns.db.compactCard = savedStyle, savedCompact
+  ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs = savedStyle, savedCompact, savedTabs
+  ns.me.name = savedName
   ns.RestyleAll()
   wipe(ns.db.folded); wipe(ns.db.opened)
   ns.HideAll()

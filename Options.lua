@@ -444,6 +444,11 @@ local function BuildPanel()
         "Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off.",
         function() return db.resaleProven end, function(v) db.resaleProven = v; if ns.RefreshCard then ns.RefreshCard() end end)
     ns.SettingsLayout.resaleProven = controls.resaleProven
+    -- (issue #75, Paula, Dec 20: "the long scroll list is the issue")
+    controls.cardTabs = Checkbox(panel, "Card: tabs, one list at a time",
+        "A banner with the top thing to do here, and a tab for you, each of your characters, the mail, resale and later. Click one to see just its list. Untick for one long list.",
+        function() return db.cardTabs end, function(v) db.cardTabs = v; if ns.RefreshCard then ns.RefreshCard() end end)
+    ns.SettingsLayout.cardTabs = controls.cardTabs
     controls.forget = Button(panel, "Forget opened vendors", 170, function()
         wipe(db.vendors); wipe(db.trainers)
         ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
@@ -451,7 +456,7 @@ local function BuildPanel()
     controls.unhide.gap, controls.forget.gap = 6, 4
     adv = { advHeader, controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned,
         controls.minimap, controls.keepPill, controls.collapse, controls.showLow, controls.low,
-        controls.laterAhead, controls.compare, controls.zoneDrops, controls.resaleProven, controls.unhide, controls.forget }
+        controls.laterAhead, controls.compare, controls.zoneDrops, controls.resaleProven, controls.cardTabs, controls.unhide, controls.forget }
     -- what More options takes the place of
     local basic = { controls.soon, controls.soonSuffix }
     for _, c in ipairs(leftList) do basic[#basic + 1] = c end

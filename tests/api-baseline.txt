@@ -1,6 +1,7 @@
 # Game API One More Thing uses, and what Blizzard limits on each (issue #71).
 # Client build: 1.60.1 build 71427. Written by OMT_API_BASELINE=write lua tests/harness.lua
 C_AddOns.GetAddOnMetadata	SecretArguments=AllowedWhenUntainted
+C_AddOns.LoadAddOn	SecretArguments=AllowedWhenUntainted
 C_AuctionHouse.GetNumOwnedAuctions	none
 C_AuctionHouse.GetOwnedAuctionInfo	SecretArguments=AllowedWhenUntainted
 C_Calendar.GetDayEvent	SecretArguments=AllowedWhenUntainted,SecretInChatMessagingLockdown=true
@@ -46,12 +47,15 @@ GetTime	none
 IsAltKeyDown	none
 IsControlKeyDown	none
 IsShiftKeyDown	none
+SetPortraitTexture	SecretArguments=AllowedWhenUntainted
 UnitClass	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
 UnitFactionGroup	SecretArguments=AllowedWhenUntainted
 UnitGUID	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
 UnitLevel	SecretArguments=AllowedWhenUntainted
 UnitName	SecretArguments=AllowedWhenTainted,SecretWhenUnitNameIdentityRestricted=true
 UnitOnTaxi	SecretArguments=AllowedWhenUntainted
+UnitRace	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
+UnitSex	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
 event:ADDON_LOADED	none
 event:BAG_UPDATE_DELAYED	none
 event:BANKFRAME_OPENED	none
