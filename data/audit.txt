@@ -10,6 +10,7 @@ itemProfession 8  # Vendor, drop and quest recipes filed under another professio
 noAnswer 0  # Trainer recipes Forever's client data has no profession for, kept and marked unsure
 notTaught 47  # Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off
 notTaughtItem 1  # Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)
+borderDropped 949  # NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)
 
 ## Trainer recipes renamed to Forever's own name
 - Bolt of Silk (3874) -> Bolt of Silk Cloth
@@ -104,3 +105,954 @@ notTaughtItem 1  # Recipe items whose spell Forever marks AcquireMethod 3, kept 
 
 ## Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)
 - drop item 13492 (spell 17572)
+
+## NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)
+- Aayndia Floralwind (3967): map 1442
+- Abigail Shiel (2118): map 1422
+- Aelthalyste (4606): map 1422
+- Aendel Windspear (15293): map 1449
+- Alchemist Mallory (1215): map 1453
+- Alchemist Narett (4900): map 1413
+- Alenndaar Lapidaar (8308): map 1442
+- Alexander Calder (5173): map 1437
+- Alexandra Bolero (1347): map 1429
+- Algernon (4610): map 1416
+- Algernon (4610): map 1421
+- Algernon (4610): map 1422
+- Alma Jainrose (812): map 2548
+- Amy Davenport (777): map 2548
+- Anastasia Hartwell (4568): map 1422
+- Ander Germaine (914): map 1429
+- Angela Curthas (4594): map 1422
+- Angerclaw Grizzly (8957): map 1439
+- Angerclaw Grizzly (8957): map 1452
+- Angerclaw Grizzly (8957): map 2482
+- Ansekhwa (11869): map 1413
+- Ansekhwa (11869): map 1443
+- Araga (14222): map 1421
+- Aranae Venomblood (2390): map 1416
+- Archibald (11870): map 1422
+- Archmage Shymm (3047): map 1413
+- Archmage Shymm (3047): map 1443
+- Argent Quartermaster Hasana (10856): map 1422
+- Argent Quartermaster Lightspark (10857): map 1416
+- Argent Quartermaster Lightspark (10857): map 1420
+- Arkkoran Oracle (6138): map 1452
+- Armand Cromwell (4573): map 1422
+- Armored Scorpid (3126): map 1413
+- Arnok (3373): map 1413
+- Arnold Leland (5493): map 1429
+- Arthur Moore (4588): map 1421
+- Arthur Moore (4588): map 1422
+- Arthur the Faithful (5491): map 1429
+- Ashenvale Bear (3809): map 1411
+- Ashenvale Bear (3809): map 1442
+- Aska Mistrunner (3026): map 1413
+- Aska Mistrunner (3026): map 1443
+- Austil de Mon (2131): map 1422
+- Balai Lok'Wein (13476): map 1412
+- Balai Lok'Wein (13476): map 1413
+- Bale (2806): map 1439
+- Bale (2806): map 1452
+- Balthus Stoneflayer (6291): map 1437
+- Banalash (989): map 1430
+- Baron Longshore (3467): map 1411
+- Basil Frye (4605): map 1422
+- Beldruk Doombrow (5148): map 1437
+- Bena Winterhoof (3009): map 1413
+- Bena Winterhoof (3009): map 1443
+- Bengus Deepforge (4258): map 1437
+- Beram Skychaser (3032): map 1413
+- Beram Skychaser (3032): map 1443
+- Betty Quin (11068): map 1429
+- Bink (5144): map 1437
+- Birgitte Cranston (5957): map 1413
+- Birgitte Cranston (5957): map 1443
+- Blackened Ancient (4029): map 1413
+- Blackened Ancient (4029): map 1440
+- Blackfathom Oracle (4803): map 1440
+- Blackfathom Oracle (4803): map 1448
+- Blackfathom Tide Priestess (4802): map 1448
+- Blackrock Champion (435): map 1428
+- Blackrock Champion (435): map 2548
+- Blackrock Grunt (440): map 1435
+- Blackrock Grunt (440): map 2548
+- Blackrock Sentry (4065): map 2548
+- Blackrock Slayer (7027): map 1429
+- Blackrock Slayer (7027): map 2548
+- Blackrock Soldier (7025): map 1429
+- Blackrock Soldier (7025): map 2548
+- Blackwood Pathfinder (2167): map 1448
+- Bliztik (2481): map 1436
+- Blood Elf Reclaimer (6199): map 1452
+- Blood Elf Surveyor (6198): map 1452
+- Bloodfen Lashtail (4357): map 1413
+- Bloodfen Lashtail (4357): map 1441
+- Bloodfen Screecher (4352): map 1412
+- Bloodfen Screecher (4352): map 1413
+- Bloodfury Harpy (4022): map 1413
+- Bloodfury Harpy (4022): map 1440
+- Bloodfury Windcaller (4026): map 1413
+- Bloodfury Windcaller (4026): map 1440
+- Bloodscalp Headhunter (671): map 1431
+- Bloodscalp Headhunter (671): map 1436
+- Bloodscalp Hunter (595): map 1436
+- Bolyun (3698): map 1442
+- Bombus Finespindle (5128): map 1437
+- Borgosh Corebender (11178): map 1447
+- Borgus Steelhand (7232): map 1429
+- Boulderfist Mauler (2569): map 1424
+- Braenna Flintcrag (5142): map 1437
+- Brandur Ironhammer (5149): map 1437
+- Brant Jasperbloom (4898): map 1413
+- Brek Stonehoof (3001): map 1413
+- Brek Stonehoof (3001): map 1443
+- Briarthorn (5172): map 1437
+- Brienna Starglow (6576): map 1413
+- Brienna Starglow (6576): map 1441
+- Bro'kin (2480): map 1421
+- Bro'kin (2480): map 1422
+- Brock Stoneseeker (1681): map 1426
+- Brom Killian (4598): map 1421
+- Brom Killian (4598): map 1422
+- Bronk (8158): map 1413
+- Brother Benjamin (5484): map 1429
+- Brother Joshua (5489): map 1429
+- Brother Karman (8140): map 1413
+- Brother Wilhelm (927): map 1436
+- Brumn Winterhoof (7869): map 1424
+- Caelyb (4320): map 1442
+- Cain Firesong (2128): map 1422
+- Captain Evencane (8141): map 1413
+- Captured Servant of Azora (3096): map 1435
+- Carolai Anise (2132): map 1422
+- Carolyn Ward (4582): map 1416
+- Carolyn Ward (4582): map 1421
+- Carolyn Ward (4582): map 1422
+- Carrion Lurker (1821): map 1416
+- Carrion Lurker (1821): map 1420
+- Carrion Lurker (1821): map 1425
+- Caryssia Moonhunter (7870): map 1413
+- Caryssia Moonhunter (7870): map 1441
+- Catherine Leland (5494): map 1429
+- Charred Ancient (4028): map 1413
+- Charred Ancient (4028): map 1440
+- Chaw Stronghide (3069): map 1413
+- Christoph Jeffcoat (2393): map 1416
+- Clarise Gnarltree (3136): map 1430
+- Cliff Breaker (6146): map 1452
+- Cliff Walker (6148): map 1452
+- Clyde Kellen (5690): map 1422
+- Clyde Ranthal (2697): map 2548
+- Cobalt Mageweaver (7437): map 1448
+- Cobalt Mageweaver (7437): map 2482
+- Corporal Bluth (734): map 1431
+- Corporal Bluth (734): map 1436
+- Crazed Ancient (3834): map 1448
+- Crushridge Mauler (2254): map 1421
+- Crushridge Mauler (2254): map 1422
+- Crushridge Ogre (2252): map 1420
+- Crushridge Ogre (2252): map 1421
+- Crushridge Ogre (2252): map 1422
+- Crushridge Ogre (2252): map 1424
+- Crystal Boughman (3087): map 2548
+- Cylania Rootstalker (3965): map 1442
+- Dalria (3954): map 1442
+- Dan Golthas (223): map 1421
+- Dan Golthas (223): map 1422
+- Dane Lindgren (957): map 1429
+- Daniel Bartlett (4561): map 1421
+- Daniel Bartlett (4561): map 1422
+- Danielle Zipstitch (2668): map 1430
+- Danlaar Nightstride (3963): map 1442
+- Darian Singh (1304): map 1429
+- Dark Adept (8546): map 1422
+- Dark Cleric Beryl (2129): map 1422
+- Dark Iron Lookout (8566): map 1426
+- Dark Iron Saboteur (1052): map 1417
+- Dark Iron Sentry (8504): map 1426
+- Dark Iron Spy (6123): map 1432
+- Dark Iron Steamsmith (5840): map 1426
+- Dark Iron Taskmaster (5846): map 1426
+- Dark Iron Watchman (8637): map 1426
+- Dark Strand Voidcaller (2337): map 1452
+- Dark Summoner (8551): map 1422
+- Darkfang Lurker (4411): map 1412
+- Darkfang Lurker (4411): map 1413
+- Darnall (7940): map 1439
+- Darnall (7940): map 1452
+- Daryl Riknussun (5159): map 1437
+- Daryl Stack (2399): map 1416
+- Deadwood Shaman (7158): map 1439
+- Deadwood Shaman (7158): map 1452
+- Deadwood Warrior (7153): map 1440
+- Death Howl (14339): map 1439
+- Death Howl (14339): map 1440
+- Death Howl (14339): map 1452
+- Death Howl (14339): map 2482
+- Death's Head Geomancer (7335): map 1441
+- Death's Head Geomancer (7335): map 1445
+- Decaying Horror (1813): map 1423
+- Deek Fizzlebizz (3290): map 1437
+- Defias Enchanter (910): map 1436
+- Defias Looter (590): map 1429
+- Defias Pathstalker (121): map 1434
+- Defias Renegade Mage (450): map 1434
+- Deino (5885): map 1413
+- Delfrum Flintbeard (6299): map 1448
+- Demisette Cloyce (461): map 1429
+- Deneb Walker (2805): map 1424
+- Derak Nightfall (2397): map 1416
+- Deviate Stalker (3634): map 1411
+- Deviate Stalker (3634): map 1412
+- Deviate Stinglash (3631): map 1411
+- Deviate Stinglash (3631): map 1412
+- Devouring Ectoplasm (3638): map 1411
+- Devouring Ectoplasm (3638): map 1412
+- Dhugru Gorelust (3172): map 1413
+- Dink (7312): map 1437
+- Dire Condor (428): map 1435
+- Dire Condor (428): map 2548
+- Doctor Gregory Victor (12920): map 1425
+- Doctor Gustaf VanHowzen (12939): map 1413
+- Doctor Herbert Halsey (4611): map 1416
+- Doctor Herbert Halsey (4611): map 1421
+- Doctor Herbert Halsey (4611): map 1422
+- Doctor Marsh (4609): map 1416
+- Doctor Marsh (4609): map 1421
+- Doctor Marsh (4609): map 1422
+- Doctor Martin Felben (11044): map 1416
+- Doctor Martin Felben (11044): map 1421
+- Donald Rabonne (2367): map 1421
+- Drac Roughcut (1465): map 1426
+- Drakk Stonehand (11097): map 1424
+- Dranh (6387): map 1412
+- Dranh (6387): map 1445
+- Dreadmaul Warlock (5978): map 1430
+- Dreadmaul Warlock (5978): map 1434
+- Duhng (8306): map 1411
+- Duhng (8306): map 1412
+- Dunemaul Brute (5474): map 1449
+- Durtham Greldon (2737): map 1437
+- Dustwind Storm Witch (3118): map 1413
+- Dwukk (3174): map 1413
+- Einris Brightspear (5515): map 1429
+- Elder Lake Creeper (1956): map 1416
+- Elder Lake Creeper (1956): map 1420
+- Elder Lake Creeper (1956): map 1422
+- Elsharin (5498): map 1429
+- Emeriss (14889): map 1436
+- Emrul Riknussun (5160): map 1437
+- Enyo (5883): map 1413
+- Erika Tate (5483): map 1429
+- Eunice Burch (4552): map 1421
+- Eunice Burch (4552): map 1422
+- Fahrad (6707): map 1424
+- Fahrad (6707): map 1425
+- Faruza (2114): map 1422
+- Father Cobb (3046): map 1413
+- Father Cobb (3046): map 1443
+- Father Lankester (4607): map 1422
+- Fedfennel (472): map 1428
+- Fenthwick (5167): map 1437
+- Fimble Finespindle (5127): map 1437
+- Finbus Geargrind (1676): map 1419
+- Finbus Geargrind (1676): map 1430
+- Fire Roc (5429): map 1449
+- Firegut Brute (7035): map 2548
+- Firemane Scout (4329): map 1413
+- Firemane Scout (4329): map 1441
+- Flakk (3168): map 1413
+- Flatland Prowler (3566): map 1413
+- Flatland Prowler (3566): map 1443
+- Flatland Prowler (3566): map 1445
+- Frang (3153): map 1413
+- Franklin Hamar (3091): map 2548
+- Franklin Lloyd (11031): map 1416
+- Franklin Lloyd (11031): map 1421
+- Franklin Lloyd (11031): map 1422
+- Frostmaul Giant (7428): map 1447
+- Gagsprocket (3495): map 1411
+- Galak Mauler (4095): map 1444
+- Galak Mauler (4095): map 1445
+- Gart Mistrunner (3060): map 1413
+- Gart Mistrunner (3060): map 1444
+- Gearcutter Cogspinner (5175): map 1437
+- Gelman Stonehand (5513): map 1429
+- Gelvas Grimegate (14828): map 1413
+- Gelvas Grimegate (14828): map 1443
+- Gennia Runetotem (3064): map 1413
+- Geofram Bouldertoe (4254): map 1437
+- George Candarte (2698): map 1417
+- George Candarte (2698): map 1425
+- Georgio Bolero (1346): map 1429
+- Ghak Healtouch (1470): map 1426
+- Gharash (8176): map 1430
+- Ghok'kah (6567): map 1412
+- Ghok'kah (6567): map 1413
+- Gikkix (8137): map 1441
+- Gimble Thistlefuzz (5157): map 1437
+- Glassweb Spider (5856): map 1426
+- Glassweb Spider (5856): map 1428
+- Gloria Femmel (3085): map 2548
+- Glutinous Ooze (6559): map 1441
+- Glutinous Ooze (6559): map 1444
+- Glutinous Ooze (6559): map 1446
+- Glutinous Ooze (6559): map 1451
+- Gogger Rock Keeper (11915): map 1413
+- Gogger Rock Keeper (11915): map 1443
+- Golhine the Hooded (9465): map 1439
+- Golhine the Hooded (9465): map 1452
+- Golhine the Hooded (9465): map 2482
+- Gordok Ogre-Mage (11443): map 1412
+- Gordok Ogre-Mage (11443): map 1413
+- Gordunni Brute (5232): map 1412
+- Gordunni Brute (5232): map 1413
+- Gorishi Wasp (6551): map 1446
+- Graham Van Talen (4586): map 1416
+- Graham Van Talen (4586): map 1421
+- Graham Van Talen (4586): map 1422
+- Greater Rock Elemental (2736): map 1426
+- Greater Rock Elemental (2736): map 1427
+- Greater Rock Elemental (2736): map 1428
+- Greater Rock Elemental (2736): map 2548
+- Gregory Charles (4584): map 1416
+- Gregory Charles (4584): map 1421
+- Gregory Charles (4584): map 1422
+- Gretta Finespindle (1466): map 1437
+- Greymist Coastrunner (2202): map 1448
+- Grezz Ragefist (3353): map 1447
+- Grimnur Stonebrand (5161): map 1437
+- Grimtak (3881): map 1413
+- Grimtotem Bandit (10758): map 1413
+- Grimtotem Bandit (10758): map 1445
+- Grokor (3622): map 1430
+- Grondal Moonbreeze (4193): map 1448
+- Groum Stonebeard (10277): map 1437
+- Grumnus Steelshaper (5164): map 1437
+- Hahrana Ironhide (11098): map 1413
+- Hanashi (2704): map 1447
+- Harggan (8161): map 1424
+- Harklan Moongrove (3956): map 1442
+- Harlown Darkweave (6731): map 1442
+- Harn Longcast (5940): map 1413
+- Haromm (986): map 1430
+- Harruk (3620): map 1413
+- Harutt Thunderhorn (3059): map 1413
+- Harutt Thunderhorn (3059): map 1444
+- Heldan Galesong (4307): map 1448
+- Helenia Olden (4897): map 1413
+- Herbalist Pomeroy (1218): map 1453
+- Hesuwa Thunderhorn (10086): map 1413
+- Hesuwa Thunderhorn (10086): map 1443
+- Hgarth (11074): map 1413
+- Hgarth (11074): map 1440
+- High Priest Rohan (11406): map 1437
+- High Priestess Laurena (376): map 1429
+- Hillsbrad Tailor (2264): map 1421
+- Holt Thunderhorn (3039): map 1413
+- Holt Thunderhorn (3039): map 1443
+- Hula'mahi (3490): map 1411
+- Hula'mahi (3490): map 1412
+- Hulfdan Blackbeard (5165): map 1437
+- Ilsa Corbin (5480): map 1429
+- Inferno Elemental (5852): map 1426
+- Inferno Elemental (5852): map 1428
+- Ironus Coldsteel (11146): map 1437
+- Jadefire Betrayer (7108): map 1439
+- Jadefire Betrayer (7108): map 1452
+- Jadefire Rogue (7106): map 1439
+- Jadefire Rogue (7106): map 1440
+- Jadefire Rogue (7106): map 1452
+- Jadefire Trickster (7107): map 1439
+- Jadefire Trickster (7107): map 1452
+- Jaedenar Cultist (7112): map 1439
+- Jaedenar Cultist (7112): map 1452
+- Jalane Ayrole (9584): map 1429
+- James Van Brunt (4596): map 1422
+- Jandia (4877): map 1445
+- Janet Hommers (8150): map 1412
+- Janet Hommers (8150): map 1413
+- Janet Hommers (8150): map 1442
+- Jangdor Swiftstrider (7854): map 1413
+- Jannos Lighthoof (8142): map 1413
+- Jaquilina Dramet (2483): map 1436
+- Jayla (6288): map 1442
+- Jazzrik (9179): map 2548
+- Jeeda (4083): map 1413
+- Jeeda (4083): map 1440
+- Jemma Quikswitch (11028): map 1437
+- Jen'shan (3154): map 1413
+- Jenna Lemkenilli (11037): map 1448
+- Jennea Cannon (5497): map 1429
+- Jessara Cordell (1318): map 1429
+- Jillian Tanner (5565): map 1429
+- Jin'Zallah the Sandbringer (8200): map 1449
+- Jinky Twizzlefixxit (6730): map 1446
+- Jormund Stonebrow (5153): map 1437
+- Josef Gregorian (4576): map 1422
+- Joseph Moore (4589): map 1421
+- Joseph Moore (4589): map 1422
+- Josephine Lister (4578): map 1422
+- Juli Stormkettle (5145): map 1437
+- Jun'ha (6574): map 1425
+- Kaal Soulreaper (4563): map 1422
+- Kaelystia Hatebringer (4566): map 1422
+- Kaerbrus (5501): map 1439
+- Kaerbrus (5501): map 1452
+- Kaerbrus (5501): map 2482
+- Kah Mistrunner (3028): map 1413
+- Kah Mistrunner (3028): map 1443
+- Kaita Deepforge (5512): map 1429
+- Kali Healtouch (1473): map 1426
+- Kalldan Felmoon (5783): map 1411
+- Kalldan Felmoon (5783): map 1412
+- Kania (15419): map 1444
+- Kaplak (3170): map 1413
+- Kar Stormsinger (3690): map 1413
+- Karn Stonehoof (2998): map 1413
+- Karn Stonehoof (2998): map 1443
+- Karrina Mekenda (2879): map 1429
+- Kary Thunderhorn (3038): map 1413
+- Kary Thunderhorn (3038): map 1443
+- Katherine the Pure (5492): map 1429
+- Keena (2821): map 1425
+- Kelgruk Bloodaxe (7231): map 1447
+- Ken'jai (3707): map 1413
+- Kendor Kabonka (340): map 1429
+- Ker Ragetotem (3043): map 1413
+- Ker Ragetotem (3043): map 1443
+- Keryn Sylvius (917): map 1436
+- Khara Deepwater (1684): map 1426
+- Khole Jinglepocket (13435): map 1429
+- Kiknikle (3683): map 1412
+- Kil'Hiwana (12961): map 1448
+- Kil'hala (3484): map 1411
+- Kil'hala (3484): map 1412
+- Kildar (4752): map 1447
+- Killian Hagey (7087): map 1416
+- Killian Hagey (7087): map 1421
+- Killian Hagey (7087): map 1422
+- Killian Sanatha (5748): map 1420
+- Kilxx (3497): map 1411
+- Kireena (9636): map 1412
+- Kireena (9636): map 1413
+- Kolkar Packhound (4316): map 1411
+- Kolkar Packhound (4316): map 1412
+- Komin Winterhoof (3013): map 1413
+- Komin Winterhoof (3013): map 1443
+- Krang Stonehoof (3063): map 1413
+- Kray (11047): map 1413
+- Kray (11047): map 1443
+- Krellack (14476): map 1444
+- Krellack (14476): map 1449
+- Kriggon Talsone (4305): map 1434
+- Krulmoo Fullmoon (3703): map 1412
+- Krulmoo Fullmoon (3703): map 1445
+- Krunn (3175): map 1413
+- Kulleg Stonehorn (8144): map 1413
+- Kulwia (12043): map 1413
+- Kulwia (12043): map 1440
+- Kurdram Stonehammer (6297): map 1448
+- Kurzen Jungle Fighter (937): map 1431
+- Kylanna (3964): map 1442
+- Kym Wildmane (3036): map 1413
+- Kzixx (3134): map 1429
+- Kzixx (3134): map 1430
+- Laird (4200): map 1448
+- Lanka Farshot (3061): map 1413
+- Lanka Farshot (3061): map 1444
+- Lardan (3958): map 1442
+- Larimaine Purdue (2485): map 1429
+- Lau'Tiki (5941): map 1413
+- Lavinia Crowe (4616): map 1416
+- Lavinia Crowe (4616): map 1421
+- Lavinia Crowe (4616): map 1422
+- Lawrence Schneider (1300): map 1429
+- Legashi Rogue (6201): map 1452
+- Leonard Porter (12942): map 1416
+- Leonard Porter (12942): map 1420
+- Lethon (14888): map 1412
+- Lethon (14888): map 1413
+- Lethon (14888): map 2652
+- Lexington Mortaim (2492): map 1422
+- Lilliam Sparkspindle (5518): map 1429
+- Lilyssia Nightbreeze (5499): map 1429
+- Lindea Rabonne (2383): map 1421
+- Lizbeth Cromwell (4574): map 1422
+- Loganaar (12042): map 1439
+- Loganaar (12042): map 1452
+- Lohgan Eva (1672): map 1430
+- Lord Grayson Shadowbreaker (928): map 1429
+- Lord Kazzak (12397): map 1434
+- Lord Tony Romano (13283): map 1429
+- Lorelae Wintersong (12022): map 1439
+- Lorelae Wintersong (12022): map 1452
+- Lost One Muckdweller (760): map 1433
+- Lucan Cordell (1317): map 1429
+- Lumak (3332): map 1447
+- Luther Pickman (4564): map 1422
+- Lyria Du Lac (913): map 1436
+- Mage Hunter (4681): map 1412
+- Mage Hunter (4681): map 1413
+- Mage Hunter (4681): map 2652
+- Maginor Dumas (331): map 1429
+- Magnus Frostwake (11278): map 1423
+- Magnus Frostwake (11278): map 1425
+- Mahani (3704): map 1412
+- Mahani (3704): map 1445
+- Mahu (3005): map 1413
+- Mahu (3005): map 1443
+- Mai'ah (5884): map 1413
+- Mak (3008): map 1413
+- Mak (3008): map 1443
+- Makaru (3357): map 1447
+- Malakai Cross (3045): map 1413
+- Malakai Cross (3045): map 1443
+- Malcomb Wynn (11067): map 1416
+- Malcomb Wynn (11067): map 1421
+- Malcomb Wynn (11067): map 1422
+- Maldryn (5506): map 1429
+- Mallen Swain (2394): map 1416
+- Malosh (985): map 1430
+- Malvor (12025): map 1439
+- Malvor (12025): map 1452
+- Malygen (2803): map 1439
+- Malygen (2803): map 1452
+- Malygen (2803): map 2482
+- Manahound (8718): map 1434
+- Maria Lumere (1313): map 1429
+- Marion Call (2130): map 1422
+- Maris Granger (1292): map 1429
+- Martha Alliestar (4614): map 1421
+- Martha Alliestar (4614): map 1422
+- Martine Tramblay (3550): map 1422
+- Mary Edras (4591): map 1421
+- Mary Edras (4591): map 1422
+- Masat T'andr (11874): map 1430
+- Matt Johnson (3137): map 1430
+- Matthew Hooper (1680): map 2548
+- Mavralyn (4186): map 1448
+- Maximillian Crowe (906): map 1436
+- Meela Dawnstrider (3062): map 1413
+- Meela Dawnstrider (3062): map 1444
+- Meilosh (11557): map 1439
+- Meilosh (11557): map 1450
+- Meilosh (11557): map 1452
+- Miao'zan (3184): map 1413
+- Micha Yance (2381): map 1421
+- Michelle Belle (2329): map 1436
+- Miles Dexter (4583): map 1416
+- Miles Dexter (4583): map 1421
+- Miles Dexter (4583): map 1422
+- Miles Welsh (3044): map 1413
+- Miles Welsh (3044): map 1443
+- Millie Gregorian (4577): map 1422
+- Milstaff Stormeye (2489): map 1437
+- Mire Lord (1081): map 1430
+- Mishiki (3185): map 1413
+- Mishta (15179): map 1444
+- Molt Thorn (14448): map 1430
+- Monstrous Plaguebat (8602): map 1422
+- Montarr (4878): map 1445
+- Moonstalker (2069): map 1448
+- Moonstalker (2069): map 1452
+- Mooranta (7089): map 1413
+- Mooranta (7089): map 1443
+- Mot Dawnstrider (11071): map 1413
+- Mot Dawnstrider (11071): map 1443
+- Muck Frenzy (8236): map 1411
+- Mudsnout Gnoll (2372): map 1417
+- Mudsnout Shaman (2373): map 1417
+- Mukdrak (11025): map 1413
+- Murloc Hunter (458): map 1434
+- Muuran (8878): map 1412
+- Muuran (8878): map 1413
+- Mystlash Flayer (3722): map 1439
+- Mystlash Flayer (3722): map 1448
+- Naal Mistrunner (3027): map 1413
+- Naal Mistrunner (3027): map 1443
+- Nalesette Wildbringer (543): map 1439
+- Nalesette Wildbringer (543): map 1452
+- Nalesette Wildbringer (543): map 2482
+- Nandar Branson (2380): map 1421
+- Nara Meideros (11397): map 1429
+- Nardstrum Copperpinch (13429): map 1421
+- Nardstrum Copperpinch (13429): map 1422
+- Narm Skychaser (3066): map 1413
+- Nartok (3156): map 1413
+- Narv Hidecrafter (8153): map 1412
+- Narv Hidecrafter (8153): map 1413
+- Nata Dawnstrider (3012): map 1413
+- Nata Dawnstrider (3012): map 1443
+- Nergal (12959): map 1441
+- Nergal (12959): map 1444
+- Nergal (12959): map 1446
+- Nina Lightbrew (8178): map 1435
+- Nioma (8160): map 1424
+- Nissa Firestone (5150): map 1437
+- Nittlebur Sparkfizzle (5146): map 1437
+- Nogg (3412): map 1447
+- Nurse Neela (5759): map 1422
+- Ogg'marr (4879): map 1412
+- Ogg'marr (4879): map 1413
+- Ogromm (987): map 1430
+- Okothos Ironrager (11177): map 1447
+- Oozeworm (14237): map 1413
+- Oozeworm (14237): map 1441
+- Ormak Grimshot (3352): map 1447
+- Ormyr Flinteye (5166): map 1437
+- Osborne the Night Man (918): map 1429
+- Outcast Necromancer (11559): map 1412
+- Outcast Necromancer (11559): map 1413
+- Outcast Necromancer (11559): map 1443
+- Outfitter Eric (8681): map 1437
+- Overmaster Pyron (9026): map 1428
+- Pand Stonebinder (2798): map 1413
+- Pand Stonebinder (2798): map 1443
+- Pephredo (5882): map 1413
+- Pierce Shackleton (4567): map 1422
+- Plaguebat (8600): map 1422
+- Plaguebat (8600): map 1425
+- Plaguehound Runt (8596): map 1422
+- Plaguehound Runt (8596): map 1425
+- Poranna Snowbraid (5154): map 1437
+- Portal Seeker (5981): map 1430
+- Portal Seeker (5981): map 1434
+- Priestess Josetta (377): map 1436
+- Primal Ooze (6557): map 1441
+- Primal Ooze (6557): map 1444
+- Primal Ooze (6557): map 1446
+- Primal Ooze (6557): map 1451
+- Princess Tempestria (14457): map 1448
+- Putrid Gargoyle (8534): map 1422
+- Putrid Gargoyle (8534): map 1425
+- Pyall Silentstride (3067): map 1413
+- Rabid Shardtooth (7446): map 1447
+- Rabid Shardtooth (7446): map 2482
+- Rage Scar Yeti (5296): map 1412
+- Rage Scar Yeti (5296): map 1413
+- Rand Rhobart (6289): map 1422
+- Randal Worth (11096): map 1429
+- Ranik (3499): map 1411
+- Ranik (3499): map 1412
+- Rann Flamespinner (1474): map 1426
+- Rartar (8177): map 1430
+- Ravasaur (6505): map 1446
+- Rawrk (5943): map 1413
+- Razorfen Thornweaver (7874): map 1445
+- Razormane Defender (3266): map 1411
+- Razormane Defender (3266): map 1412
+- Razormane Geomancer (3269): map 1411
+- Razormane Geomancer (3269): map 1412
+- Razormane Hunter (3265): map 1411
+- Razormane Hunter (3265): map 1412
+- Reban Freerunner (3688): map 1413
+- Redridge Alpha (445): map 1428
+- Redridge Alpha (445): map 2548
+- Redridge Mongrel (423): map 1429
+- Redridge Mongrel (423): map 1435
+- Redridge Mongrel (423): map 2548
+- Reyna Stonebranch (5137): map 1437
+- Rhiannon Davis (11049): map 1422
+- Richard Kerwin (4565): map 1422
+- Rizz Loosebolt (2684): map 1420
+- Rizz Loosebolt (2684): map 1421
+- Rizz Loosebolt (2684): map 1422
+- Ro'Bark (14278): map 1417
+- Ronald Burch (4553): map 1421
+- Ronald Burch (4553): map 1422
+- Rot Hide Plague Weaver (1940): map 1416
+- Rot Hide Plague Weaver (1940): map 1420
+- Rot Hide Savage (1942): map 1416
+- Rot Hide Savage (1942): map 1420
+- Rotgath Stonebeard (10276): map 1437
+- Rotting Behemoth (1812): map 1423
+- Roxxik (11017): map 1447
+- Rupert Boch (2127): map 1422
+- Ruw (8146): map 1413
+- Rwag (3155): map 1413
+- Sandahl (5496): map 1429
+- Sarah Tanner (7868): map 1428
+- Sark Ragetotem (3042): map 1413
+- Sark Ragetotem (3042): map 1443
+- Saru Steelfury (3355): map 1447
+- Sayoc (11868): map 1447
+- Scarlet Cavalier (1836): map 1420
+- Scarlet Smith (1885): map 1420
+- Scorching Elemental (6520): map 1446
+- Scorpashi Lasher (4697): map 1412
+- Scorpashi Lasher (4697): map 1413
+- Screeching Roguefeather (4101): map 1445
+- Searing Ghoul (1795): map 1416
+- Searing Ghoul (1795): map 1420
+- Searing Ghoul (1795): map 1425
+- Seersa Copperpinch (13432): map 1413
+- Seersa Copperpinch (13432): map 1443
+- Sellandus (5567): map 1429
+- Serena Bloodfeather (3452): map 1442
+- Serge Hinott (2391): map 1416
+- Sewa Mistrunner (3029): map 1413
+- Sewa Mistrunner (3029): map 1443
+- Shadowmage (8550): map 1422
+- Shadowsworn Adept (6006): map 1430
+- Shadowsworn Adept (6006): map 1434
+- Shadowsworn Thug (6005): map 1430
+- Shadowsworn Thug (6005): map 1434
+- Shaina Fuller (2327): map 1429
+- Shandrina (3955): map 1442
+- Shankys (3333): map 1447
+- Shayis Steelfury (7230): map 1447
+- Sheal Runetotem (3034): map 1413
+- Sheendra Tallgrass (8145): map 1413
+- Sheldras Moontree (5504): map 1429
+- Shelene Rhobart (3549): map 1422
+- Sheri Zipstitch (2669): map 1430
+- Shikrik (3157): map 1413
+- Shylamiir (5502): map 1429
+- Sian'dur (3407): map 1447
+- Silithid Creeper (3250): map 1412
+- Silithid Creeper (3250): map 1445
+- Silithid Grub (3251): map 1412
+- Silithid Grub (3251): map 1445
+- Siln Skychaser (3030): map 1413
+- Siln Skychaser (3030): map 1443
+- Simon Tanner (5564): map 1429
+- Skeletal Fiend (531): map 1436
+- Skeletal Flayer (1783): map 1416
+- Skeletal Flayer (1783): map 1420
+- Skeletal Flayer (1783): map 1425
+- Skeletal Warder (785): map 1429
+- Skeletal Warder (785): map 1436
+- Skeletal Warrior (48): map 1419
+- Skeletal Warrior (48): map 1430
+- Slagg (2818): map 1425
+- Slitherblade Naga (4711): map 1412
+- Slitherblade Naga (4711): map 1413
+- Slitherblade Naga (4711): map 1442
+- Smith Argus (514): map 1436
+- Smudge Thunderwood (6779): map 1424
+- Smudge Thunderwood (6779): map 1425
+- Snarl (1383): map 1447
+- Son of Arkkoroc (6144): map 1452
+- Soolie Berryfizz (5178): map 1437
+- Sorek (3354): map 1447
+- Southsea Cutthroat (3383): map 1411
+- Southsea Cutthroat (3383): map 1412
+- Sovik (3413): map 1447
+- Spitelash Siren (6195): map 1452
+- Splinter Fist Fire Weaver (891): map 1436
+- Splinter Fist Firemonger (1251): map 1434
+- Splinter Fist Firemonger (1251): map 1436
+- Springspindle Fizzlegear (5174): map 1437
+- Sprite Jumpsprocket (11026): map 1429
+- Stephen Ryback (5482): map 1429
+- Stonevault Rockchewer (4851): map 1418
+- Stonevault Rockchewer (4851): map 1426
+- Strashaz Myrmidon (4368): map 1413
+- Strashaz Serpent Guard (4366): map 1413
+- Strashaz Warrior (4364): map 1413
+- Sumi (3356): map 1447
+- Sunscale Screecher (3255): map 1411
+- Sunscale Screecher (3255): map 1412
+- Sunscale Screecher (3255): map 1440
+- Sunscale Screecher (3255): map 1442
+- Super-Seller 680 (12246): map 1412
+- Super-Seller 680 (12246): map 1413
+- Swampwalker (764): map 1430
+- Swampwalker Elder (765): map 1430
+- Swart (3173): map 1413
+- Syndicate Assassin (2246): map 1420
+- Syndicate Assassin (2246): map 1421
+- Syndicate Assassin (2246): map 1422
+- Syndicate Highwayman (2586): map 1424
+- Syndicate Highwayman (2586): map 1425
+- Syndicate Mercenary (2589): map 1424
+- Syndicate Mercenary (2589): map 1425
+- Syndicate Pathstalker (2587): map 1424
+- Syndicate Pathstalker (2587): map 1425
+- Syndicate Sentry (2243): map 1420
+- Syndicate Sentry (2243): map 1421
+- Syndicate Sentry (2243): map 1422
+- Syndicate Spy (2242): map 1422
+- Syndicate Watchman (2261): map 1417
+- Syndicate Watchman (2261): map 1425
+- Taerar (14890): map 1447
+- Taerar (14890): map 1448
+- Tai'jin (3706): map 1413
+- Tally Berryfizz (5177): map 1437
+- Tangled Horror (766): map 1419
+- Tangled Horror (766): map 1430
+- Tangled Horror (766): map 1433
+- Tannysa (5566): map 1429
+- Tansy Puddlefizz (5162): map 1437
+- Tar Creeper (6527): map 1441
+- Tar Creeper (6527): map 1444
+- Tar Creeper (6527): map 1446
+- Tarban Hearthgrain (8307): map 1411
+- Tarban Hearthgrain (8307): map 1412
+- Tari'qa (3482): map 1411
+- Tari'qa (3482): map 1412
+- Tarn (11084): map 1413
+- Tarn (11084): map 1443
+- Tarshaw Jaggedscar (3169): map 1413
+- Teg Dawnstrider (3011): map 1413
+- Teg Dawnstrider (3011): map 1443
+- Tel'Athir (5500): map 1429
+- Tepa (3004): map 1413
+- Tepa (3004): map 1443
+- Thaddeus Webb (4617): map 1416
+- Thaddeus Webb (4617): map 1421
+- Thaddeus Webb (4617): map 1422
+- Tharynn Bouden (66): map 1436
+- Thaurissan Firewalker (7037): map 2548
+- The Windreaver (14454): map 1444
+- Theodrus Frostbeard (5141): map 1437
+- Theridran (5505): map 1429
+- Therum Deepforge (5511): map 1429
+- Thistlefur Ursa (3921): map 1448
+- Thistleheart (5171): map 1437
+- Thonys Pillarstone (11065): map 1437
+- Thorfin Stoneshield (5517): map 1429
+- Thorkaf Dragoneye (7867): map 2548
+- Thotar (3171): map 1413
+- Thrag Stonehoof (10278): map 1413
+- Thrag Stonehoof (10278): map 1443
+- Thund (2857): map 1447
+- Thurston Xane (3049): map 1413
+- Thurston Xane (3049): map 1443
+- Thuul (5958): map 1413
+- Tidelord Rrurgaz (16072): map 1413
+- Tigor Skychaser (3031): map 1413
+- Tigor Skychaser (3031): map 1443
+- Tilli Thistlefuzz (5158): map 1437
+- Timothy Worthington (11052): map 1413
+- Tinkerwiz (3494): map 1411
+- Tinkmaster Overspark (7944): map 1437
+- Toldren Deepiron (5143): map 1437
+- Tomas (1430): map 1436
+- Torm Ragetotem (3041): map 1413
+- Torm Ragetotem (3041): map 1443
+- Torn Fin Coastrunner (2375): map 1421
+- Torn Fin Muckdweller (2374): map 1421
+- Torn Fin Oracle (2376): map 1421
+- Torn Fin Tidehunter (2377): map 1421
+- Traugh (3478): map 1411
+- Traugh (3478): map 1412
+- Trixie Quikswitch (11029): map 1437
+- Truk Wildbeard (4782): map 1424
+- Tunkk (2819): map 1425
+- Turak Runetotem (3033): map 1413
+- Twilight Fire Guard (5861): map 1426
+- Twizwick Sprocketgrind (10993): map 1413
+- Ug'thok (10266): map 1447
+- Ulfir Ironbeard (5516): map 1429
+- Ulthaan (3960): map 1442
+- Un'Goro Gorilla (6514): map 1441
+- Un'Goro Gorilla (6514): map 1446
+- Un'Thuwa (5880): map 1413
+- Una (3007): map 1413
+- Una (3007): map 1443
+- Undead Ravager (11561): map 1412
+- Undead Ravager (11561): map 1413
+- Ur'kyo (6018): map 1413
+- Urek Thunderhorn (3040): map 1413
+- Urek Thunderhorn (3040): map 1443
+- Ursula Deline (5495): map 1429
+- Ursyn Ghull (3048): map 1413
+- Ursyn Ghull (3048): map 1443
+- Uthan Stillwater (5938): map 1413
+- Uthan Stillwater (5938): map 1443
+- Uthel'nay (7311): map 1413
+- Uthrar Threx (1703): map 1437
+- Valdaron (4189): map 1448
+- Valgar Highforge (5147): map 1437
+- Vance Undergloom (5695): map 1422
+- Vargus (15176): map 1444
+- Vazario Linkgrease (8738): map 1411
+- Veenix (4086): map 1413
+- Veenix (4086): map 1440
+- Velma Warnam (4773): map 1422
+- Vendor-Tron 1000 (12245): map 1412
+- Vendor-Tron 1000 (12245): map 1413
+- Venomhide Ravasaur (6508): map 1446
+- Venomous Cloud Serpent (4118): map 1413
+- Venomous Cloud Serpent (4118): map 1444
+- Venomous Cloud Serpent (4118): map 1445
+- Venture Co. Peon (3285): map 1411
+- Venture Co. Peon (3285): map 1440
+- Vhan (11051): map 1413
+- Vhan (11051): map 1443
+- Victor Ward (11048): map 1422
+- Vile Fin Muckdweller (1545): map 1422
+- Vilebranch Aman'zasi Guard (2648): map 1417
+- Vilebranch Blood Drinker (2646): map 1417
+- Vilebranch Hideskinner (2644): map 1417
+- Vilebranch Shadow Hunter (2645): map 1417
+- Vilebranch Shadowcaster (2642): map 1417
+- Vilebranch Soothsayer (4467): map 1417
+- Vilebranch Witch Doctor (2640): map 1417
+- Vira Younghoof (5939): map 1413
+- Volchan (10119): map 2548
+- Vosur Brakthel (1246): map 1437
+- Waldor (5784): map 1411
+- Waldor (5784): map 1412
+- Warg Deepwater (1683): map 1426
+- Werg Thickblade (12943): map 1422
+- Whuut (11046): map 1447
+- Wik'Tar (12962): map 1448
+- Wilma Ranthal (6295): map 2548
+- Windfury Wind Witch (2963): map 1413
+- Windfury Wind Witch (2963): map 1443
+- Windfury Wind Witch (2963): map 1444
+- Windfury Wind Witch (2963): map 1445
+- Windshear Geomancer (4003): map 1413
+- Windshear Geomancer (4003): map 1440
+- Winterfall Den Watcher (7440): map 1439
+- Winterfall Den Watcher (7440): map 1448
+- Winterfall Pathfinder (7442): map 1439
+- Winterfall Pathfinder (7442): map 1448
+- Winterfall Totemic (7441): map 1439
+- Winterfall Totemic (7441): map 1448
+- Witchwing Windcaller (3280): map 1440
+- Witchwing Windcaller (3280): map 1442
+- Witherbark Berserker (2558): map 1424
+- Withered Ancient (3919): map 1448
+- Woo Ping (11867): map 1429
+- Woodpaw Mystic (5254): map 1413
+- Wrahk (3485): map 1411
+- Wrahk (3485): map 1412
+- Wrathtail Sea Witch (3715): map 1439
+- Wrathtail Sea Witch (3715): map 1448
+- Wu Shen (5479): map 1429
+- Wunna Darkmane (3081): map 1413
+- X'yera (6014): map 1413
+- Xao'tsu (10088): map 1447
+- Xar'Ti (7953): map 1413
+- Xor'juul (3406): map 1447
+- Yaw Sharpmane (3065): map 1413
+- Yelmak (3347): map 1447
+- Yonada (5944): map 1412
+- Yonada (5944): map 1445
+- Yonn Deepcut (6290): map 1413
+- Young Forest Bear (822): map 1430
+- Young Forest Bear (822): map 1431
+- Young Forest Bear (822): map 1436
+- Ysondre (14887): map 1423
+- Yuka Screwspigot (9544): map 1418
+- Yuka Screwspigot (9544): map 1427
+- Yuka Screwspigot (9544): map 2548
+- Zaldimar Wefhellt (328): map 1436
+- Zan Shivsproket (6777): map 1424
+- Zan Shivsproket (6777): map 1425
+- Zannok Hidepiercer (12956): map 1444
+- Zannok Hidepiercer (12956): map 1446
+- Zannok Hidepiercer (12956): map 1449
+- Zansoa (5942): map 1413
+- Zargh (3489): map 1411
+- Zargh (3489): map 1412
+- Zayus (5994): map 1413
+- Zel'mak (3408): map 1447
+- Zixil (3537): map 1416
+- Zixil (3537): map 1421
+- Zorbin Fandazzle (14637): map 1413
