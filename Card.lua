@@ -1195,7 +1195,7 @@ end
 local MAX_ALT_TABS = 3   -- the alts with the most here get their own tab; the rest share one
 local TAB_ICON = {
     others = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
-    new = "Interface\\Icons\\INV_Misc_QuestionMark",
+    new = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     mail = "Interface\\Icons\\INV_Letter_15",
     sale = "Interface\\Icons\\INV_Misc_Coin_02",
     later = "Interface\\Icons\\INV_Misc_PocketWatch_01",
@@ -1291,7 +1291,12 @@ function ns.CardTabs(list)
     for _, t in ipairs(tabs) do
         local n = t.entries and #t.entries or 0
         t.count = n
-        t.shown = t.always or n > 0
+        -- every category is always there, dimmed when empty, so the menu never shifts (Paula,
+        -- Dec 20: "keep the menu consistent ... I would want to see the category even if empty").
+        -- Only per-character tabs come and go: an alt's tab shows when it has something here, and
+        -- "Other characters" only past the alt limit.
+        t.shown = t.always or n > 0 or t.kind == "me" or t.kind == "new" or t.kind == "mail" or t.kind == "sale" or t.kind == "later"
+        t.empty = (t.entries and n == 0) and true or false
         -- one plain line on what's in it
         if t.kind == "me" or t.kind == "alt" then t.tip = N(n, "1 recipe for %s here", "%d recipes for %s here", t.name)
         elseif t.kind == "others" then t.tip = N(n, "1 recipe for your other characters", "%d recipes for your other characters")
@@ -1384,6 +1389,7 @@ local function GetCardTab(index)
         if not def then return end
         if def.kind == "settings" then ns.OpenSettings() return end
         if def.kind == "collections" then ns.OpenCollections() return end
+        if def.empty then return end
         -- compact: the open tab closes again, back to the slim banner
         if ns.db.compactCard and self.open then cardTab = "none" else cardTab = def.key end
         expanded, offset = false, 0
@@ -1394,6 +1400,11 @@ local function GetCardTab(index)
         if not def then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(def.name or "", 1, 1, 1)
+        if def.empty then
+            GameTooltip:AddLine(T("Nothing here right now"), 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+            return
+        end
         if def.tip then GameTooltip:AddLine(def.tip, 0.8, 0.8, 0.8, true) end
         GameTooltip:AddLine((self.open and ns.db.compactCard) and T("Click to close") or T("Click to open"), 0.5, 0.75, 1)
         GameTooltip:Show()
@@ -1414,7 +1425,7 @@ local function LayoutTabs(tabs, headExtra)
         open = nil
     elseif cardTab and byKey[cardTab] and byKey[cardTab].count > 0 then
         open = cardTab
-    elseif not ns.db.compactCard then
+    else
         open = ns.DefaultTab(tabs)
     end
     if cardTab ~= "none" then cardTab = open end
@@ -1433,18 +1444,15 @@ local function LayoutTabs(tabs, headExtra)
         b.iconPath = t.icon
         b.portrait:Hide()
         if t.portrait then
-            local ok = SetPortraitTexture and pcall(SetPortraitTexture, b.portrait, "player")
-            if ok then
-                b.portrait:Show()
-                b.iconPath = "portrait:player"
-                b:SetNormalTexture(ns.PORTRAIT_FALLBACK)
-            else
-                b.iconPath = ns.PortraitIcon(ns.me)
-                b:SetNormalTexture(b.iconPath)
-            end
+            b.iconPath = ns.PortraitIcon(ns.me)
+            b:SetNormalTexture(b.iconPath)
         else
             b:SetNormalTexture(t.icon)
         end
+        -- an empty category: dimmed, and its tooltip says so
+        local tex = b.GetNormalTexture and b:GetNormalTexture()
+        if tex and tex.SetDesaturated then tex:SetDesaturated(t.empty) end
+        if b.SetAlpha then b:SetAlpha(t.empty and 0.45 or 1) end
         b.count:SetText((t.entries and t.count > 0) and tostring(t.count) or "")
         b.border:SetShown(b.open)
         b:Show()
@@ -2076,7 +2084,7 @@ function ns._CardTabs()
     for _, b in ipairs(ctabs) do
         if b:IsShown() and b.def then
             out[#out + 1] = { key = b.key, kind = b.def.kind, name = b.def.name, count = b.count:GetText(), open = b.open,
-                button = b, icon = b.iconPath, tip = b.def.tip, entries = b.def.entries }
+                button = b, icon = b.iconPath, tip = b.def.tip, entries = b.def.entries, empty = b.def.empty }
         end
     end
     return out, lastCardTabs

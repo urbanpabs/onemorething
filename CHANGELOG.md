@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The card's tabs: your own tab shows your character's portrait, your list opens when the card pops, and every category is always there (dimmed when there's nothing in it), so the row of icons never shifts. The new-character tab has a group icon instead of a question mark.
 - Drops in this zone now only lists mobs really in the zone you're in, not ones just over the border (thanks, Paula).
 
 - Healing potions are a First Aid recipe in Forever, so the card no longer sends you to an alchemy trainer for them (thanks, Paula).
