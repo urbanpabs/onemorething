@@ -1195,7 +1195,7 @@ end
 local MAX_ALT_TABS = 3   -- the alts with the most here get their own tab; the rest share one
 local TAB_ICON = {
     others = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
-    new = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    new = "Interface\\Icons\\INV_Misc_GroupLooking",   -- one silhouette: someone not made yet
     mail = "Interface\\Icons\\INV_Letter_15",
     sale = "Interface\\Icons\\INV_Misc_Coin_02",
     later = "Interface\\Icons\\INV_Misc_PocketWatch_01",
@@ -1203,7 +1203,11 @@ local TAB_ICON = {
     settings = "Interface\\Icons\\INV_Misc_Gear_01",
 }
 ns.BANNER_ICON = "Interface\\Icons\\INV_Misc_Map_01"
-ns.PORTRAIT_FALLBACK = "Interface\\CharacterFrame\\TempPortrait"
+-- no race known: a plain silhouette, never the game's blank portrait (a blue question mark that read
+-- as "something's wrong", Paula, Dec 20)
+ns.PORTRAIT_FALLBACK = "Interface\\Icons\\INV_Misc_GroupLooking"
+local CLASS_ART = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+    SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
 -- the game's race tokens, as its achievement portraits name them
 local RACE_ART = { Human = "Human", Dwarf = "Dwarf", Gnome = "Gnome", NightElf = "Nightelf", Orc = "Orc",
     Tauren = "Tauren", Troll = "Troll", Scourge = "Undead", Undead = "Undead", BloodElf = "Bloodelf", Draenei = "Draenei" }
@@ -1213,6 +1217,9 @@ function ns.PortraitIcon(char)
     local race = char and RACE_ART[char.race or ""]
     local sex = char and ((char.sex == 3 and "Female") or (char.sex == 2 and "Male"))
     if race and sex then return "Interface\\Icons\\Achievement_Character_" .. race .. "_" .. sex end
+    -- not logged in since we started saving race and gender: their class icon, if we know it
+    local class = char and CLASS_ART[tostring(char.class or ""):upper()]
+    if class then return "Interface\\Icons\\ClassIcon_" .. class end
     return ns.PORTRAIT_FALLBACK
 end
 
@@ -1452,7 +1459,7 @@ local function LayoutTabs(tabs, headExtra)
         -- an empty category: dimmed, and its tooltip says so
         local tex = b.GetNormalTexture and b:GetNormalTexture()
         if tex and tex.SetDesaturated then tex:SetDesaturated(t.empty) end
-        if b.SetAlpha then b:SetAlpha(t.empty and 0.45 or 1) end
+        if b.SetAlpha then b:SetAlpha(t.empty and 0.6 or 1) end
         b.count:SetText((t.entries and t.count > 0) and tostring(t.count) or "")
         b.border:SetShown(b.open)
         b:Show()
