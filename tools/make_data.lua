@@ -67,7 +67,7 @@ local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [33
 -- ("Camelot" is Forever's name in the game files). Its profession ranks carry Forever's real
 -- level requirements (Journeyman Cook: none; Journeyman Fishing: 10, as players saw), and its
 -- sources list vendors, trainers, the quests that teach recipes and the bosses that drop them.
-local WT = { recipes = {}, sources = {}, srcOf = {}, level = {}, teach = {}, prof = {}, skill = {} }
+local WT = { recipes = {}, sources = {}, srcOf = {}, level = {}, teach = {}, prof = {}, skill = {}, how = {} }
 do
   local dirWT = os.getenv("WT_DATA") or "data/sources/whatstraining"
   local wtns = { Recipes = {}, L = setmetatable({}, { __index = function(_, k) return k end }) }   -- (its translations aren't needed)
@@ -84,6 +84,7 @@ do
         WT.prof[r.spell], WT.skill[r.spell] = profName, r.skill
         if r.rank and r.level then WT.level[r.spell] = r.level end
         if r.teach then WT.teach[r.spell] = r.teach end
+        if type(r.source) == "table" then WT.how[r.spell] = table.concat(r.source, ", ") end
       end
     end
   end
@@ -912,6 +913,7 @@ if #seenFiles > 0 then
   end
   print("seen in game: profession ranks renamed to the game's names", renamed)
   local skillFixed, added, dropped, vendorFixed, notInData, levelFixed = 0, 0, 0, 0, 0, 0
+  local addedSeen = 0
   local keyByName = {}
   for key, sp in pairs(spells) do
     keyByName[sp[1]] = keyByName[sp[1]] or key
@@ -951,11 +953,35 @@ if #seenFiles > 0 then
         end
       end
       v[4] = keep
-      for itemID in pairs(seenHere) do if not inData[itemID] then notInData = notInData + 1 end end
+      -- A recipe players saw here that the data lacks (issue #91: Forever's new Winter Veil
+      -- patterns, which our ForeverDB snapshot didn't list at the Smokywood Pastures vendors) is
+      -- added when ForeverDB knows the item: its name, icon, profession and the spell it teaches.
+      -- Only when it doesn't can it wait for the next data source.
+      local ids = {} for itemID in pairs(seenHere) do if not inData[itemID] then ids[#ids + 1] = itemID end end
+      table.sort(ids)
+      for _, itemID in ipairs(ids) do
+        local r = D.item[itemID]
+        local learn = 0
+        for _, eff in ipairs(D.ieff[itemID] or {}) do if eff[2] == 6 and eff[1] then learn = eff[1] end end
+        if r and r[5] == 9 and SUBCLASS[r[6]] and learn ~= 0 then
+          local seenPrice = D.vp[npc] and D.vp[npc][itemID] and D.vp[npc][itemID][1]
+          local price = seenPrice or (D.iprice[itemID] and D.iprice[itemID][1])
+            or (F.iprice and F.iprice[itemID] and F.iprice[itemID][1]) or 0
+          local limited = (D.vlim[npc] and D.vlim[npc][itemID]) and 1 or 0
+          local c = SLA[learn] or { 0, 0 }
+          v[4][#v[4] + 1] = { itemID, PI[SUBCLASS[r[6]]], seenHere[itemID], price, limited, seenPrice and 1 or 0, learn, c[1], c[2] }
+          items[itemID] = items[itemID] or { r[1], r[2] or 1, r[8] or 0 }
+          addedSeen = addedSeen + 1
+        else
+          notInData = notInData + 1
+        end
+      end
+      table.sort(v[4], function(a, b) return a[1] < b[1] end)
     end
   end
   print("seen in game (" .. #seenFiles .. " exports): trainer skills fixed", skillFixed, "levels fixed", levelFixed, "recipes added to trainers", added,
-    "vendor skills fixed", vendorFixed, "vendor recipes not sold, dropped", dropped, "seen but not in the data", notInData)
+    "vendor skills fixed", vendorFixed, "vendor recipes not sold, dropped", dropped, "seen but not in the data, added", addedSeen,
+    "seen but unknown to ForeverDB", notInData)
 end
 
 -- write
@@ -1104,7 +1130,28 @@ do
     { "notTaught", "Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off" },
     { "notTaughtItem", "Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)" },
     { "borderDropped", "NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)" },
+    { "noSource", "Recipes our sources know, with a recipe item, that no vendor, trainer, drop or quest here gives (issue #91)" },
   }
+  -- Recipes with nowhere to get them (issue #91: the Winter Veil patterns were in our sources, with
+  -- nothing to say where they're sold, so the card never showed them). Every recipe What's Training
+  -- (Forever's own recipe data) knows with a recipe item, that no row here teaches. What's Training's
+  -- own word for where it comes from is on each line: world drops are left off the card on purpose,
+  -- a vendor or quest is a gap to fill when a Forever source confirms it.
+  do
+    local has = {}
+    for _, v in pairs(vendors) do for _, r in ipairs(v[4]) do has[r[1]] = true; if r[7] ~= 0 then has["s" .. r[7]] = true end end end
+    for _, v in pairs(drops) do for _, r in ipairs(v[4]) do has[r[1]] = true; has["s" .. (r[5] or 0)] = true end end
+    for _, v in pairs(quests) do for _, r in ipairs(v[6]) do if r[1] ~= 0 then has[r[1]] = true end has["s" .. (r[4] or 0)] = true end end
+    for key, sp in pairs(spells) do has["s" .. key] = true; has["s" .. (sp[6] or 0)] = true end
+    AUDIT.noSource = {}
+    for spell, item in pairs(WT.teach) do
+      if not has[item] and not has["s" .. spell] then
+        local r = D.item[item]
+        AUDIT.noSource[#AUDIT.noSource + 1] = string.format("%s (%d), %s %d: What's Training says %s",
+          (r and r[1]) or ("item " .. item), item, WT.prof[spell] or "?", WT.skill[spell] or 0, WT.how[spell] or "nothing")
+      end
+    end
+  end
   for _, k in ipairs(KINDS) do table.sort(AUDIT[k[1]]) end
   local r = {
     "# Data audit: every recipe row checked against Forever's own client data",

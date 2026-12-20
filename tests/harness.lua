@@ -5290,6 +5290,80 @@ do
   print("ISSUE 86 PASSED")
 end
 
+-- ISSUE 91 (Paula, Dec 20: she wants the Red Winter Clothes and asked how to get them; the card
+-- never showed it). Forever's Smokywood Pastures vendors sell three new patterns during Winter
+-- Veil; our ForeverDB snapshot didn't list them, so the build dropped them. Players saw them for
+-- sale (ForeverDB 2026.12.20.292's vendor recordings), noted in data/seen/reports.txt. The class:
+-- a recipe players saw at a vendor that the data lacks is now added from what ForeverDB knows of
+-- the item, and the audit lists every recipe our sources know with nowhere to get it.
+do
+  local S = ns.SEED
+  local TAILORING, LEATHERWORKING = 9, 8
+  local function Row(npc, item)
+    for _, r in ipairs((S.vendors[npc] or {})[4] or {}) do if r[1] == item then return r end end
+  end
+  -- the data: Red at the Alliance vendors, Green at the Horde ones, the boots at all four
+  for _, npc in ipairs({ 13433, 13435 }) do
+    local r = Row(npc, 34319)
+    assert(r and r[2] == TAILORING and r[3] == 250 and r[7] == 44958, "Pattern: Red Winter Clothes at " .. npc .. ", Tailoring 250")
+    assert(not Row(npc, 34261), "no Green Winter Clothes at the Alliance vendor " .. npc)
+    assert(S.vendors[npc][5] == "winterveil", "only during Winter Veil")
+  end
+  for _, npc in ipairs({ 13420, 13432 }) do
+    local r = Row(npc, 34261)
+    assert(r and r[2] == TAILORING and r[3] == 250 and r[7] == 44950, "Pattern: Green Winter Clothes at " .. npc)
+    assert(not Row(npc, 34319), "no Red Winter Clothes at the Horde vendor " .. npc)
+  end
+  for _, npc in ipairs({ 13420, 13432, 13433, 13435 }) do
+    local r = Row(npc, 34262)
+    assert(r and r[2] == LEATHERWORKING and r[3] == 285 and r[7] == 44953, "Pattern: Winter Boots at " .. npc)
+    assert(Row(npc, 17200) and Row(npc, 17201), "the cookie and egg nog are still there at " .. npc)
+  end
+  assert(S.items[34319] and S.items[34319][1] == "Pattern: Red Winter Clothes", "its name and icon")
+
+  -- the card at Wulmort Jinglepocket in Ironforge
+  local saved = { ns.Professions, ns.me.knownProf, C_DateAndTime, MAPID, PX, PY, ns.db.laterAhead, ns.db.chars["Rime91-Test"] }
+  local profs
+  ns.Professions = function() return profs end
+  ns.me.knownProf = { Tailoring = true }
+  local function At(month, day)
+    C_DateAndTime = { GetCurrentCalendarTime = function() return { month = month, monthDay = day, hour = 10, minute = 0 } end }
+    MAPID, PX, PY = 1455, 0.3370, 0.6724
+    local found
+    for _, e in ipairs(ns.Errands(1455, "Ironforge", 0.3370, 0.6724)) do
+      if e.itemID == 34319 and e.npcKey and e.npcKey:find("13433", 1, true) then found = found or e end
+    end
+    return found
+  end
+  profs = { Tailoring = { rank = 250, max = 300 } }
+  local e = At(12, 20)
+  assert(e and e.ready and not e.forAlt, "a 250 tailor: ready at Wulmort during Winter Veil")
+  assert(not At(12, 13), "before Winter Veil: not on the card")
+  assert(not At(1, 3), "after Winter Veil: not on the card")
+  -- Rime, an alt at Tailoring 157: under Later when the setting reaches that far
+  profs = { Cooking = { rank = 100, max = 150 } }
+  ns.db.chars["Rime91-Test"] = { name = "Rime91", class = "MAGE", faction = ns.me.faction,
+    profs = { Tailoring = { rank = 157, max = 225 } }, knownProf = { Tailoring = true }, known = {}, knownIDs = {} }
+  ns.db.laterAhead = 100
+  e = At(12, 20)
+  assert(e and e.later and e.forAlt == "Rime91", "Rime at 157: under Later at Wulmort")
+  ns.db.laterAhead = 75
+  e = At(12, 20)
+  assert(not (e and e.forAlt == "Rime91"), "93 points ahead, past the default 75: not shown")
+  assert(not At(12, 13), "and nothing outside the holiday")
+  ns.Professions, ns.me.knownProf, C_DateAndTime, MAPID, PX, PY, ns.db.laterAhead, ns.db.chars["Rime91-Test"] = unpack(saved, 1, 8)
+
+  -- the class: the audit lists recipes our sources know with nowhere to get them, and these three are no longer among them
+  local fa = assert(io.open("data/audit.txt")); local report = fa:read("*a"); fa:close()
+  local count = tonumber(report:match("\nnoSource (%d+)"))
+  assert(count, "the audit counts recipes with nowhere to get them")
+  local section = report:match("## Recipes our sources know.-\n(.-)\n\n") or report:match("## Recipes our sources know.-\n(.*)$") or ""
+  for _, id in ipairs({ 34319, 34261, 34262 }) do
+    assert(not section:find("(" .. id .. ")", 1, true), "item " .. id .. " has a source now")
+  end
+  print("ISSUE 91 PASSED (recipes with nowhere to get them: " .. count .. ")")
+end
+
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
 assert(loadfile(ROOT .. "tests/cardtext.lua"))(ns)
 -- Pictures of the card: its states dumped for tools/render_card.py, checked well formed (#42)
