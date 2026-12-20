@@ -19,6 +19,10 @@ local D, F = env.ForeverDB, fenv.ForeverDBFull
 local SLA = {}
 local SLAFAC = {}   -- [spellID] = "A" or "H": only that faction can learn it
 local SLALINE = {}  -- [spellID] = { [skill line] = true }: where Forever's client files it
+-- [spellID] = { [skill line] = true }: AcquireMethod 3, the line's trainers don't teach it (issue #77:
+-- Forever moved healing potions to First Aid, and marks Alchemy's old ones 3; every recipe an
+-- Alchemy trainer really teaches has 0, and players' trainer exports agree)
+local SLANOTTAUGHT = {}
 local levelSure = {}   -- [trainer spellID] = true: a player saw its level requirement in game
 do
   local f = io.open(os.getenv("SLA_CSV") or "SkillLineAbility.csv")
@@ -36,6 +40,9 @@ do
       -- Which profession Forever's client files the recipe under (the data audit, issue #23)
       local line = tonumber(fields[cols.SkillLine] or "")
       if spell and line then SLALINE[spell] = SLALINE[spell] or {}; SLALINE[spell][line] = true end
+      if spell and line and fields[cols.AcquireMethod] == "3" then
+        SLANOTTAUGHT[spell] = SLANOTTAUGHT[spell] or {}; SLANOTTAUGHT[spell][line] = true
+      end
       -- One faction's version of a recipe (Faction Banner: a Horde one and an Alliance one,
       -- same name, same trainer; an Alliance player was offered the Horde one, Dec 12)
       local mask = tonumber(fields[cols.RaceMasks_0] or "")
@@ -698,7 +705,13 @@ end
 -- AUDIT holds the counts, written to data/audit.txt next to Data.lua; the harness fails when a
 -- disagreement is left in the data.
 local AUDIT = { checked = 0, profession = {}, offTrainer = {}, renamed = {}, skillPastYellow = {}, noAnswer = {},
-  itemProfession = {} }
+  itemProfession = {}, notTaught = {}, notTaughtItem = {} }
+local LINEOF = {} for line, p in pairs(SKILLLINE) do LINEOF[p] = line end
+-- AcquireMethod 3 on the recipe's own profession line: Forever's trainers of that line don't teach it
+local function NotTaught(spell, prof)
+  local lines = spell and SLANOTTAUGHT[spell]
+  return lines and prof and LINEOF[prof] and lines[LINEOF[prof]] or false
+end
 local function ClientProf(spell)
   local lines = spell and SLALINE[spell]
   if not lines then return nil end
@@ -730,6 +743,7 @@ do
       end
     end
   end
+  local notTaughtSpell = {}
   for npc, t in pairs(trainers) do
     local profsOf, count = {}, {}
     for _, key in ipairs(t[4]) do
@@ -745,16 +759,27 @@ do
     local keep = {}
     for _, key in ipairs(t[4]) do
       local sp = spells[key]
-      if sp and not profsOf[sp[2]] then
+      if sp and not sp[9] and (NotTaught(sp[6], PROFS[sp[2]]) or NotTaught(key, PROFS[sp[2]])) then
+        Note(AUDIT.notTaught, sp[1] .. " (" .. key .. ", " .. PROFS[sp[2]] .. ") off " .. t[1] .. " (" .. npc .. ")")
+        notTaughtSpell[key] = true
+      elseif sp and not profsOf[sp[2]] then
         Note(AUDIT.offTrainer, sp[1] .. " (" .. key .. ", " .. PROFS[sp[2]] .. ") off " .. t[1] .. " (" .. npc .. ")")
       else keep[#keep + 1] = key end
     end
     t[4] = keep
   end
+  -- a recipe no trainer teaches any more leaves the data (no "Alchemy: Healing Potion" to look up)
+  for _, t in pairs(trainers) do for _, key in ipairs(t[4]) do notTaughtSpell[key] = nil end end
+  for key in pairs(notTaughtSpell) do spells[key] = nil end
   local function Item(rows, prof, learn, what)
     for _, row in ipairs(rows) do
       local cp = ClientProf(row[learn])
       AUDIT.checked = AUDIT.checked + 1
+      -- Forever marks some recipe items' spells AcquireMethod 3 too (Purification Potion); what 3
+      -- means for a recipe you learn from an item isn't known yet, so they stay, listed for a check
+      if NotTaught(row[learn], cp or PROFS[row[prof]]) then
+        Note(AUDIT.notTaughtItem, what .. " item " .. row[1] .. " (spell " .. row[learn] .. ")")
+      end
       if cp and PI[cp] ~= row[prof] then
         Note(AUDIT.itemProfession, what .. " item " .. row[1] .. ": " .. tostring(PROFS[row[prof]]) .. " -> " .. cp)
         row[prof] = PI[cp]
@@ -765,7 +790,8 @@ do
   for _, v in pairs(drops) do Item(v[4], 2, 5, "drop") end
   print("data audit (trainers, vendors, drops): rows checked", AUDIT.checked, "profession fixed", #AUDIT.profession, "off a trainer of another profession", #AUDIT.offTrainer,
     "renamed to the client's name", #AUDIT.renamed, "skill past yellow, marked unsure", #AUDIT.skillPastYellow,
-    "item recipes' profession fixed", #AUDIT.itemProfession, "no client answer, kept unsure", #AUDIT.noAnswer)
+    "item recipes' profession fixed", #AUDIT.itemProfession, "no client answer, kept unsure", #AUDIT.noAnswer,
+    "not taught on that line, taken off trainers", #AUDIT.notTaught, "recipe items with that mark, kept", #AUDIT.notTaughtItem)
 end
 
 -- What players really saw (data/seen/*.txt, from /omt export): the game itself is the final word.
@@ -1024,6 +1050,8 @@ do
     { "skillPastYellow", "Skills past where Forever turns the recipe yellow, now the yellow and marked unsure" },
     { "itemProfession", "Vendor, drop and quest recipes filed under another profession than Forever's" },
     { "noAnswer", "Trainer recipes Forever's client data has no profession for, kept and marked unsure" },
+    { "notTaught", "Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off" },
+    { "notTaughtItem", "Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)" },
   }
   for _, k in ipairs(KINDS) do table.sort(AUDIT[k[1]]) end
   local r = {

@@ -2000,7 +2000,7 @@ do
   ns.me.knownProf = { Alchemy = true }
   local k0, total = ns.Collection("Alchemy")
   assert(k0 == 0 and total > 40, "read, nothing known: 0 of " .. tostring(total))
-  ns.me.known["healing potion"] = true                            -- a trainer recipe
+  ns.me.known["elixir of wisdom"] = true                          -- a trainer recipe (Healing Potion is First Aid's, #77)
   ns.me.known["superior mana potion"] = true                       -- a vendor recipe
   ns.me.known["not a real recipe"] = true                          -- never counted
   local k1, t1 = ns.Collection("Alchemy")
@@ -2008,7 +2008,7 @@ do
   assert(ns.Collection("Herbalism") == nil, "nothing to collect for a gathering profession")
   -- known by its spell only (the name came out different): still counted
   local spellID
-  for id, sp in pairs(ns.SEED.spells) do if ns.SEED.profs[sp[2]] == "Alchemy" and (sp[9] or 0) == 0 and sp[1]:lower() ~= "healing potion" then spellID = id break end end
+  for id, sp in pairs(ns.SEED.spells) do if ns.SEED.profs[sp[2]] == "Alchemy" and (sp[9] or 0) == 0 and sp[1]:lower() ~= "elixir of wisdom" then spellID = id break end end
   ns.me.knownIDs[spellID] = true
   assert(select(1, ns.Collection("Alchemy")) == 3, "known by spell ID")
   -- other faction's vendor-only recipes don't count: the total is your side's
@@ -3754,7 +3754,8 @@ end
 function AuditData(S, csvPath)
   local SKILLLINE = { [171]="Alchemy", [164]="Blacksmithing", [185]="Cooking", [333]="Enchanting", [202]="Engineering",
     [129]="First Aid", [356]="Fishing", [165]="Leatherworking", [197]="Tailoring", [186]="Mining", [182]="Herbalism", [393]="Skinning" }
-  local clientProf, yellowAt = {}, {}
+  local clientProf, yellowAt, notTaught = {}, {}, {}
+  local LINEOF = {} for line, p in pairs(SKILLLINE) do LINEOF[p] = line end
   local f = assert(io.open(csvPath), "Forever's client data: " .. csvPath)
   local header, cols, i = f:read("*l"), {}, 0
   for name in (header .. ","):gmatch("([^,]*),") do i = i + 1; cols[name] = i end
@@ -3763,6 +3764,7 @@ function AuditData(S, csvPath)
     for x in (line .. ","):gmatch("([^,]*),") do v[#v + 1] = x end
     local spell, sl = tonumber(v[cols.Spell]), tonumber(v[cols.SkillLine])
     if spell and SKILLLINE[sl] then clientProf[spell] = SKILLLINE[sl] end
+    if spell and sl and v[cols.AcquireMethod] == "3" then notTaught[sl .. ":" .. spell] = true end   -- issue #77
     local low = tonumber(v[cols.TrivialSkillLineRankLow])
     if spell and low and low > 0 then yellowAt[spell] = low end
   end
@@ -3793,6 +3795,10 @@ function AuditData(S, csvPath)
       if sp and next(teaches) and not teaches[sp[2]] then
         bad[#bad + 1] = t[1] .. " (" .. npc .. ") teaches no " .. S.profs[sp[2]] .. " rank, yet lists " .. sp[1]
       end
+      local line = sp and (sp[9] or 0) == 0 and LINEOF[S.profs[sp[2]]]
+      if line and (notTaught[line .. ":" .. tostring(sp[6])] or notTaught[line .. ":" .. sid]) then
+        bad[#bad + 1] = t[1] .. " (" .. npc .. ") lists " .. sp[1] .. ", which Forever doesn't teach on " .. S.profs[sp[2]]
+      end
     end
   end
   for npc, v in pairs(S.vendors) do for _, r in ipairs(v[4]) do Prof("vendor recipe", r[1] .. " at " .. v[1], r[2], r[7] ~= 0 and r[7] or nil) end end
@@ -3812,11 +3818,12 @@ do
   local fake = { profs = ns.SEED.profs, vendors = {}, drops = {}, quests = {},
     spells = { [1] = { "Lesser Healing Potion", 6, 55, 0, 0, 2337, 85, 125 }, [2] = { "Apprentice First Aid", 6, 0, 0, 0, 3273, 0, 0, 75 },
       [3] = { "Elixir of Lesser Defense", 1, 200, 0, 0, 3177, 155, 195 }, [4] = { "Healing Potion", 1, 110, 0, 0, 3447, 135, 175 } },
-    trainers = { [9] = { "Naleeia Tattermend", "", {}, { 1, 2, 4 } } } }
+    trainers = { [9] = { "Naleeia Tattermend", "", {}, { 1, 2, 4 } }, [10] = { "Alchemist Narett", "A", {}, { 4 } } } }
   local found = table.concat(AuditData(fake, csv), "\n")
   assert(found:find("Lesser Healing Potion (1): First Aid, Forever says Alchemy", 1, true), "wrong profession caught: " .. found)
   assert(found:find("teaches no Alchemy rank, yet lists Healing Potion", 1, true), "wrong trainer caught: " .. found)
   assert(found:find("Elixir of Lesser Defense: needs 200, yellow at 155", 1, true), "skill past yellow caught: " .. found)
+  assert(found:find("Alchemist Narett (10) lists Healing Potion, which Forever doesn't teach on Alchemy", 1, true), "not taught caught (#77): " .. found)
   -- the build's report sits next to the data, and says what Forever's data corrected
   local fa = assert(io.open("data/audit.txt"), "data/audit.txt is written by the data build")
   local report = fa:read("*a"); fa:close()
@@ -4459,6 +4466,78 @@ do
   ns.db.opened = savedOpened
   MAPID, ZONE, PX, PY = savedMap, savedZone, savedX, savedY
   print("ISSUE 68 PASSED")
+end
+
+-- Paula, Dec 20 (issue #77), Theramore: the card listed Healing Potion under Alchemy, "Alchemist
+-- Narett · trainer · skill-up", and Narett had nothing to teach. In Forever, healing potions moved
+-- to First Aid. Forever's own SkillLineAbility marks the old Alchemy spells AcquireMethod 3 (not
+-- taught on that line); every recipe an Alchemy trainer really teaches has 0. Fix the class: no
+-- trainer recipe whose spell has AcquireMethod 3 on its profession's line, anywhere.
+do
+  local S = ns.SEED
+  local LINE = { Alchemy = 171, Blacksmithing = 164, Cooking = 185, Enchanting = 333, Engineering = 202, ["First Aid"] = 129,
+    Fishing = 356, Leatherworking = 165, Tailoring = 197, Mining = 186, Herbalism = 182, Skinning = 393 }
+  local p = io.popen('ls data/sources/SkillLineAbility.*.csv | tail -1')
+  local csv = p:read("*l"); p:close()
+  local notTaught = {}   -- ["line:spell"] = true
+  local f = assert(io.open(csv))
+  local cols, i = {}, 0
+  for name in (f:read("*l") .. ","):gmatch("([^,]*),") do i = i + 1; cols[name] = i end
+  for line in f:lines() do
+    local v = {}
+    for x in (line .. ","):gmatch("([^,]*),") do v[#v + 1] = x end
+    if v[cols.AcquireMethod] == "3" then notTaught[v[cols.SkillLine] .. ":" .. v[cols.Spell]] = true end
+  end
+  f:close()
+  assert(notTaught["171:3447"] and notTaught["171:2337"], "Forever marks Alchemy's healing potions not taught")
+  -- the class: no trainer anywhere lists one
+  local listed = {}
+  for npc, t in pairs(S.trainers) do
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      local line = sp and LINE[S.profs[sp[2]]]
+      if sp and (sp[9] or 0) == 0 and line and (notTaught[line .. ":" .. tostring(sp[6])] or notTaught[line .. ":" .. sid]) then
+        listed[#listed + 1] = sp[1] .. " (" .. S.profs[sp[2]] .. ") at " .. t[1]
+      end
+    end
+  end
+  assert(#listed == 0, #listed .. " trainer rows Forever doesn't teach on that line, e.g. " .. table.concat(listed, "; ", 1, math.min(#listed, 5)))
+  -- the case: Narett teaches Alchemy, but no Healing Potion
+  local narett = S.trainers[4900]
+  assert(narett and narett[1] == "Alchemist Narett", "Narett is in the data")
+  local alchemy = false
+  for _, sid in ipairs(narett[4]) do
+    local sp = S.spells[sid]
+    assert(not sp[1]:find("Healing Potion", 1, true), "Narett doesn't teach " .. sp[1])
+    if S.profs[sp[2]] == "Alchemy" and (sp[9] or 0) == 0 then alchemy = true end
+  end
+  assert(alchemy, "Narett still teaches his Alchemy recipes")
+  assert(ns.SeedTrainerSpell("Alchemy", "Healing Potion") == nil, "no Alchemy Healing Potion to train")
+  -- First Aid's healing potions still come from First Aid trainers
+  local fa = ns.SeedTrainerSpell("First Aid", "Healing Potion")
+  assert(fa and S.profs[S.spells[fa][2]] == "First Aid", "First Aid's Healing Potion is still in the data")
+  for _, npc in ipairs({ 2327, 6094 }) do   -- Shaina Fuller (Stormwind), Byancie
+    local has = false
+    for _, sid in ipairs(S.trainers[npc][4]) do if sid == fa then has = true end end
+    assert(has, S.trainers[npc][1] .. " teaches First Aid's Healing Potion")
+  end
+  -- on the card, at Narett, for an alchemist with First Aid: no alchemy healing potions
+  local savedProfs = ns.Professions
+  ns.Professions = function() return { Alchemy = { rank = 100, max = 150 }, ["First Aid"] = { rank = 100, max = 150 } } end
+  local wasA, wasF = ns.me.knownProf.Alchemy, ns.me.knownProf["First Aid"]
+  ns.me.knownProf.Alchemy, ns.me.knownProf["First Aid"] = true, true
+  local rows, alchemyRows = ns.Errands(1445, "Dustwallow Marsh", 0.6394, 0.4765), 0
+  for _, e in ipairs(rows) do
+    if e.prof == "Alchemy" then alchemyRows = alchemyRows + 1 end
+    assert(not (e.prof == "Alchemy" and e.recipe:find("Healing Potion", 1, true)), "no Alchemy " .. e.recipe .. " from " .. tostring(e.who))
+  end
+  assert(alchemyRows > 0, "the card at Narett still has his Alchemy recipes")
+  ns.Professions = savedProfs
+  ns.me.knownProf.Alchemy, ns.me.knownProf["First Aid"] = wasA, wasF
+  -- the data audit reports any that come back
+  local fa2 = assert(io.open("data/audit.txt")); local report = fa2:read("*a"); fa2:close()
+  assert(report:find("\nnotTaught %d+"), "the audit report counts recipes Forever doesn't teach on that line")
+  print("ISSUE 77 PASSED")
 end
 
 -- ISSUE 75 (Paula, Dec 20: "the long scroll list is the issue, it's starting to become too

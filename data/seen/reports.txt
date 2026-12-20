@@ -2,3 +2,5 @@
 # One line each: S <recipe or rank name> level <required level>  (who, when, where)
 S Journeyman Cook level 0  (CookieCurse on CurseForge, Dec 12 2026, Goldshire: level 7 and could train it)
 S Journeyman Fishing level 10  (CookieCurse on CurseForge, Dec 12 2026, Goldshire: needs level 10)
+# Not taught (no S line: the data build drops these by Forever's AcquireMethod 3, issue #77):
+# Alchemist Narett has no Healing Potion; "There's nothing more I can teach you."  (Paula, Dec 20 2026, Theramore)
