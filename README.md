@@ -81,9 +81,9 @@ pops the card up once; it can again after you've gone well away from it.
   (BlizzMove works too). Controllers work through the game's Gamepad UI.
 - **Tabs, one list at a time**: the banner says how many things are here for you and the top
   thing to do, with a waypoint to it. Under it, a tab for you, each of your characters with
-  something here (up to 3, then "Other characters"), the mail, resale, later, the Collections
-  journal and settings. Click a tab for just its list. Untick "Card: tabs, one list at a time"
-  under More options for one long list.
+  something here (up to 3, then "Other characters"), the mail, selling, later, the Collections
+  journal and settings. Click a tab for just its list; right-click one for its settings. Untick
+  "Card: tabs, one list at a time" under Look in the settings for one long list.
 - **Compact card** (a setting): one slim line saying what's here, with a button per category.
 - **Forever-style frame** (a setting): the game's own dark dialog look with a gold border.
 
@@ -91,16 +91,19 @@ pops the card up once; it can again after you've gone well away from it.
 ![Settings page](docs/screenshots/settings.jpg)
 
 Options > AddOns > One More Thing (or `/omt config`, the gear on the card, right-click the
-minimap button, or shift-click the small reminder). Choose when the card appears, whether the
-small reminder stays, which professions and sources to list, how far ahead and below your skill
-to look, and whether to show the minimap button.
+minimap button, or shift-click the small reminder). Six sections, one at a time, from a row of
+icons at the top: Pop-ups (when the card appears, the small reminder, the reopen key, the
+minimap button), Recipes (which sources to list, how far ahead and below your skill to look),
+Characters (your professions, your other characters, a character you haven't made yet), Selling
+(auction prices and resale), Look (how the card looks) and Help (getting started, report a bug,
+credits). It remembers the section you last opened.
 
 ### Languages
 The settings page speaks German, Spanish and French when your game does, with the card and
 everything else to follow; anything not translated yet shows in English. These first
 translations are drafts: if you're a native speaker and something reads oddly, tell us through
-the Community feedback form and we'll fix it and credit you. "Show it in English" (under More
-options) keeps One More Thing in English whatever your game's language.
+the Community feedback form and we'll fix it and credit you. "Show it in English" (under Look)
+keeps One More Thing in English whatever your game's language.
 
 ## Commands
 - `/omt` show the card for where you are now

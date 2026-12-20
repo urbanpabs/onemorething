@@ -106,18 +106,15 @@ local function Header(parent, text)
     return fs
 end
 
--- Right column start. The settings canvas is about 660 wide, so the column plus
--- its 180-wide buttons must end before that (Forever drew 500 + 180 past the edge).
-local RIGHT_X = 450
--- The right column's room, in points: anything wider runs past the panel's edge
--- (the "worth at least" stepper's + button did, Dec 12, 2026). The tests check it.
-local RIGHT_WIDTH = 230
--- The page's height, in points (from Paula's screenshot, Dec 12: the right column ran into the
--- buttons at the bottom), and where the right column has to stop: above the line over the buttons
-local PAGE_HEIGHT, TOP_ROOM, BOTTOM_ROOM = 600, 72, 36 + 30 + 8
--- (pageWidth, pageHeight: the room the game gives the page; the tests check every control on it)
-ns.SettingsLayout = { rightWidth = RIGHT_WIDTH, rightHeight = PAGE_HEIGHT - TOP_ROOM - BOTTOM_ROOM,
-    pageWidth = RIGHT_X + RIGHT_WIDTH, pageHeight = PAGE_HEIGHT }
+-- The page takes its size from the canvas the game gives it (issue #85: it assumed about 660
+-- wide and ran past the edge of Paula's narrower one). These are only the fallback for before
+-- the game has sized it; the tests run every section at several real sizes.
+local DEFAULT_W, DEFAULT_H = 680, 600
+local LEFT_X = 16
+-- Where a section's options start, below the title row, the section icons and the section's
+-- own title and line
+local ROW_Y, SECTION_Y, CONTENT_Y = -52, -112, -152
+ns.SettingsLayout = { pageWidth = DEFAULT_W, pageHeight = DEFAULT_H, contentTop = -CONTENT_Y }
 
 local function Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -127,6 +124,36 @@ local function Button(parent, text, width, onClick)
     return b
 end
 
+-- The six sections (issue #85, Paula: "let's not throw walls of text at people, navigation to be
+-- intuitive"). One shows at a time: its title, a one-line question, then its options. Every
+-- setting lives in exactly one (the tests check it); there is no "More options". tip: what it
+-- changes on the card, for its tooltip.
+local SECTIONS = {
+    { key = "popups", name = "Pop-ups", line = "When it shows up", icon = "Interface\\Icons\\INV_Misc_Horn_01",
+        tip = "When the card pops up by itself, and how it lets you know.",
+        controls = { "autoShow", "sound", "soundPinned", "hideInCombat", "autoShowSoon", "autoShowGray",
+            "keepPill", "collapse", "key", "keyClear", "minimap" } },
+    { key = "recipes", name = "Recipes", line = "What counts as something for you", icon = "Interface\\Icons\\INV_Scroll_03",
+        tip = "Which recipes and trainers make it onto the card.",
+        controls = { "npcs", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
+            "unhide", "forget" } },
+    { key = "characters", name = "Characters", line = "Who it looks out for", portrait = true,
+        tip = "Whose recipes the card lists: yours, your other characters' and a new character's.",
+        controls = { "profHeader", "alts", "laterAhead", "forNew", "watchToggle" }, settings = { "profOff", "watchProfs" } },
+    { key = "selling", name = "Selling", line = "Help me make gold", cardIcon = "sale",   -- (the card's coins)
+        tip = "Auction prices on the card's rows, and its Selling tab.",
+        controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
+    { key = "look", name = "Look", line = "How the card looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
+        tip = "How the card, its rows and their tooltips look.",
+        controls = { "cardTabs", "compact", "style", "collection", "makes", "compare", "uncollected", "english" } },
+    { key = "help", name = "Help", line = "Getting started, a bug, credits", icon = "Interface\\Icons\\INV_Misc_Note_01",
+        tip = "Getting started, reporting a bug, and where the data comes from.",
+        controls = { "welcome", "bug", "subtitle", "credits", "credits2" } },
+}
+ns.SETTINGS_SECTIONS = SECTIONS
+-- The section you last opened, for this session; the page opens on Pop-ups the first time
+local section = "popups"
+
 ---------------------------------------------------------------------------
 -- The page
 ---------------------------------------------------------------------------
@@ -135,7 +162,6 @@ local panel
 local controls = {}
 local profBoxes = {}
 local watchBoxes = {}
-local watchHeader
 local WATCHABLE = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing",
     "Leatherworking", "Tailoring" }
 
@@ -165,10 +191,16 @@ local function Stack(list, anchor, x, y, gap, columnWidth)
                 - (type(previous.indent) == "number" and previous.indent or 0)
             control:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", indent, -space)
         else
-            control:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
+            control:SetPoint("TOPLEFT", anchor, "TOPLEFT", x + (type(control.indent) == "number" and control.indent or 0), y)
         end
         previous = control
     end
+end
+
+-- What a control saves, so the tests can check every saved setting has a place on the page
+local function Saves(control, ...)
+    control.settings = { ... }
+    return control
 end
 
 local function BuildPanel()
@@ -177,145 +209,42 @@ local function BuildPanel()
     panel.name = "One More Thing"
 
     local icon = panel:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(40, 40)
-    icon:SetPoint("TOPLEFT", 16, -14)
+    icon:SetSize(32, 32)
+    icon:SetPoint("TOPLEFT", 16, -12)
     icon:SetTexture(ns.ICON)
 
     local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    title:SetPoint("LEFT", icon, "RIGHT", 8, 6)
+    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
     title:SetText("One More Thing")
-    local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    sub.Load = function() sub:SetText(T("Pops up when you arrive somewhere with something for you.") .. "  v" .. ns.VERSION) end
-    sub.Load()
-    controls.subtitle = sub
 
-    -- The page answers three questions: when does it pop up, what does it show, and whose
-    -- professions. Everything else waits behind "More options". One section opens at a time,
-    -- so the page never runs off the bottom.
-    local LEFT_X, TOP_Y = 16, -72
-    local advOpen, watchOpen = false, false
+    local watchOpen = false
 
-    -- When it pops up
-    local when = Header(panel, "When it pops up")
-    controls.autoShow = Checkbox(panel, "Pop up when I arrive near something for me",
+    ---------------------------------------------------------------------------
+    -- Pop-ups: when it shows up
+    controls.autoShow = Saves(Checkbox(panel, "Pop up when I arrive near something for me",
         "Walking, flying, a portal or your hearthstone: when you get near a vendor, trainer or mob with something for you.",
-        function() return db.autoShow end, function(v) db.autoShow = v end)
-    controls.sound = Checkbox(panel, "Play a soft ping",
-        nil, function() return db.sound end, function(v) db.sound = v end)
-    controls.hideInCombat = Checkbox(panel, "Tuck it away in a fight",
-        nil, function() return db.hideInCombat end, function(v) db.hideInCombat = v end)
-
-    -- What it shows
-    local what = Header(panel, "What it shows")
-    what.gap = 11   -- (11, not 14: room for "Trainer recipes: show what they make", issue #21)
-    controls.npcs = Checkbox(panel, "Vendors and trainers",
-        "Recipes sold by vendors and taught by trainers where you are.",
-        function() return db.includeVendors and db.includeTrainers end,
-        function(v) db.includeVendors = v; db.includeTrainers = v end)
-    controls.drops = Checkbox(panel, "Mobs nearby that drop recipes",
-        "Out in the world: mobs around you that drop a recipe you can use, with the drop chance.",
-        function() return db.includeDrops end, function(v) db.includeDrops = v end)
-    controls.ranks = Checkbox(panel, "Trainers who can raise my skill cap",
-        "Near your skill cap with a trainer here who teaches the next rank. Also tells you once about Cooking, First Aid and Fishing if you don't have them.",
-        function() return db.trainRanks end, function(v) db.trainRanks = v end)
-    controls.margin = Checkbox(panel, "Auction margin (with Auctionator)",
-        "On vendor recipes that don't bind: what they sell for on the auction house, and what you'd make after the 5% cut. Uses Auctionator's last scan; only shown when there's a gain.",
-        function() return db.showMargin end, function(v) db.showMargin = v end)
-    controls.only = Checkbox(panel, "Mark recipes only one vendor sells",
-        "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
-        function() return db.markOnly end, function(v) db.markOnly = v end)
-    controls.makes = Checkbox(panel, "Recipes: show what they make",
-        "Pointing at a recipe shows its tooltip with the reagents, and what it makes in a second tooltip beside it, like the trainer window. Rows for recipes you train wear the icon of what they make. Untick for the recipe's tooltip alone and a plain scroll.",
-        function() return db.trainerMakes end, function(v) db.trainerMakes = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    ns.SettingsLayout.makes = controls.makes
-    controls.style = Checkbox(panel, "Forever-style frame (the game's gold border)",
-        "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
-        function() return db.cardStyle == "forever" end,
-        function(v) db.cardStyle = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end)
-    controls.compact = Checkbox(panel, "Compact card: a slim bar, lists on a click",
-        "The card arrives as one slim line with a button per category (recipes, mail). Click one to open just that list.",
-        function() return db.compactCard end, function(v) db.compactCard = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    controls.collection = Checkbox(panel, "How much of each profession I've collected",
-        "On each profession heading: a thin bar and \"42 of 118\", out of the recipes found so far. Under your other characters' sections, it's theirs.",
-        function() return db.showCollection end, function(v) db.showCollection = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    controls.showSoon = Checkbox(panel, "Coming soon, up to",
-        "Recipes that need a little more skill, with how many points to go.",
-        function() return db.showSoon end, function(v) db.showSoon = v end)
-    controls.showSoon.label:SetWidth(0)
-    controls.showSoon.autoLabel = true   -- sized to its text: the number follows it
-    controls.soon = Stepper(panel, "", 5, 50, 5,
-        function() return db.soonWindow end, function(v) db.soonWindow = v end, nil, 0)
-    controls.soon:SetPoint("LEFT", controls.showSoon.label, "RIGHT", -4, 0)
-    controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
-    Word(controls.soonSuffix, "points ahead")
-
-    -- Elsewhere in the game: the Collections journal (issue #15)
-    local elsewhere = Header(panel, "Elsewhere in the game")
-    elsewhere.gap = 11
-    controls.uncollected = Checkbox(panel, "Collections: show what I haven't collected",
-        "Mounts, pets, toys and appearances: the journal shows the ones you don't have yet too, not only your own. Learned from Uncollected by Brandon Birkholz.",
-        function() return db.showUncollected and not ns.Collections.SteppedAside() end,
-        function(v) db.showUncollected = v; ns.Guard("collections setting", ns.Collections.SettingChanged) end)
-    ns.SettingsLayout.uncollected = controls.uncollected
-
-    local leftList = { when, controls.autoShow, controls.sound, controls.hideInCombat,
-        what, controls.npcs, controls.drops, controls.ranks, controls.margin, controls.only, controls.makes, controls.collection, controls.compact, controls.style, controls.showSoon,
-        elsewhere, controls.uncollected }
-    Stack(leftList, panel, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
-    ns.SettingsLayout.leftList = leftList   -- (tests: it has to end above the buttons too)
-
-    -- Right column: your professions; recipes for someone else (and why); the reopen key
-    local profHeader = Header(panel, "Your professions")
-    panel.profHeader = profHeader
-    local forHeader = Header(panel, "Also show recipes for")
-    forHeader.gap = 12
-    panel.forHeader = forHeader
-    controls.alts = Checkbox(panel, "My other characters",
-        "What your other characters can learn, from what they know. Log in once on each so I know their professions.",
-        function() return db.altRecipes end, function(v) db.altRecipes = v end)
-    controls.forNew = Checkbox(panel, "A character I haven't made yet",
-        "Every recipe of the professions you pick, including ones your characters know, since a new character won't.",
-        function() return db.forNew end, function(v) db.forNew = v; if v then watchOpen = true end end)
-    controls.forSale = Checkbox(panel, "Selling on the auction house",
-        "Vendor recipes from any profession that you could buy here and resell, after the 5% cut. Needs Auctionator's prices.",
-        function() return db.forSale end, function(v) db.forSale = v end)
-    controls.saleMin = Stepper(panel, "at least", 10, 1000, 10,
-        function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
-        function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80)
-    ns.SettingsLayout.saleMin = controls.saleMin
-    -- (issue #33: one old price told Paula to buy six that all expired)
-    controls.resaleCheck = Checkbox(panel, "Check price age and my sales",
-        "Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\".",
-        function() return db.resaleCheck end, function(v) db.resaleCheck = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    ns.SettingsLayout.resaleCheck = controls.resaleCheck
-    controls.needsAuctionator = CreateFrame("Frame", nil, panel)
-    controls.needsAuctionator:SetSize(RIGHT_WIDTH - 28, 14)
-    controls.needsAuctionator.text = controls.needsAuctionator:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    controls.needsAuctionator.text:SetPoint("LEFT")
-    Word(controls.needsAuctionator.text, "needs the Auctionator addon")
-    controls.needsAuctionator:Hide()
-    controls.watchToggle = CreateFrame("Button", nil, panel)
-    controls.watchToggle:SetSize(230, 22)
-    controls.watchToggle.text = controls.watchToggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    controls.watchToggle.text:SetPoint("LEFT", 4, 0)
-    controls.watchToggle:SetScript("OnClick", function()
-        watchOpen = not watchOpen
-        if watchOpen then advOpen = false end
-        panel:Refresh()
-    end)
-    controls.watchToggle:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(T("Professions for a new character"), 1, 1, 1)
-        GameTooltip:AddLine(T("Pick the professions your next character will have."), 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
-    end)
-    controls.watchToggle:SetScript("OnLeave", GameTooltip_Hide)
-
-    local keyHeader = Header(panel, "Shortcut")
-    keyHeader.gap = 14
-    panel.keyHeader = keyHeader
+        function() return db.autoShow end, function(v) db.autoShow = v end), "autoShow")
+    controls.sound = Saves(Checkbox(panel, "Play a soft ping",
+        nil, function() return db.sound end, function(v) db.sound = v end), "sound")
+    controls.soundPinned = Saves(Checkbox(panel, "Ping only for starred",
+        "Star a recipe on the card to put it first. With this on, only starred recipes ping.",
+        function() return db.soundPinnedOnly end, function(v) db.soundPinnedOnly = v end), "soundPinnedOnly")
+    controls.soundPinned.indent = 24
+    controls.hideInCombat = Saves(Checkbox(panel, "Tuck it away in a fight",
+        nil, function() return db.hideInCombat end, function(v) db.hideInCombat = v end), "hideInCombat")
+    controls.autoShowSoon = Saves(Checkbox(panel, "Pop up for coming soon too",
+        "Normally the card waits until something is ready to learn now.",
+        function() return db.autoShowSoon end, function(v) db.autoShowSoon = v end), "autoShowSoon")
+    controls.autoShowGray = Saves(Checkbox(panel, "Pop up for no skill-up",
+        "Gray recipes still show on the card; this lets them pop it up by themselves too.",
+        function() return db.autoShowGray end, function(v) db.autoShowGray = v end), "autoShowGray")
+    controls.keepPill = Saves(Checkbox(panel, "Keep a small reminder",
+        "The little \"One more thing\" bar stays until you move on. Right-click it to dismiss.",
+        function() return db.keepPill end, function(v) db.keepPill = v end), "keepPill")
+    controls.collapse = Saves(Stepper(panel, "Shrink after (seconds)", 0, 120, 5,
+        function() return db.collapseAfter end, function(v) db.collapseAfter = v end,
+        function(v) return v == 0 and T("never") or tostring(v) end, 150), "collapseAfter")
+    controls.collapse.indent = 24
     -- The key or controller button that reopens the card, set right here
     controls.key = Button(panel, "", 200)   -- (its text: Load, below)
     controls.key:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -347,75 +276,82 @@ local function BuildPanel()
         self:SetText(keyMeasure:GetText())
     end
     controls.key.gap = 6
+    controls.key.indent = 4
     controls.keyClear = Button(panel, "Clear", 62, function()   -- (room for "Löschen", issue #43)
         ns.Gamepad.ClearKey()
         panel:Refresh()
     end)
     controls.keyClear:SetPoint("LEFT", controls.key, "RIGHT", 4, 0)
     controls.key:SetWidth(150)
-
-    -- One row of actions at the bottom, and More options at its right end
-    local BAR_Y = 36
-    controls.preview = Button(panel, "Preview the card", 140, function() ns.ShowDemo() end)
-    controls.preview:SetPoint("BOTTOMLEFT", LEFT_X, BAR_Y)
-    controls.welcome = Button(panel, "Getting started", 130, function() ns.ShowWelcome() end)
-    controls.welcome:SetPoint("LEFT", controls.preview, "RIGHT", 6, 0)
-    controls.bug = Button(panel, "Report a bug", 120, function() ns.ShowBugReport() end)
-    controls.bug:SetPoint("LEFT", controls.welcome, "RIGHT", 6, 0)
-    controls.more = Button(panel, "More options", 130, function()
-        advOpen = not advOpen
-        if advOpen then watchOpen = false end
-        panel:Refresh()
-    end)
-    controls.more:SetPoint("BOTTOMLEFT", RIGHT_X + 70, BAR_Y)
-    local bar = panel:CreateTexture(nil, "ARTWORK")
-    bar:SetColorTexture(1, 1, 1, 0.12)
-    bar:SetHeight(1)
-    bar:SetPoint("BOTTOMLEFT", LEFT_X, BAR_Y + 30)
-    bar:SetPoint("BOTTOMRIGHT", -16, BAR_Y + 30)
-
-    -- More options: the rarely changed settings. Open, they take the left column's place, from
-    -- its top, and "Fewer options" brings that column back. (They used to sit in two columns
-    -- above the action row, under the left column: as that column grew they ran into it, issue #58.)
-    local adv = {}
-    local advHeader = Header(panel, "More options")
-    -- Our own words in English on a translated client (issue #43). Shown only when there is a
-    -- translation, at the top of its column, so English clients see no gap.
-    controls.english = Checkbox(panel, "Show it in English",
-        "One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language.",
-        function() return db.english end, function(v) db.english = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    ns.SettingsLayout.english = controls.english
-    ns.SettingsLayout.controls = controls   -- (tests: every control, in every language)
-    controls.autoShowSoon = Checkbox(panel, "Pop up for coming soon too",
-        "Normally the card waits until something is ready to learn now.",
-        function() return db.autoShowSoon end, function(v) db.autoShowSoon = v end)
-    controls.autoShowGray = Checkbox(panel, "Pop up for no skill-up",
-        "Gray recipes still show on the card; this lets them pop it up by themselves too.",
-        function() return db.autoShowGray end, function(v) db.autoShowGray = v end)
-    controls.soundPinned = Checkbox(panel, "Ping only for starred",
-        "Star a recipe on the card to put it first. With this on, only starred recipes ping.",
-        function() return db.soundPinnedOnly end, function(v) db.soundPinnedOnly = v end)
-    controls.minimap = Checkbox(panel, "Minimap button",
+    controls.minimap = Saves(Checkbox(panel, "Minimap button",
         "Left-click: show what's here.  Right-click: these settings.",
         function() return not db.minimap.hide end,
-        function(v) db.minimap.hide = not v; ns.UpdateMinimap() end)
-    controls.keepPill = Checkbox(panel, "Keep a small reminder",
-        "The little \"One more thing\" bar stays until you move on. Right-click it to dismiss.",
-        function() return db.keepPill end, function(v) db.keepPill = v end)
-    controls.collapse = Stepper(panel, "Shrink after (seconds)", 0, 120, 5,
-        function() return db.collapseAfter end, function(v) db.collapseAfter = v end,
-        function(v) return v == 0 and T("never") or tostring(v) end, 150)
-    controls.showLow = Checkbox(panel, "Show recipes far below my skill",
+        function(v) db.minimap.hide = not v; ns.UpdateMinimap() end), "minimap")
+    controls.minimap.gap = 6
+
+    ---------------------------------------------------------------------------
+    -- Recipes: what counts as something for you
+    controls.npcs = Saves(Checkbox(panel, "Vendors and trainers",
+        "Recipes sold by vendors and taught by trainers where you are.",
+        function() return db.includeVendors and db.includeTrainers end,
+        function(v) db.includeVendors = v; db.includeTrainers = v end), "includeVendors", "includeTrainers")
+    controls.drops = Saves(Checkbox(panel, "Mobs nearby that drop recipes",
+        "Out in the world: mobs around you that drop a recipe you can use, with the drop chance.",
+        function() return db.includeDrops end, function(v) db.includeDrops = v end), "includeDrops")
+    -- (issue #68, Jenology: drops anywhere in the zone, worth a detour to farm)
+    controls.zoneDrops = Saves(Checkbox(panel, "...anywhere in the zone",
+        "Mobs anywhere in the zone that drop a recipe you can use, under \"Drops in this zone\" on the card, nearest first. They never pop the card up by themselves. Untick for only the mobs around you.",
+        function() return db.zoneDrops end, function(v) db.zoneDrops = v end), "zoneDrops")
+    controls.zoneDrops.indent = 24
+    ns.SettingsLayout.zoneDrops = controls.zoneDrops
+    controls.ranks = Saves(Checkbox(panel, "Trainers who can raise my skill cap",
+        "Near your skill cap with a trainer here who teaches the next rank. Also tells you once about Cooking, First Aid and Fishing if you don't have them.",
+        function() return db.trainRanks end, function(v) db.trainRanks = v end), "trainRanks")
+    controls.only = Saves(Checkbox(panel, "Mark recipes only one vendor sells",
+        "A small gem on recipes no other vendor on your side sells, in limited stock. They show even before you have the skill, so you can buy them while you're here.",
+        function() return db.markOnly end, function(v) db.markOnly = v end), "markOnly")
+    controls.showSoon = Saves(Checkbox(panel, "Coming soon, up to",
+        "Recipes that need a little more skill, with how many points to go.",
+        function() return db.showSoon end, function(v) db.showSoon = v end), "showSoon")
+    controls.showSoon.label:SetWidth(0)
+    controls.showSoon.autoLabel = true   -- sized to its text: the number follows it
+    controls.soon = Saves(Stepper(panel, "", 5, 50, 5,
+        function() return db.soonWindow end, function(v) db.soonWindow = v end, nil, 0), "soonWindow")
+    controls.soon:SetPoint("LEFT", controls.showSoon.label, "RIGHT", -4, 0)
+    controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
+    Word(controls.soonSuffix, "points ahead")
+    controls.showLow = Saves(Checkbox(panel, "Show recipes far below my skill",
         "Older, cheaper recipes: handy for offering more enchants or crafts to other players.",
         function() return db.lowWindow < 0 end,
-        function(v) db.lowWindow = v and -1 or (db.lastLowWindow or 25) end)
+        function(v) db.lowWindow = v and -1 or (db.lastLowWindow or 25) end), "lowWindow")
     controls.low = Stepper(panel, "  ...otherwise up to", 5, 150, 5,
         function() return db.lowWindow < 0 and (db.lastLowWindow or 25) or db.lowWindow end,
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end, nil, 150)
+    controls.unhide = Saves(Button(panel, "Show hidden recipes", 160, function()
+        wipe(db.ignored)
+        ns.Print(T("hidden recipes are back."))
+    end), "ignored")
+    controls.unhide.gap = 8
+    controls.unhide.indent = 4
+    controls.forget = Saves(Button(panel, "Forget opened vendors", 170, function()
+        wipe(db.vendors); wipe(db.trainers)
+        ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
+    end), "vendors", "trainers")
+    controls.forget:SetPoint("LEFT", controls.unhide, "RIGHT", 6, 0)
+
+    ---------------------------------------------------------------------------
+    -- Characters: who it looks out for (your professions are drawn in Refresh)
+    controls.profHeader = Header(panel, "Your professions")
+    controls.alts = Saves(Checkbox(panel, "My other characters",
+        "What your other characters can learn, from what they know. Log in once on each so I know their professions.",
+        function() return db.altRecipes end, function(v) db.altRecipes = v end), "altRecipes")
+    controls.alts.gap = 8
     -- How far ahead "Later, for your other characters" looks (issue #57); the top shows all
-    controls.laterAhead = Stepper(panel, "Later, for other characters: up to", 25, ns.LATER_ALL or 300, 25,
+    controls.laterAhead = Saves(Stepper(panel, "Later, for other characters: up to", 25, ns.LATER_ALL or 300, 25,
         function() return db.laterAhead end, function(v) db.laterAhead = v end,
-        function(v) return v >= (ns.LATER_ALL or 300) and T("all") or ("+" .. v) end, 210)
+        function(v) return v >= (ns.LATER_ALL or 300) and T("all") or ("+" .. v) end, 210), "laterAhead")
+    controls.laterAhead.indent = 24
     controls.laterAhead:EnableMouse(true)
     controls.laterAhead:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -425,54 +361,266 @@ local function BuildPanel()
     end)
     controls.laterAhead:SetScript("OnLeave", GameTooltip_Hide)
     ns.SettingsLayout.laterAhead = controls.laterAhead
-    controls.unhide = Button(panel, "Show hidden recipes", 160, function()
-        wipe(db.ignored)
-        ns.Print(T("hidden recipes are back."))
+    controls.forNew = Saves(Checkbox(panel, "A character I haven't made yet",
+        "Every recipe of the professions you pick, including ones your characters know, since a new character won't.",
+        function() return db.forNew end, function(v) db.forNew = v; if v then watchOpen = true end end), "forNew")
+    controls.watchToggle = CreateFrame("Button", nil, panel)
+    controls.watchToggle:SetSize(200, 22)
+    controls.watchToggle.text = controls.watchToggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    controls.watchToggle.text:SetPoint("LEFT", 4, 0)
+    controls.watchToggle.text:SetWidth(200)
+    controls.watchToggle.text:SetJustifyH("LEFT")
+    controls.watchToggle.gap = 0
+    controls.watchToggle.indent = 24
+    controls.watchToggle:SetScript("OnClick", function()
+        watchOpen = not watchOpen
+        panel:Refresh()
     end)
-    -- (issue #59: the trainer window compares what a recipe makes with what you wear)
-    controls.compare = Checkbox(panel, "Recipes: compare with my gear",
-        "Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\".",
-        function() return db.recipeCompare end, function(v) db.recipeCompare = v end)
-    ns.SettingsLayout.compare = controls.compare
-    -- (issue #68, Jenology: drops anywhere in the zone, worth a detour to farm)
-    controls.zoneDrops = Checkbox(panel, "Recipe drops: the whole zone",
-        "Mobs anywhere in the zone that drop a recipe you can use, under \"Drops in this zone\" on the card, nearest first. They never pop the card up by themselves. Untick for only the mobs around you.",
-        function() return db.zoneDrops end, function(v) db.zoneDrops = v end)
-    ns.SettingsLayout.zoneDrops = controls.zoneDrops
-    -- (issue #73, under More options for room: a fresh price on a recipe nobody buys cost Paula her gold)
-    controls.resaleProven = Checkbox(panel, "Resale: only items I've seen sell",
-        "Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off.",
-        function() return db.resaleProven end, function(v) db.resaleProven = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    ns.SettingsLayout.resaleProven = controls.resaleProven
-    -- (issue #75, Paula, Dec 20: "the long scroll list is the issue")
-    controls.cardTabs = Checkbox(panel, "Card: tabs, one list at a time",
-        "A banner with the top thing to do here, and a tab for you, each of your characters, the mail, resale and later. Click one to see just its list. Untick for one long list.",
-        function() return db.cardTabs end, function(v) db.cardTabs = v; if ns.RefreshCard then ns.RefreshCard() end end)
-    ns.SettingsLayout.cardTabs = controls.cardTabs
-    controls.forget = Button(panel, "Forget opened vendors", 170, function()
-        wipe(db.vendors); wipe(db.trainers)
-        ns.Print(T("forgot the vendors and trainers you opened. The built-in list is still there."))
+    controls.watchToggle:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(T("Professions for a new character"), 1, 1, 1)
+        GameTooltip:AddLine(T("Pick the professions your next character will have."), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
     end)
-    controls.unhide.gap, controls.forget.gap = 6, 4
-    adv = { advHeader, controls.english, controls.autoShowSoon, controls.autoShowGray, controls.soundPinned,
-        controls.minimap, controls.keepPill, controls.collapse, controls.showLow, controls.low,
-        controls.laterAhead, controls.compare, controls.zoneDrops, controls.resaleProven, controls.cardTabs, controls.unhide, controls.forget }
-    -- what More options takes the place of
-    local basic = { controls.soon, controls.soonSuffix }
-    for _, c in ipairs(leftList) do basic[#basic + 1] = c end
+    controls.watchToggle:SetScript("OnLeave", GameTooltip_Hide)
 
-    -- Credits (foreverdb.net asks for this line wherever its data is used)
-    local credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    credits:SetPoint("BOTTOMLEFT", 16, 12)
-    credits:SetJustifyH("LEFT")
-    -- Two lines, each must fit: the tests keep them within CREDITS_MAX characters
-    credits:SetText(ns.CREDITS)
-    local credits2 = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    credits2:SetPoint("BOTTOMLEFT", credits, "TOPLEFT", 0, 2)
-    credits2:SetJustifyH("LEFT")
-    credits2:SetText(ns.CREDITS2)
+    ---------------------------------------------------------------------------
+    -- Selling: help me make gold
+    controls.margin = Saves(Checkbox(panel, "Auction margin (with Auctionator)",
+        "On vendor recipes that don't bind: what they sell for on the auction house, and what you'd make after the 5% cut. Uses Auctionator's last scan; only shown when there's a gain.",
+        function() return db.showMargin end, function(v) db.showMargin = v end), "showMargin")
+    controls.forSale = Saves(Checkbox(panel, "Selling on the auction house",
+        "Vendor recipes from any profession that you could buy here and resell, after the 5% cut. Needs Auctionator's prices.",
+        function() return db.forSale end, function(v) db.forSale = v end), "forSale")
+    controls.saleMin = Saves(Stepper(panel, "at least", 10, 1000, 10,
+        function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
+        function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, 80), "saleMin")
+    controls.saleMin.indent = 24
+    ns.SettingsLayout.saleMin = controls.saleMin
+    -- (issue #33: one old price told Paula to buy six that all expired)
+    controls.resaleCheck = Saves(Checkbox(panel, "Check price age and my sales",
+        "Resale advice counts only a recent price, stops when your last auctions of a recipe expired unsold, and says what you already have instead of \"buy more\".",
+        function() return db.resaleCheck end, function(v) db.resaleCheck = v; if ns.RefreshCard then ns.RefreshCard() end end), "resaleCheck")
+    controls.resaleCheck.indent = 24
+    ns.SettingsLayout.resaleCheck = controls.resaleCheck
+    -- (issue #73: a fresh price on a recipe nobody buys cost Paula her gold)
+    controls.resaleProven = Saves(Checkbox(panel, "Only items I've seen sell",
+        "Recipes count as worth reselling only once one of your characters has sold one. Until then the card says what it's listed at, and \"try one first\" if you turn this off.",
+        function() return db.resaleProven end, function(v) db.resaleProven = v; if ns.RefreshCard then ns.RefreshCard() end end), "resaleProven")
+    controls.resaleProven.indent = 24
+    ns.SettingsLayout.resaleProven = controls.resaleProven
+    controls.needsAuctionator = CreateFrame("Frame", nil, panel)
+    controls.needsAuctionator:SetSize(200, 14)
+    controls.needsAuctionator.text = controls.needsAuctionator:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    controls.needsAuctionator.text:SetPoint("LEFT")
+    Word(controls.needsAuctionator.text, "needs the Auctionator addon")
+    controls.needsAuctionator.indent = 28
+    controls.needsAuctionator.gap = -4
+
+    ---------------------------------------------------------------------------
+    -- Look: how the card looks
+    -- (issue #75, Paula, Dec 20: "the long scroll list is the issue")
+    controls.cardTabs = Saves(Checkbox(panel, "Card: tabs, one list at a time",
+        "A banner with the top thing to do here, and a tab for you, each of your characters, the mail, selling and later. Click one to see just its list. Untick for one long list.",
+        function() return db.cardTabs end, function(v) db.cardTabs = v; if ns.RefreshCard then ns.RefreshCard() end end), "cardTabs")
+    ns.SettingsLayout.cardTabs = controls.cardTabs
+    controls.compact = Saves(Checkbox(panel, "Compact card: a slim bar, lists on a click",
+        "The card arrives as one slim line with a button per category (recipes, mail). Click one to open just that list.",
+        function() return db.compactCard end, function(v) db.compactCard = v; if ns.RefreshCard then ns.RefreshCard() end end), "compactCard")
+    controls.style = Saves(Checkbox(panel, "Forever-style frame (the game's gold border)",
+        "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
+        function() return db.cardStyle == "forever" end,
+        function(v) db.cardStyle = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end), "cardStyle")
+    controls.collection = Saves(Checkbox(panel, "How much of each profession I've collected",
+        "On each profession heading: a thin bar and \"42 of 118\", out of the recipes found so far. Under your other characters' sections, it's theirs.",
+        function() return db.showCollection end, function(v) db.showCollection = v; if ns.RefreshCard then ns.RefreshCard() end end), "showCollection")
+    controls.makes = Saves(Checkbox(panel, "Recipes: show what they make",
+        "Pointing at a recipe shows its tooltip with the reagents, and what it makes in a second tooltip beside it, like the trainer window. Rows for recipes you train wear the icon of what they make. Untick for the recipe's tooltip alone and a plain scroll.",
+        function() return db.trainerMakes end, function(v) db.trainerMakes = v; if ns.RefreshCard then ns.RefreshCard() end end), "trainerMakes")
+    ns.SettingsLayout.makes = controls.makes
+    -- (issue #59: the trainer window compares what a recipe makes with what you wear)
+    controls.compare = Saves(Checkbox(panel, "Recipes: compare with my gear",
+        "Pointing at a recipe that makes something you can wear also shows what you're wearing in that slot, like the trainer window. Needs \"Recipes: show what they make\".",
+        function() return db.recipeCompare end, function(v) db.recipeCompare = v end), "recipeCompare")
+    controls.compare.indent = 24
+    ns.SettingsLayout.compare = controls.compare
+    -- The Collections journal (issue #15)
+    controls.uncollected = Saves(Checkbox(panel, "Collections: show what I haven't collected",
+        "Mounts, pets, toys and appearances: the journal shows the ones you don't have yet too, not only your own. Learned from Uncollected by Brandon Birkholz.",
+        function() return db.showUncollected and not ns.Collections.SteppedAside() end,
+        function(v) db.showUncollected = v; ns.Guard("collections setting", ns.Collections.SettingChanged) end), "showUncollected")
+    ns.SettingsLayout.uncollected = controls.uncollected
+    -- Our own words in English on a translated client (issue #43): shown only when there is a
+    -- translation, at the end of its section, so English clients see no gap
+    controls.english = Saves(Checkbox(panel, "Show it in English",
+        "One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language.",
+        function() return db.english end, function(v) db.english = v; if ns.RefreshCard then ns.RefreshCard() end end), "english")
+    ns.SettingsLayout.english = controls.english
+
+    ---------------------------------------------------------------------------
+    -- Help: getting started, a bug, credits
+    controls.welcome = Button(panel, "Getting started", 150, function() ns.ShowWelcome() end)
+    controls.welcome.indent = 4
+    controls.bug = Button(panel, "Report a bug", 150, function() ns.ShowBugReport() end)
+    controls.bug:SetPoint("LEFT", controls.welcome, "RIGHT", 6, 0)
+    controls.subtitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    controls.subtitle:SetJustifyH("LEFT")
+    controls.subtitle.Load = function(self)
+        self:SetText(T("Pops up when you arrive somewhere with something for you.") .. "  v" .. ns.VERSION)
+    end
+    controls.subtitle.gap = 14
+    -- Credits (foreverdb.net asks for this line wherever its data is used); they wrap to the page
+    controls.credits = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    controls.credits:SetJustifyH("LEFT")
+    controls.credits:SetText(ns.CREDITS)
+    controls.credits.gap = 10
+    controls.credits2 = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    controls.credits2:SetJustifyH("LEFT")
+    controls.credits2:SetText(ns.CREDITS2)
+    controls.credits2.gap = 4
+
+    -- Preview the card: in the top corner, on every section
+    controls.preview = Button(panel, "Preview the card", 140, function() ns.ShowDemo() end)
+    controls.preview:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -16)
+    controls.preview.everywhere = true
+    ns.SettingsLayout.controls = controls   -- (tests: every control, in every language)
+
+    ---------------------------------------------------------------------------
+    -- The row of section icons, built the same way as the card's tabs (ns.IconTab)
+    local sectionButtons = {}
+    for i, def in ipairs(SECTIONS) do
+        local b = ns.IconTab.Create(panel)
+        b.def = def
+        b.label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
+        b.label:SetJustifyH("CENTER")
+        b.label:SetWordWrap(false)
+        Word(b.label, def.name)
+        b:SetScript("OnClick", function(self)
+            section = self.def.key
+            panel:Refresh()
+        end)
+        b:SetScript("OnEnter", function(self)
+            ns.IconTab.Tip(self, T(self.def.name), T(self.def.tip), T("Click to open"))
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        sectionButtons[i] = b
+    end
+    ns.SettingsLayout.sectionButtons = sectionButtons
+    local rule = panel:CreateTexture(nil, "ARTWORK")
+    rule:SetColorTexture(1, 1, 1, 0.12)
+    rule:SetHeight(1)
+    local sectionTitle = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    sectionTitle:SetPoint("TOPLEFT", panel, "TOPLEFT", LEFT_X, SECTION_Y)
+    sectionTitle:SetJustifyH("LEFT")
+    sectionTitle:SetWordWrap(false)
+    local sectionLine = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sectionLine:SetPoint("TOPLEFT", sectionTitle, "BOTTOMLEFT", 0, -4)
+    sectionLine:SetJustifyH("LEFT")
+    sectionLine:SetWordWrap(false)
+
+    local sectionOf = {}
+    for _, def in ipairs(SECTIONS) do
+        for _, name in ipairs(def.controls) do sectionOf[name] = def.key end
+    end
+
+    -- Each section's options, in order, with the ones that depend on others
+    local function Build(key, W)
+        local list = {}
+        local function Add(c) c:Show(); list[#list + 1] = c end
+        if key == "popups" then
+            Add(controls.autoShow); Add(controls.sound); Add(controls.soundPinned)
+            Add(controls.hideInCombat); Add(controls.autoShowSoon); Add(controls.autoShowGray)
+            Add(controls.keepPill); Add(controls.collapse)
+            Add(controls.key)
+            controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
+            Add(controls.minimap)
+        elseif key == "recipes" then
+            Add(controls.npcs); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
+            Add(controls.showSoon); controls.soon:Show(); controls.soonSuffix:Show()
+            Add(controls.showLow); Add(controls.low)
+            Add(controls.unhide); controls.forget:Show()
+        elseif key == "characters" then
+            -- Your professions (with the picks open, they take this space)
+            local profs = ns.Professions()
+            local names = {}
+            for name in pairs(profs) do names[#names + 1] = name end
+            table.sort(names)
+            if watchOpen and db.forNew then names = {} end
+            if #names > 0 then Add(controls.profHeader) end
+            for i, name in ipairs(names) do
+                local box = profBoxes[i]
+                if not box then
+                    box = Checkbox(panel, "", nil, function() return true end, function() end)   -- (the game's name, set below)
+                    profBoxes[i] = box
+                end
+                box.label:SetText(string.format("%s  |cff9d9d9d%d|r%s", name, profs[name].rank,
+                    (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or ("  |cffffb347" .. T("(open it once)") .. "|r")))
+                box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil; CardFollows() end)
+                box:SetChecked(not db.profOff[name])
+                Add(box)
+            end
+            Add(controls.alts); Add(controls.laterAhead)
+            controls.alts.gap = #names > 0 and 8 or 1
+            Add(controls.forNew)
+            if db.forNew then
+                local picked = 0
+                for _, name in ipairs(WATCHABLE) do if db.watchProfs[name] then picked = picked + 1 end end
+                controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. T("Professions")
+                    .. (picked > 0 and string.format("  |cff9d9d9d(%d)|r", picked) or ("  |cffffb347" .. T("(pick some)") .. "|r")))
+                Add(controls.watchToggle)
+                if watchOpen then
+                    for i, name in ipairs(WATCHABLE) do
+                        local box = watchBoxes[i]
+                        if not box then
+                            box = Checkbox(panel, "", nil, function() return true end, function() end)
+                            box:SetSize(22, 22)   -- a little smaller: nine of them fit under the toggle
+                            watchBoxes[i] = box
+                        end
+                        box.label:SetText(T(name))   -- (saved by its English name)
+                        box.indent = 24
+                        box:SetScript("OnClick", function(b)
+                            db.watchProfs[name] = b:GetChecked() or nil
+                            panel:Refresh()          -- the count next to "Professions"
+                            CardFollows()
+                        end)
+                        box:SetChecked(db.watchProfs[name] and true or false)
+                        Add(box)
+                    end
+                end
+            end
+        elseif key == "selling" then
+            local hasPrices = Auctionator and Auctionator.API and true or false
+            Add(controls.margin); Add(controls.forSale)
+            controls.forSale:SetEnabled(hasPrices)
+            -- (said on a line of its own: next to the label it ran past the column)
+            if not hasPrices then Add(controls.needsAuctionator) end
+            if db.forSale and hasPrices then Add(controls.saleMin) end
+            if hasPrices then Add(controls.resaleCheck) end
+            Add(controls.resaleProven)
+            controls.resaleProven:SetEnabled(hasPrices)   -- (needs its prices)
+        elseif key == "look" then
+            Add(controls.cardTabs); Add(controls.compact); Add(controls.style); Add(controls.collection)
+            Add(controls.makes); Add(controls.compare); Add(controls.uncollected)
+            if ns.Locale.Translated() or db.english == true then Add(controls.english) end
+        elseif key == "help" then
+            Add(controls.welcome); controls.bug:Show()
+            Add(controls.subtitle)
+            for _, fs in ipairs({ controls.subtitle, controls.credits, controls.credits2 }) do
+                fs:SetWidth(W - 2 * LEFT_X)
+                fs:SetWordWrap(true)
+            end
+            Add(controls.credits); Add(controls.credits2)
+        end
+        return list
+    end
 
     function panel:Refresh()
+        -- the room the game gives the page, read every time (on show and when it changes size)
+        local W, H = self:GetWidth() or 0, self:GetHeight() or 0
+        if W < 100 then W = DEFAULT_W end
+        if H < 100 then H = DEFAULT_H end
+        ns.SettingsLayout.pageWidth, ns.SettingsLayout.pageHeight = W, H
         for _, w in ipairs(words) do w[1]:SetText(T(w[2])) end
         for _, c in pairs(controls) do if c.Load then c:Load() end end
         controls.soon:SetEnabledState(db.showSoon)
@@ -482,129 +630,57 @@ local function BuildPanel()
         controls.autoShowGray:SetEnabled(db.autoShow)
         controls.soundPinned:SetEnabled(db.autoShow and db.sound)
         controls.compare:SetEnabled(db.trainerMakes)
-        controls.resaleProven:SetEnabled(Auctionator and Auctionator.API and true or false)   -- (needs its prices)
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
         controls.uncollected.label:SetText(aside and T("Collections: the %s addon handles it", aside)
             or T("Collections: show what I haven't collected"))
         controls.uncollected:SetEnabled(not aside)
-        for _, c in ipairs(basic) do c:SetShown(not advOpen) end
-        for _, c in ipairs(adv) do c:SetShown(advOpen) end
-        controls.english:SetShown(advOpen and (ns.Locale.Translated() or db.english == true))
-        -- (in one column from the top: "Show it in English" only on translated clients, so
-        -- English clients see no gap)
-        local advList = {}
-        for _, c in ipairs(adv) do if c:IsShown() then advList[#advList + 1] = c end end
-        Stack(advList, self, LEFT_X, TOP_Y, 1, RIGHT_X - LEFT_X - 16)
-        ns.SettingsLayout.advList = advList
-        controls.more:SetText(T(advOpen and "Fewer options" or "More options"))
 
-        -- Your professions
-        local profs = ns.Professions()
-        local names = {}
-        for name in pairs(profs) do names[#names + 1] = name end
-        table.sort(names)
+        -- the section icons, spread over the page's width, the open one framed in gold
+        local slot = math.min(96, math.floor((W - 2 * LEFT_X) / #SECTIONS))
+        for i, b in ipairs(sectionButtons) do
+            local def = b.def
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", panel, "TOPLEFT", LEFT_X + (i - 1) * slot + (slot - ns.IconTab.SIZE) / 2, ROW_Y)
+            ns.IconTab.Look(b, def.portrait and ns.PortraitIcon(ns.me)
+                or def.icon or ns.TAB_ICON[def.cardIcon],
+                def.key == section, false)
+            b.label:SetWidth(slot - 4)
+            b:Show()
+        end
+        rule:ClearAllPoints()
+        rule:SetPoint("TOPLEFT", panel, "TOPLEFT", LEFT_X, SECTION_Y + 8)
+        rule:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -LEFT_X, SECTION_Y + 8)
+        local def
+        for _, d in ipairs(SECTIONS) do if d.key == section then def = d end end
+        sectionTitle:SetText(T(def.name))
+        sectionTitle:SetWidth(W - 2 * LEFT_X)
+        sectionLine:SetText(T(def.line))
+        sectionLine:SetWidth(W - 2 * LEFT_X)
+
+        -- only the open section's options
+        for name, c in pairs(controls) do if c.everywhere then c:Show() else c:Hide() end end
         for _, box in ipairs(profBoxes) do box:Hide() end
-        local list = {}
-        -- with the watch list open, it takes this space (the settings page has room for one list)
-        if watchOpen and db.forNew then names = {} end
-        -- the heading only over a list (it showed empty while the picks took its place)
-        self.profHeader:SetShown(#names > 0)
-        if #names > 0 then list[1] = self.profHeader end
-        for i, name in ipairs(names) do
-            local box = profBoxes[i]
-            if not box then
-                box = Checkbox(self, "", nil, function() return true end, function() end)   -- (the game's name, set below)
-                profBoxes[i] = box
-            end
-            box.label:SetText(string.format("%s  |cff9d9d9d%d|r%s", name, profs[name].rank,
-                (ns.me.knownProf[name] or ns.NO_WINDOW[name]) and "" or ("  |cffffb347" .. T("(open it once)") .. "|r")))
-            box:SetScript("OnClick", function(b) db.profOff[name] = not b:GetChecked() or nil; CardFollows() end)
-            box:SetChecked(not db.profOff[name])
-            box:Show()
-            list[#list + 1] = box
-        end
-
-        -- Recipes for someone else, by reason
         for _, box in ipairs(watchBoxes) do box:Hide() end
-        list[#list + 1] = self.forHeader
-        controls.alts:Load(); controls.alts:Show(); list[#list + 1] = controls.alts
-        controls.forNew:Load(); controls.forNew:Show(); list[#list + 1] = controls.forNew
-        if db.forNew then
-            local picked = 0
-            for _, name in ipairs(WATCHABLE) do if db.watchProfs[name] then picked = picked + 1 end end
-            controls.watchToggle.text:SetText((watchOpen and "- " or "+ ") .. T("Professions")
-                .. (picked > 0 and string.format("  |cff9d9d9d(%d)|r", picked) or ("  |cffffb347" .. T("(pick some)") .. "|r")))
-            controls.watchToggle.text:SetWidth(200)
-            controls.watchToggle.text:SetJustifyH("LEFT")
-            controls.watchToggle:SetWidth(200)
-            controls.watchToggle.gap = 0
-            controls.watchToggle.indent = 24
-            controls.watchToggle:Show()
-            list[#list + 1] = controls.watchToggle
-            if watchOpen then
-                for i, name in ipairs(WATCHABLE) do
-                    local box = watchBoxes[i]
-                    if not box then
-                        box = Checkbox(self, "", nil, function() return true end, function() end)
-                        box:SetSize(22, 22)   -- a little smaller: nine of them have to fit above "Shortcut"
-                        watchBoxes[i] = box
-                    end
-                    box.label:SetText(T(name))   -- (saved by its English name)
-                    box.indent = 24
-                    box:SetScript("OnClick", function(b)
-                        db.watchProfs[name] = b:GetChecked() or nil
-                        self:Refresh()          -- the count next to "Professions"
-                        CardFollows()
-                    end)
-                    box:SetChecked(db.watchProfs[name] and true or false)
-                    box:Show()
-                    list[#list + 1] = box
-                end
-            end
-        else
-            controls.watchToggle:Hide()
-        end
-        controls.forSale:Load(); controls.forSale:Show(); list[#list + 1] = controls.forSale
-        local hasPrices = Auctionator and Auctionator.API and true or false
-        controls.forSale:SetEnabled(hasPrices)
-        controls.forSale.label:SetText(T("Selling on the auction house"))
-        -- (said on a line of its own: next to the label it ran past the column)
-        if not hasPrices then
-            controls.needsAuctionator:Show(); controls.needsAuctionator.indent = 28; controls.needsAuctionator.gap = -4
-            list[#list + 1] = controls.needsAuctionator
-        else
-            controls.needsAuctionator:Hide()
-        end
-        if db.forSale and hasPrices then
-            controls.saleMin.Load(); controls.saleMin:Show(); controls.saleMin.indent = 24
-            list[#list + 1] = controls.saleMin
-        else
-            controls.saleMin:Hide()
-        end
-        if hasPrices then
-            controls.resaleCheck:Load(); controls.resaleCheck:Show(); controls.resaleCheck.indent = 24
-            list[#list + 1] = controls.resaleCheck
-        else
-            controls.resaleCheck:Hide()
-        end
-
-        -- The reopen key, under "Controller" when you play with one
-        local onPad = ns.Gamepad and ns.Gamepad.InUse()
-        self.keyHeader:SetText(T(onPad and "Controller" or "Shortcut"))
-        -- Always there, whatever else is open: the one place to change your reopen button
-        self.keyHeader:Show()
-        controls.key:Show()
-        controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
-        list[#list + 1] = self.keyHeader
-        list[#list + 1] = controls.key
-        Stack(list, self, RIGHT_X, TOP_Y, 1, RIGHT_WIDTH)
-        ns.SettingsLayout.rightList = list
+        local list = Build(section, W)
+        Stack(list, self, LEFT_X, CONTENT_Y, 1, W - 2 * LEFT_X)
+        ns.SettingsLayout.list = list
+        ns.SettingsLayout.section = section
     end
 
-    ns.SettingsLayout.OpenPicks = function() watchOpen, advOpen = true, false; panel:Refresh() end   -- (tests)
-    ns.SettingsLayout.SetOpen = function(watch, adv) watchOpen, advOpen = watch, adv; panel:Refresh() end
+    -- (tests) which section holds a control, and open one (picks: the new character's professions)
+    ns.SettingsLayout.SectionOf = function(control)
+        for name, c in pairs(controls) do if c == control then return sectionOf[name] end end
+    end
+    ns.SettingsLayout.Open = function(key, picks)
+        section = key or section
+        if picks ~= nil then watchOpen = picks and true or false end
+        panel:Refresh()
+    end
+    ns.SettingsLayout.OpenPicks = function() section = "characters"; watchOpen = true; panel:Refresh() end
     panel:SetScript("OnShow", function(self) self:Refresh() end)
+    -- the game resizes its settings window: lay the page out again for the new room
+    panel:SetScript("OnSizeChanged", function(self) if self:IsShown() then self:Refresh() end end)
     ns.panel = panel
 
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
@@ -624,7 +700,13 @@ local function OurCategoryShown()
     return panelShown and current ~= nil and current == ns.settingsCategory, current
 end
 
-function ns.OpenSettings()
+-- sectionKey (optional): the section to open on, such as "selling" from the card's Selling tab
+-- (issue #85); without one, the section you last had open
+function ns.OpenSettings(sectionKey)
+    if sectionKey then
+        for _, def in ipairs(SECTIONS) do if def.key == sectionKey then section = sectionKey end end
+        if panel and panel:IsShown() then panel:Refresh() end
+    end
     if InCombatLockdown and InCombatLockdown() then
         ns.Print(T("settings open after the fight."))
         return
