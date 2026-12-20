@@ -22,10 +22,16 @@ local openGroups = {}                -- variant groups you've opened ("Leggings:
 local compactTab                     -- compact card: nil (just the bar), "recipes" or "mail"
 local TABS_HEIGHT = 44               -- the row of category buttons under the compact bar
 local Layout                        -- defined below; the card's buttons call it
+local shownList                     -- the rows the open list shows (tabbed card: the open tab's)
 -- Headings that start folded until you open one: "Later" and "Drops in this zone" (#68), so a
 -- long list for another day or a farm doesn't crowd what's here now
 local START_FOLDED = { later = true, zone = true }
-function ns.StartsFolded(key) return START_FOLDED[tostring(key):match("^(%a+):") or ""] or false end
+local laterTabOpen = false            -- the tabbed card's Later tab is open: you opened it on purpose (#75)
+function ns.StartsFolded(key)
+    local kind = tostring(key):match("^(%a+):") or ""
+    if laterTabOpen and kind == "later" then return false end
+    return START_FOLDED[kind] or false
+end
 local lastItems, lastDrawn = {}, {}  -- what the last layout could show, and what it drew (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
 
@@ -922,6 +928,22 @@ local function Build()
     card.close:SetPoint("TOPRIGHT", -3, -3)
     card.close:SetScript("OnClick", function() ns.HideAll() end)
 
+    -- the tabbed card's banner: a waypoint to its top thing to do (#75)
+    card.bannerWay = CreateFrame("Button", nil, card)
+    card.bannerWay:SetSize(18, 18)
+    card.bannerWay:SetPoint("RIGHT", card.close, "LEFT", -2, 0)
+    card.bannerWay:SetNormalTexture("Interface\\Icons\\INV_Misc_Map02")
+    card.bannerWay:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    card.bannerWay:SetScript("OnClick", function(self) if self.errand then ns.Waypoint(self.errand) end end)
+    card.bannerWay:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(ns.T("Waypoint to %s", self.errand and self.errand.who or "?"), 1, 1, 1)
+        if card.titleFull then GameTooltip:AddLine(card.titleFull, 0.8, 0.8, 0.8, true) end
+        GameTooltip:Show()
+    end)
+    card.bannerWay:SetScript("OnLeave", GameTooltip_Hide)
+    card.bannerWay:Hide()
+
     card.gear = CreateFrame("Button", nil, card)
     card.gear:SetSize(16, 16)
     card.gear:SetPoint("RIGHT", card.close, "LEFT", -2, 0)
@@ -1163,6 +1185,273 @@ local function GroupVariants(entries)
     return out
 end
 
+---------------------------------------------------------------------------
+-- The tabbed card (issue #75, Paula, Dec 20: "the long scroll list is the issue"). A banner with
+-- the top thing to do here, a row of icon tabs (you, each character with something here, the
+-- mail, resale, later, the Collections journal, settings) and one open list: the selected tab's.
+-- It changes how the card is laid out, not what it knows: every row lands under exactly one tab.
+---------------------------------------------------------------------------
+
+local MAX_ALT_TABS = 3   -- the alts with the most here get their own tab; the rest share one
+local TAB_ICON = {
+    others = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
+    new = "Interface\\Icons\\INV_Misc_QuestionMark",
+    mail = "Interface\\Icons\\INV_Letter_15",
+    sale = "Interface\\Icons\\INV_Misc_Coin_02",
+    later = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    collections = "Interface\\Icons\\INV_Misc_Book_09",
+    settings = "Interface\\Icons\\INV_Misc_Gear_01",
+}
+ns.BANNER_ICON = "Interface\\Icons\\INV_Misc_Map_01"
+ns.PORTRAIT_FALLBACK = "Interface\\CharacterFrame\\TempPortrait"
+-- the game's race tokens, as its achievement portraits name them
+local RACE_ART = { Human = "Human", Dwarf = "Dwarf", Gnome = "Gnome", NightElf = "Nightelf", Orc = "Orc",
+    Tauren = "Tauren", Troll = "Troll", Scourge = "Undead", Undead = "Undead", BloodElf = "Bloodelf", Draenei = "Draenei" }
+
+-- A character's portrait icon from their race and gender, or the game's blank portrait
+function ns.PortraitIcon(char)
+    local race = char and RACE_ART[char.race or ""]
+    local sex = char and ((char.sex == 3 and "Female") or (char.sex == 2 and "Male"))
+    if race and sex then return "Interface\\Icons\\Achievement_Character_" .. race .. "_" .. sex end
+    return ns.PORTRAIT_FALLBACK
+end
+
+-- Which tab a row belongs to: "me", "alt" (with the character's key and name), "new", "mail",
+-- "sale" or "later". The same order the card's sections use, with the mail first.
+function ns.TabOf(e)
+    if e.mailed or e.kind == "mail" then return "mail" end
+    if e.later then return "later" end
+    if e.sale then return "sale" end
+    if e.newChar then return "new" end
+    if e.forAlt then
+        local a = e.alts and e.alts[1]
+        local name = (a and a.name) or e.forAlt
+        return "alt", (a and a.key) or ("name:" .. tostring(name)), name
+    end
+    return "me"
+end
+
+local function T(text, ...) return ns.T and ns.T(text, ...) or (select("#", ...) > 0 and string.format(text, ...) or text) end
+local function N(n, one, many, ...) if n == 1 then return T(one, ...) end return T(many, n, ...) end
+
+local function MyName()
+    local name = UnitName and ns.Clean and ns.Clean(UnitName("player"))
+    return (type(name) == "string" and name ~= "") and name or (ns.me and ns.me.name) or T("You")
+end
+
+-- The tabs for a list, in order, each { key, kind, name, icon, entries, tip }. Tabs with
+-- nothing in them are there too (shown = false), except Collections and Settings, always shown.
+function ns.CardTabs(list)
+    local tabs, byAlt, alts = {}, {}, {}
+    local me = { key = "me", kind = "me", name = MyName(), portrait = true, entries = {} }
+    local others = { key = "others", kind = "others", name = T("Other characters"), icon = TAB_ICON.others, entries = {} }
+    local bucket = {
+        new = { key = "new", kind = "new", name = T("A new character"), icon = TAB_ICON.new, entries = {} },
+        mail = { key = "mail", kind = "mail", name = T("In the mail"), icon = TAB_ICON.mail, entries = {} },
+        sale = { key = "sale", kind = "sale", name = T("To resell"), icon = TAB_ICON.sale, entries = {} },
+        later = { key = "later", kind = "later", name = T("Later"), icon = TAB_ICON.later, entries = {} },
+    }
+    for _, e in ipairs(list or {}) do
+        local kind, charKey, name = ns.TabOf(e)
+        if kind == "me" then
+            me.entries[#me.entries + 1] = e
+        elseif kind == "alt" then
+            local a = byAlt[charKey]
+            if not a then
+                local char = ns.CharByKey and ns.CharByKey(charKey)
+                a = { key = "alt:" .. charKey, kind = "alt", charKey = charKey, name = name, icon = ns.PortraitIcon(char), entries = {} }
+                byAlt[charKey] = a
+                alts[#alts + 1] = a
+            end
+            a.entries[#a.entries + 1] = e
+        else
+            bucket[kind].entries[#bucket[kind].entries + 1] = e
+        end
+    end
+    -- the alts with the most here first; the ones past the limit share "Other characters"
+    table.sort(alts, function(a, b)
+        if #a.entries ~= #b.entries then return #a.entries > #b.entries end
+        if tostring(a.name) ~= tostring(b.name) then return tostring(a.name) < tostring(b.name) end
+        return a.key < b.key
+    end)
+    local own = {}
+    for i, a in ipairs(alts) do if i <= MAX_ALT_TABS then own[a.charKey] = true end end
+    if #alts > MAX_ALT_TABS then
+        for _, e in ipairs(list or {}) do   -- (in the list's order: best first)
+            local kind, charKey = ns.TabOf(e)
+            if kind == "alt" and not own[charKey] then others.entries[#others.entries + 1] = e end
+        end
+    end
+    tabs[1] = me
+    for i = 1, math.min(#alts, MAX_ALT_TABS) do tabs[#tabs + 1] = alts[i] end
+    tabs[#tabs + 1] = others
+    for _, k in ipairs({ "new", "mail", "sale", "later" }) do tabs[#tabs + 1] = bucket[k] end
+    tabs[#tabs + 1] = { key = "collections", kind = "collections", name = T("Collections"), icon = TAB_ICON.collections, always = true }
+    tabs[#tabs + 1] = { key = "settings", kind = "settings", name = T("Settings"), icon = TAB_ICON.settings, always = true }
+    for _, t in ipairs(tabs) do
+        local n = t.entries and #t.entries or 0
+        t.count = n
+        t.shown = t.always or n > 0
+        -- one plain line on what's in it
+        if t.kind == "me" or t.kind == "alt" then t.tip = N(n, "1 recipe for %s here", "%d recipes for %s here", t.name)
+        elseif t.kind == "others" then t.tip = N(n, "1 recipe for your other characters", "%d recipes for your other characters")
+        elseif t.kind == "new" then t.tip = N(n, "1 recipe for a character you haven't made yet", "%d recipes for a character you haven't made yet")
+        elseif t.kind == "mail" then t.tip = N(n, "1 recipe in the mail, waiting to be learned", "%d recipes in the mail, waiting to be learned")
+        elseif t.kind == "sale" then t.tip = N(n, "1 recipe to buy here and resell", "%d recipes to buy here and resell")
+        elseif t.kind == "later" then t.tip = N(n, "1 recipe your characters can learn after a few more skill points", "%d recipes your characters can learn after a few more skill points")
+        elseif t.kind == "collections" then t.tip = T("What you haven't collected yet, in the game's Collections journal")
+        else t.tip = T("One More Thing's settings") end
+    end
+    return tabs
+end
+
+-- The tab that opens by default: yours, or the first one with something in it
+function ns.DefaultTab(tabs)
+    if tabs[1] and tabs[1].count > 0 then return tabs[1].key end
+    for _, t in ipairs(tabs) do if t.entries and t.count > 0 then return t.key end end
+end
+
+-- The banner's line: the top thing to do here ("Kendor Kabonka has 2 Cooking recipes for you")
+function ns.TopAction(tabs)
+    local tab
+    for _, t in ipairs(tabs) do if t.entries and t.count > 0 then tab = t break end end
+    if not tab then return nil end
+    local top = tab.entries[1]
+    if tab.kind == "mail" or top.kind == "mail" then
+        return N(tab.count, "1 recipe in the mail, waiting to be learned", "%d recipes in the mail, waiting to be learned"), top
+    end
+    local n = 0
+    for _, e in ipairs(tab.entries) do if e.who == top.who and e.prof == top.prof then n = n + 1 end end
+    local who, prof = top.who or "?", top.prof or ""
+    if tab.kind == "me" then
+        if n == 1 then return T("%s has 1 %s recipe for you", who, prof), top end
+        return T("%s has %d %s recipes for you", who, n, prof), top
+    elseif tab.kind == "alt" then
+        if n == 1 then return T("%s has 1 %s recipe for %s", who, prof, tab.name), top end
+        return T("%s has %d %s recipes for %s", who, n, prof, tab.name), top
+    elseif tab.kind == "others" then
+        local a = top.alts and top.alts[1]
+        local name = (a and a.name) or top.forAlt or ""
+        if n == 1 then return T("%s has 1 %s recipe for %s", who, prof, name), top end
+        return T("%s has %d %s recipes for %s", who, n, prof, name), top
+    elseif tab.kind == "new" then
+        if n == 1 then return T("%s has 1 %s recipe for a new character", who, prof), top end
+        return T("%s has %d %s recipes for a new character", who, n, prof), top
+    elseif tab.kind == "sale" then
+        if n == 1 then return T("%s has 1 %s recipe to resell", who, prof), top end
+        return T("%s has %d %s recipes to resell", who, n, prof), top
+    end
+    if n == 1 then return T("%s has 1 %s recipe for later", who, prof), top end
+    return T("%s has %d %s recipes for later", who, n, prof), top
+end
+
+-- The Collections journal, from its tab: the game's own toggle, guarded (it isn't in every client)
+function ns.OpenCollections()
+    if InCombatLockdown and InCombatLockdown() then
+        ns.Print(T("the Collections journal opens after the fight."))
+        return false
+    end
+    if ToggleCollectionsJournal and pcall(ToggleCollectionsJournal) then return true end
+    if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_Collections") end
+    local journal = _G.CollectionsJournal
+    if journal and journal.Show and pcall(journal.Show, journal) then return true end
+    ns.Print(T("the Collections journal isn't available here."))
+    return false
+end
+
+local cardTab                         -- the tabbed card's open tab (nil: the default one)
+local ctabs = {}                      -- its tab buttons
+local lastCardTabs = {}
+local function GetCardTab(index)
+    local tab = ctabs[index]
+    if tab then return tab end
+    tab = CreateFrame("Button", nil, card)
+    tab:SetSize(32, 32)
+    tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    -- the player's own face (SetPortraitTexture), over the icon
+    tab.portrait = tab:CreateTexture(nil, "ARTWORK")
+    tab.portrait:SetAllPoints()
+    tab.portrait:Hide()
+    tab.border = tab:CreateTexture(nil, "OVERLAY")
+    tab.border:SetPoint("TOPLEFT", -2, 2)
+    tab.border:SetPoint("BOTTOMRIGHT", 2, -2)
+    tab.border:SetColorTexture(1, 0.82, 0, 0.35)
+    tab.border:Hide()
+    tab.count = tab:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    tab.count:SetPoint("BOTTOMRIGHT", 4, -2)
+    tab:SetScript("OnClick", function(self)
+        local def = self.def
+        if not def then return end
+        if def.kind == "settings" then ns.OpenSettings() return end
+        if def.kind == "collections" then ns.OpenCollections() return end
+        -- compact: the open tab closes again, back to the slim banner
+        if ns.db.compactCard and self.open then cardTab = "none" else cardTab = def.key end
+        expanded, offset = false, 0
+        Layout()
+    end)
+    tab:SetScript("OnEnter", function(self)
+        local def = self.def
+        if not def then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(def.name or "", 1, 1, 1)
+        if def.tip then GameTooltip:AddLine(def.tip, 0.8, 0.8, 0.8, true) end
+        GameTooltip:AddLine((self.open and ns.db.compactCard) and T("Click to close") or T("Click to open"), 0.5, 0.75, 1)
+        GameTooltip:Show()
+    end)
+    tab:SetScript("OnLeave", GameTooltip_Hide)
+    ctabs[index] = tab
+    return tab
+end
+
+-- Lays out the banner and the tabs; returns the open tab's rows (or nil: just the banner)
+local function LayoutTabs(tabs, headExtra)
+    lastCardTabs = tabs
+    local byKey = {}
+    for _, t in ipairs(tabs) do byKey[t.key] = t end
+    -- the open tab: the one you picked while it still has something, else the default
+    local open
+    if cardTab == "none" and ns.db.compactCard then
+        open = nil
+    elseif cardTab and byKey[cardTab] and byKey[cardTab].count > 0 then
+        open = cardTab
+    elseif not ns.db.compactCard then
+        open = ns.DefaultTab(tabs)
+    end
+    if cardTab ~= "none" then cardTab = open end
+    local shown = {}
+    for _, t in ipairs(tabs) do if t.shown then shown[#shown + 1] = t end end
+    -- as many as there are, sized to fit the card's width
+    local step = math.min(42, math.floor((W() - 28 + 8) / math.max(1, #shown)))
+    local size = step - 8
+    for _, b in ipairs(ctabs) do b:Hide(); b.def = nil end
+    for i, t in ipairs(shown) do
+        local b = GetCardTab(i)
+        b.def, b.key, b.open = t, t.key, (t.key == open)
+        b:SetSize(size, size)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 14 + (i - 1) * step, -50 - headExtra)
+        b.iconPath = t.icon
+        b.portrait:Hide()
+        if t.portrait then
+            local ok = SetPortraitTexture and pcall(SetPortraitTexture, b.portrait, "player")
+            if ok then
+                b.portrait:Show()
+                b.iconPath = "portrait:player"
+                b:SetNormalTexture(ns.PORTRAIT_FALLBACK)
+            else
+                b.iconPath = ns.PortraitIcon(ns.me)
+                b:SetNormalTexture(b.iconPath)
+            end
+        else
+            b:SetNormalTexture(t.icon)
+        end
+        b.count:SetText((t.entries and t.count > 0) and tostring(t.count) or "")
+        b.border:SetShown(b.open)
+        b:Show()
+    end
+    return open and byKey[open].entries or nil, tabs, open
+end
+
 function Layout()  -- (the local declared at the top)
     card.inLayout = true
     for _, row in ipairs(rows) do row:Hide(); row.errand, row.variants = nil, nil end
@@ -1196,7 +1485,33 @@ function Layout()  -- (the local declared at the top)
     if zoneCount > 0 then summary = summary .. ", " .. zoneCount .. " to farm in this zone" end
     if saleCount > 0 then summary = summary .. ", " .. saleCount .. " to resell" end
     if laterCount > 0 then summary = summary .. ", " .. laterCount .. " for later" end
-    card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
+    -- the tabbed card's banner: who you are and how much is here for you, then the top thing to do
+    local tabbed = ns.db.cardTabs and true or false
+    local cardTabs, topAction
+    card.bannerWay:Hide()
+    if tabbed then
+        cardTabs = ns.CardTabs(currentList)
+        local mine = cardTabs[1].count
+        local name = MyName()
+        local title = (mine == 0 and T("%s: nothing for you here", name)) or (mine == 1 and T("%s: 1 thing here", name))
+            or T("%s: %d things here", name, mine)
+        card.icon:SetTexture(ns.BANNER_ICON)
+        local action
+        action, topAction = ns.TopAction(cardTabs)
+        -- (the title shares its line with the waypoint, fold and close buttons)
+        card.title:SetText(title)
+        card.titleFull = ns.FitText(card.title, title, W() - 40 - 74) and title or nil
+        card.subtitle:SetText(action or "")
+        if topAction and topAction.mapID and topAction.x and topAction.y then
+            card.bannerWay.errand = topAction
+            card.bannerWay:Show()
+        end
+    else
+        card.icon:SetTexture(ns.ICON)
+        card.title:SetText("One more thing")
+        card.titleFull = nil
+        card.subtitle:SetText((currentZone or "Here") .. "  ·  " .. summary)
+    end
     -- a long summary wraps to a second line inside the card, and the list moves down to fit
     -- (it ran past the edge in Stormwind, Dec 13). The title starts 40 in; the gear and close
     -- buttons take the top right, but the second line sits below them.
@@ -1214,9 +1529,21 @@ function Layout()  -- (the local declared at the top)
     local full = currentList
     local list = full
     for _, tab in ipairs(card.tabs) do tab:Hide() end
+    for _, b in ipairs(ctabs) do b:Hide() end
     card.tabGear:Hide()
-    card.gear:SetShown(not compact)
-    if compact then
+    card.gear:SetShown(not compact and not tabbed)
+    local openTab
+    if tabbed then
+        -- one list at a time: the open tab's (issue #75)
+        local entries
+        entries, _, openTab = LayoutTabs(cardTabs, headExtra)
+        list = entries or {}
+        compact = true    -- (the list sits under the row of tabs)
+    end
+    laterTabOpen = (tabbed and openTab == "later") and true or false
+    if tabbed then
+        -- (laid out above)
+    elseif compact then
         local recipes, mail = {}, {}
         for _, e in ipairs(full) do
             if e.mailed or e.kind == "mail" then mail[#mail + 1] = e else recipes[#recipes + 1] = e end
@@ -1311,6 +1638,8 @@ function Layout()  -- (the local declared at the top)
     end
     local function Section(count, text, tip, wantFor)
         if count == 0 then return end
+        -- the tabbed card: the tab already says who these are for (#75)
+        if tabbed and openTab ~= "me" then Collect(nil, wantFor) return end
         local head = { kind = "soon", h = 32, text = text, tip = tip }
         items[#items + 1] = head
         head.members = Collect(nil, wantFor, true)
@@ -1506,10 +1835,11 @@ function Layout()  -- (the local declared at the top)
 
     card.allButton:SetEnabled(#currentList > 0)
     -- compact with nothing open: just the bar and its buttons, no footer
-    local slim = compact and not compactTab and #full > 0
+    local slim = compact and not (tabbed and openTab or (not tabbed and compactTab)) and #full > 0
     card.allButton:SetShown(not slim)
     card.doneButton:SetShown(not slim)
-    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or (slim and card.tabs[1]) or card.allButton
+    card.firstRow = rows[1] and rows[1]:IsShown() and rows[1] or (slim and (tabbed and ctabs[1] or card.tabs[1])) or card.allButton
+    shownList = list   -- ("Waypoints to all": what the open list shows)
     if ns.Gamepad and card:IsShown() then ns.Gamepad.Rescan() end
     card:SetHeight(slim and (-y + 8) or (-y + 42 + (ns.Gamepad and ns.Gamepad.FooterHeight(card) or 0)))
     local others = altCount + newCount + saleCount + dungeonCount
@@ -1527,7 +1857,7 @@ function Layout()  -- (the local declared at the top)
     card.foldAll.anyOpen = anyOpen
     card.foldAll:SetNormalTexture(anyOpen and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
     card.foldAll:ClearAllPoints()
-    card.foldAll:SetPoint("RIGHT", card.gear:IsShown() and card.gear or card.close, "LEFT", -4, 0)
+    card.foldAll:SetPoint("RIGHT", card.bannerWay:IsShown() and card.bannerWay or card.gear:IsShown() and card.gear or card.close, "LEFT", -4, 0)
     card.foldAll:SetShown(heads > 1)
 end
 
@@ -1567,7 +1897,7 @@ end
 ---------------------------------------------------------------------------
 
 function ns.WaypointCurrent()
-    local count = ns.WaypointAll(currentList)
+    local count = ns.WaypointAll((ns.db.cardTabs and shownList) or currentList)
     if count > 0 then
         ns.Print(string.format("set %d waypoint%s.", count, count == 1 and "" or "s"))
     end
@@ -1579,6 +1909,7 @@ function ns.ShowCard(list, zone, opened)
     currentList, currentZone = list or {}, zone
     expanded, offset = false, 0      -- a new arrival starts short and sweet
     compactTab = nil                 -- (compact: just the bar)
+    cardTab = nil                    -- (tabbed: the default tab)
     wipe(openGroups)
     Layout()
     PlaceAtSaved(card)
@@ -1740,3 +2071,14 @@ function ns._Tabs() local out = {} for _, t in ipairs(card.tabs) do if t:IsShown
 function ns._Rows() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.errand then out[#out + 1] = r end end return out end
 function ns._RowNames() local out = {} for _, r in ipairs(rows) do if r:IsShown() and r.name then out[#out + 1] = r.name:GetText() end end return out end
 function ns.RefreshCardList(list) currentList = list or currentList; Layout() end
+function ns._CardTabs()
+    local out = {}
+    for _, b in ipairs(ctabs) do
+        if b:IsShown() and b.def then
+            out[#out + 1] = { key = b.key, kind = b.def.kind, name = b.def.name, count = b.count:GetText(), open = b.open,
+                button = b, icon = b.iconPath, tip = b.def.tip, entries = b.def.entries }
+        end
+    end
+    return out, lastCardTabs
+end
+function ns._BannerWay() return card.bannerWay end

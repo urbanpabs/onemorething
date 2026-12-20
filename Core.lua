@@ -47,6 +47,7 @@ local DEFAULTS = {
     zoneDrops = true,       -- ...anywhere in the zone, not only nearby (issue #68, Jenology)
     cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
+    cardTabs = true,        -- the card: a banner, a tab per character and kind, one list at a time (issue #75)
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
     markOnly = true,        -- mark recipes only one vendor sells (limited stock), and show them early
     trainerMakes = true,    -- trainer recipes show what they make: its icon, and its tooltip with the reagents
@@ -2224,6 +2225,12 @@ function ns.SnapshotCharacter()
     me.class = Clean(classFile) or me.class
     me.level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or me.level
     me.faction = UnitFactionGroup and Clean(UnitFactionGroup("player")) or me.faction
+    -- race and gender: the portrait on this character's tab on the card (issue #75)
+    if UnitRace then
+        local _, raceFile = UnitRace("player")
+        me.race = Clean(raceFile) or me.race
+    end
+    if UnitSex then me.sex = tonumber(Clean(UnitSex("player"))) or me.sex end
     local profs = {}
     for name, p in pairs(ns.Professions()) do profs[name] = { rank = p.rank, max = p.max } end
     if next(profs) then

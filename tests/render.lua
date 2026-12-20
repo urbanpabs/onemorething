@@ -366,7 +366,7 @@ local function Posting(ns)
   local rime = function(rank) return { { name = "Rime", rank = rank } } end
 
   return {
-    { key = "mailed", file = "post-1-mailed", width = 440, zone = "Ironforge",
+    { key = "mailed", file = "post-1-mailed", width = 440, zone = "Ironforge", tab = "mail",
       caption = "Kaldares mailed Rime a recipe. Rime listed it on the auction house, and the card says so, price and all.",
       match = { "mail", "auction" },
       list = function() return Ready({
@@ -423,6 +423,18 @@ local function Posting(ns)
           itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
       }) end },
     -- what's new in this release (CHANGELOG "## Unreleased"): picked by tools/posting_images.sh
+    { key = "tabs", file = "new-tabbed-card", width = 400, zone = "Darnassus",
+      caption = "The card in tabs: the top thing to do here up top, then a tab for you, each of your characters, the mail and resale. One list at a time.",
+      match = { "tabs", "one list at a time" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(4168, 6272, { rank = 95, demoCollection = { 31, 118 } }),
+        Vendor(4168, 6275, { rank = 95 }),
+        Vendor(4168, 10311, { forAlt = "Rime", alts = rime(110), rank = 110 }),
+        Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
+          forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bags", mailLearn = true,
+          itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
+        Vendor(4168, 253665, { forAlt = "sale", sale = true, alts = {}, margin = 58900, about = true, ahPrice = 63000, priceAge = 1 }),
+      }) end },
     { key = "zone-drops", file = "new-zone-drops", width = 400, zone = "Hillsbrad Foothills",
       caption = "Recipe drops for the whole zone, nearest first, with how far away each mob is. Mobs close by still pop the card.",
       match = { "whole zone", "Drops in this zone" }, whatsNew = true,
@@ -451,11 +463,12 @@ local function PostingShots(ns, write)
   local c = ns._CardFrame()
   local saved = { w = c._w, style = ns.db.cardStyle, compact = ns.db.compactCard, chars = ns.db.chars,
     coin = GetCoinTextureString, item = C_Item, folded = ns.db.folded, opened = ns.db.opened,
-    icons = ns.db.profIcons }
+    icons = ns.db.profIcons, tabs = ns.db.cardTabs, name = ns.me.name }
   local shots, problems = {}, {}
   GetCoinTextureString = Coins
   ns.db.chars = { ["Rime-Realm"] = { name = "Rime" } }
   ns.db.profIcons = nil   -- (the game's own profession icons, not the test world's)
+  ns.me.name = "Kaldares"
   for _, st in ipairs(Posting(ns)) do
     local list = st.list()
     for _, e in ipairs(list) do
@@ -484,12 +497,15 @@ local function PostingShots(ns, write)
       return d
     end
     for _, compact in ipairs(st.compare and { false, true } or { false }) do
-      ns.db.cardStyle, ns.db.compactCard = st.style or "modern", compact
+      -- the card players get: the tabbed card (issue #75), unless the state is about the long list
+      ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs = st.style or "modern", compact, st.tabs ~= false
       ns.RestyleAll()
       ns.ShowCard(list, st.zone)
+      -- (a state about another tab opens it, as a player would)
+      for _, t in ipairs(ns._CardTabs()) do if st.tab and t.key == st.tab and not t.open then t.button:GetScript("OnClick")(t.button) end end
       if compact then
         Shot("-compact")
-        local tab = ns._Tabs()[1]
+        local tab = ns.db.cardTabs and ns._CardTabs()[1] or ns._Tabs()[1]
         tab.button:GetScript("OnClick")(tab.button)
         Shot("-compact-open")
       elseif st.hover then
@@ -504,6 +520,7 @@ local function PostingShots(ns, write)
   ns.HideAll()
   c:SetWidth(saved.w)
   ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
+  ns.db.cardTabs, ns.me.name = saved.tabs, saved.name
   ns.RestyleAll()
   GetCoinTextureString, C_Item, ns.db.profIcons = saved.coin, saved.item, saved.icons
   return shots, problems
