@@ -11,6 +11,7 @@ noAnswer 0  # Trainer recipes Forever's client data has no profession for, kept 
 notTaught 47  # Trainer recipes Forever marks not taught on that profession (AcquireMethod 3), taken off
 notTaughtItem 1  # Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)
 borderDropped 949  # NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)
+noSource 357  # Recipes our sources know, with a recipe item, that no vendor, trainer, drop or quest here gives (issue #91)
 
 ## Trainer recipes renamed to Forever's own name
 - Bolt of Silk (3874) -> Bolt of Silk Cloth
@@ -1056,3 +1057,362 @@ borderDropped 949  # NPCs and mobs taken off a map whose rectangle holds them bu
 - Zixil (3537): map 1416
 - Zixil (3537): map 1421
 - Zorbin Fandazzle (14637): map 1413
+
+## Recipes our sources know, with a recipe item, that no vendor, trainer, drop or quest here gives (issue #91)
+- Blueprint: Anarchist's Workbench (273117), Engineering 300: What's Training says drop
+- Blueprint: Arcane Forge (273116), Enchanting 300: What's Training says drop
+- Blueprint: Expert Campfire (273101), Cooking 200: What's Training says drop
+- Formula: Dreambough Wand (249512), Enchanting 215: What's Training says drop
+- Formula: Enchant Bracer - Agility (249488), Enchanting 190: What's Training says drop
+- Formula: Enchant Bracer - Greater Agility (249514), Enchanting 240: What's Training says drop
+- Formula: Enchant Bracer - Minor Healing Power (249475), Enchanting 90: What's Training says drop
+- Formula: Enchant Bracer - Minor Intellect (249474), Enchanting 70: What's Training says drop
+- Formula: Enchant Bracer - Superior Strength (16246), Enchanting 295: What's Training says drop
+- Formula: Enchant Cloak - Lesser Shadow Resistance (11098), Enchanting 135: What's Training says drop
+- Formula: Enchant Gloves - Advanced Skinning (249516), Enchanting 250: What's Training says drop
+- Formula: Enchant Gloves - Greater Agility (16219), Enchanting 270: What's Training says drop
+- Formula: Enchant Off Hand - Excellent Spirit (274392), Enchanting 300: What's Training says nothing
+- Formula: Enchant Off Hand - Superior Intellect (274391), Enchanting 300: What's Training says nothing
+- Formula: Enchant Shield - Critical Strike (274400), Enchanting 300: What's Training says nothing
+- Formula: Enchant Shield - Excellent Stamina (274395), Enchanting 300: What's Training says nothing
+- Formula: Enchant Shield - Lesser Block (11168), Enchanting 195: What's Training says drop
+- Formula: Enchant Shield - Superior Spirit (16222), Enchanting 280: What's Training says drop
+- Formula: Enchant Weapon - Demonslaying (11208), Enchanting 230: What's Training says drop
+- Formula: Enchant Weapon - Icy Chill (16223), Enchanting 285: What's Training says drop
+- Formula: Enchant Weapon - Lifestealing (16254), Enchanting 300: What's Training says drop
+- Formula: Enchant Weapon - Mighty Intellect (19449), Enchanting 300: What's Training says vendor
+- Formula: Enchant Weapon - Mighty Spirit (19448), Enchanting 300: What's Training says vendor
+- Formula: Enchant Weapon - Strength (19444), Enchanting 290: What's Training says vendor
+- Formula: Enchant Weapon - Winter's Might (17725), Enchanting 190: What's Training says drop
+- Formula: Greater Eternal Wand (249522), Enchanting 275: What's Training says drop
+- Formula: Idol of Swiftness (279299), Enchanting 300: What's Training says nothing
+- Formula: Idol of the Ursine Twins (279300), Enchanting 300: What's Training says nothing
+- Formula: Lesser Eternal Wand (249515), Enchanting 245: What's Training says drop
+- Formula: Libram of Infusion (279297), Enchanting 300: What's Training says nothing
+- Formula: Steadfast Libram (279296), Enchanting 300: What's Training says nothing
+- Formula: Torch of Light (279295), Enchanting 300: What's Training says nothing
+- Formula: Totem of Urgency (279298), Enchanting 300: What's Training says nothing
+- Formula: Twisted Nether Wand (249487), Enchanting 185: What's Training says drop
+- Manual: Clever Poultice (255724), First Aid 140: What's Training says drop
+- Manual: Leather Tourniquet (255726), First Aid 200: What's Training says drop
+- Manual: Surgical Tourniquet (255730), First Aid 265: What's Training says drop
+- Pattern: Barbaric Belt (4301), Leatherworking 175: What's Training says drop
+- Pattern: Belt of the Archmage (18414), Tailoring 295: What's Training says drop
+- Pattern: Black Cord (254044), Tailoring 190: What's Training says drop
+- Pattern: Black Dragonscale Boots (17025), Leatherworking 300: What's Training says vendor
+- Pattern: Black Gloves (254102), Tailoring 235: What's Training says drop
+- Pattern: Blue Dragonscale Helm (252938), Leatherworking 300: What's Training says drop
+- Pattern: Blue Suede Belt (252886), Leatherworking 270: What's Training says drop
+- Pattern: Blue Suede Gloves (252866), Leatherworking 240: What's Training says drop
+- Pattern: Blue Suede Pants (252878), Leatherworking 255: What's Training says drop
+- Pattern: Blue Suede Shoulders (252881), Leatherworking 260: What's Training says drop
+- Pattern: Bottomless Bag (14510), Tailoring 300: What's Training says drop
+- Pattern: Charged Scorpid Boots (252936), Leatherworking 280: What's Training says drop
+- Pattern: Charged Scorpid Gauntlets (252930), Leatherworking 255: What's Training says drop
+- Pattern: Charged Scorpid Helm (252915), Leatherworking 240: What's Training says drop
+- Pattern: Charged Scorpid Leggings (252934), Leatherworking 270: What's Training says drop
+- Pattern: Charged Scorpid Shoulders (252917), Leatherworking 250: What's Training says drop
+- Pattern: Charged Scorpid Vest (252932), Leatherworking 260: What's Training says drop
+- Pattern: Chromatic Cloak (18517), Leatherworking 300: What's Training says drop
+- Pattern: Chromatic Gauntlets (19331), Leatherworking 300: What's Training says vendor
+- Pattern: Cloak of Earth and Sky (279319), Tailoring 300: What's Training says nothing
+- Pattern: Cloak of Warding (18418), Tailoring 280: What's Training says drop
+- Pattern: Comfortable Leather Hat (8384), Leatherworking 175: What's Training says drop
+- Pattern: Corehound Belt (19332), Leatherworking 300: What's Training says vendor
+- Pattern: Corehound Boots (17022), Leatherworking 295: What's Training says vendor
+- Pattern: Crimson Dawnwoven Bag (239150), Tailoring 290: What's Training says nothing
+- Pattern: Crusader's Knapsack (239149), Tailoring 250: What's Training says nothing
+- Pattern: Dark Leather Shoulders (4296), Leatherworking 115: What's Training says drop
+- Pattern: Dusky Boots (7452), Leatherworking 175: What's Training says drop
+- Pattern: Earthen Leggings (254000), Tailoring 140: What's Training says drop
+- Pattern: Earthen Silk Cuffs (254020), Tailoring 165: What's Training says drop
+- Pattern: Earthen Silk Gloves (254018), Tailoring 160: What's Training says drop
+- Pattern: Earthen Silk Hood (254016), Tailoring 150: What's Training says drop
+- Pattern: Earthen Silk Shoulders (254034), Tailoring 170: What's Training says drop
+- Pattern: Earthen Silk Slippers (254014), Tailoring 145: What's Training says drop
+- Pattern: Earthenweave Boots (254094), Tailoring 225: What's Training says drop
+- Pattern: Earthenweave Cuffs (254132), Tailoring 255: What's Training says drop
+- Pattern: Earthenweave Leggings (254126), Tailoring 245: What's Training says drop
+- Pattern: Earthenweave Mantle (254120), Tailoring 240: What's Training says drop
+- Pattern: Earthenweave Vest (254122), Tailoring 250: What's Training says drop
+- Pattern: Elderwild Pants (279303), Leatherworking 300: What's Training says nothing
+- Pattern: Elderwild Waistcord (279301), Leatherworking 300: What's Training says nothing
+- Pattern: Eternity Pauldrons (279304), Leatherworking 300: What's Training says nothing
+- Pattern: Fel Cape (279318), Tailoring 300: What's Training says nothing
+- Pattern: Felblood Soul Bag (279320), Tailoring 300: What's Training says nothing
+- Pattern: Felcloth Gloves (18415), Tailoring 280: What's Training says drop
+- Pattern: Fiery Cord (254042), Tailoring 190: What's Training says drop
+- Pattern: Filigreed Flame Circlet (253980), Tailoring 125: What's Training says drop
+- Pattern: Filigreed Flame Gown (253906), Tailoring 75: What's Training says drop
+- Pattern: Filigreed Pearly Circlet (253984), Tailoring 125: What's Training says drop
+- Pattern: Filigreed Pristine Circlet (253976), Tailoring 125: What's Training says drop
+- Pattern: Filigreed Pristine Gown (253902), Tailoring 75: What's Training says drop
+- Pattern: Filigreed Pristine Leggings (253938), Tailoring 100: What's Training says drop
+- Pattern: Filigreed Shadow Circlet (253982), Tailoring 125: What's Training says drop
+- Pattern: Filigreed Shadow Leggings (253944), Tailoring 100: What's Training says drop
+- Pattern: Filigreed Shining Circlet (253986), Tailoring 125: What's Training says drop
+- Pattern: Filigreed Shining Leggings (253948), Tailoring 100: What's Training says drop
+- Pattern: Filigreed Silky Circlet (253978), Tailoring 125: What's Training says drop
+- Pattern: Fine Leather Boots (2406), Leatherworking 65: What's Training says drop
+- Pattern: Flarecore Gloves (17018), Tailoring 300: What's Training says vendor
+- Pattern: Flarecore Leggings (19220), Tailoring 300: What's Training says vendor
+- Pattern: Flarecore Mantle (17017), Tailoring 300: What's Training says vendor
+- Pattern: Flarecore Robe (19219), Tailoring 300: What's Training says vendor
+- Pattern: Frothing Cord (254040), Tailoring 190: What's Training says drop
+- Pattern: Ghostweave Boots (254130), Tailoring 255: What's Training says drop
+- Pattern: Ghostweave Cord (254074), Tailoring 215: What's Training says drop
+- Pattern: Ghostweave Hood (254136), Tailoring 260: What's Training says drop
+- Pattern: Gilded Cord (254038), Tailoring 190: What's Training says drop
+- Pattern: Gilded Handwraps (254022), Tailoring 165: What's Training says drop
+- Pattern: Girdle of Insight (18514), Leatherworking 290: What's Training says drop
+- Pattern: Gloves of the Greatfather (17722), Leatherworking 165: What's Training says drop
+- Pattern: Golden Cord (254046), Tailoring 190: What's Training says drop
+- Pattern: Gray Woolen Robe (2601), Tailoring 80: What's Training says drop
+- Pattern: Green Holiday Shirt (17724), Tailoring 155: What's Training says drop
+- Pattern: Green Silk Pack (5774), Tailoring 140: What's Training says drop
+- Pattern: Green Woolen Bag (4292), Tailoring 75: What's Training says drop
+- Pattern: Guardian Armor (4299), Leatherworking 150: What's Training says drop
+- Pattern: Guardian Belt (4298), Leatherworking 145: What's Training says drop
+- Pattern: Guardian Cloak (5974), Leatherworking 160: What's Training says drop
+- Pattern: Heavy Scorpid Boots (252928), Leatherworking 255: What's Training says drop
+- Pattern: Heavy Scorpid Shoulders (15774), Leatherworking 280: What's Training says drop
+- Pattern: Helm of the Great Chief (12716), Leatherworking 290: What's Training says drop
+- Pattern: Hide of the Wild (18518), Leatherworking 300: What's Training says drop
+- Pattern: Hillman's Leather Boots (252804), Leatherworking 110: What's Training says drop
+- Pattern: Inferno Gloves (18416), Tailoring 280: What's Training says drop
+- Pattern: Lava Belt (19330), Leatherworking 300: What's Training says vendor
+- Pattern: Mana-infused Cord (279316), Tailoring 300: What's Training says nothing
+- Pattern: Mender's Leather Gauntlets (252871), Leatherworking 250: What's Training says drop
+- Pattern: Mender's Leather Shoes (252847), Leatherworking 200: What's Training says drop
+- Pattern: Mender's Mail Boots (252899), Leatherworking 200: What's Training says drop
+- Pattern: Molten Belt (19333), Leatherworking 300: What's Training says vendor
+- Pattern: Molten Helm (17023), Leatherworking 300: What's Training says vendor
+- Pattern: Mongoose Boots (18515), Leatherworking 290: What's Training says drop
+- Pattern: Mooncloth Bag (14499), Tailoring 255: What's Training says drop
+- Pattern: Mooncloth Gloves (18417), Tailoring 280: What's Training says drop
+- Pattern: Mooncloth Leggings (14497), Tailoring 245: What's Training says drop
+- Pattern: Mooncloth Shoulders (14507), Tailoring 275: What's Training says drop
+- Pattern: Mourning Handguards (279306), Leatherworking 300: What's Training says nothing
+- Pattern: Nightscape Cloak (8388), Leatherworking 205: What's Training says drop
+- Pattern: Outlaw's Collar (279302), Leatherworking 300: What's Training says nothing
+- Pattern: Prowler's Leather Gauntlets (252867), Leatherworking 250: What's Training says drop
+- Pattern: Radiant Cord (254048), Tailoring 190: What's Training says drop
+- Pattern: Red Linen Robe (2598), Tailoring 25: What's Training says drop
+- Pattern: Red Linen Vest (6271), Tailoring 35: What's Training says drop
+- Pattern: Red Mageweave Pants (10302), Tailoring 180: What's Training says drop
+- Pattern: Red Mageweave Shoulders (10315), Tailoring 195: What's Training says drop
+- Pattern: Rich Purple Silk Shirt (4354), Tailoring 150: What's Training says drop
+- Pattern: Rime-encrusted Boots (279317), Tailoring 300: What's Training says nothing
+- Pattern: Robes of Fiery Devastation (279315), Tailoring 300: What's Training says nothing
+- Pattern: Runed Stygian Belt (20548), Tailoring 285: What's Training says drop
+- Pattern: Runed Stygian Boots (20547), Tailoring 285: What's Training says drop
+- Pattern: Runed Stygian Leggings (20546), Tailoring 285: What's Training says drop
+- Pattern: Runic Leather Shoulders (15777), Leatherworking 285: What's Training says drop
+- Pattern: Scarlet Ammo Pouch (238928), Leatherworking 275: What's Training says nothing
+- Pattern: Scarlet Quiver (238927), Leatherworking 275: What's Training says nothing
+- Pattern: Shadow Hood (4351), Tailoring 135: What's Training says drop
+- Pattern: Shifting Cloak (18519), Leatherworking 300: What's Training says drop
+- Pattern: Skirmisher's Mail Boots (252898), Leatherworking 200: What's Training says drop
+- Pattern: Skycaller's Leather Gauntlets (252870), Leatherworking 250: What's Training says drop
+- Pattern: Skycaller's Leather Shoes (252846), Leatherworking 200: What's Training says drop
+- Pattern: Skycaller's Mail Boots (252897), Leatherworking 200: What's Training says drop
+- Pattern: Spider Belt (4353), Tailoring 145: What's Training says drop
+- Pattern: Stalker's Mail Boots (252896), Leatherworking 200: What's Training says drop
+- Pattern: Stalker's Mail Gauntlets (252918), Leatherworking 250: What's Training says drop
+- Pattern: Star Belt (4356), Tailoring 165: What's Training says drop
+- Pattern: Stormcloth Headband (254684), Tailoring 200: What's Training says drop
+- Pattern: Stormcloth Pants (254681), Tailoring 185: What's Training says drop
+- Pattern: Supple Scorpid Boots (252908), Leatherworking 230: What's Training says drop
+- Pattern: Supple Scorpid Bracers (252916), Leatherworking 250: What's Training says drop
+- Pattern: Supple Scorpid Sabatons (252935), Leatherworking 280: What's Training says drop
+- Pattern: Supple Scorpid Shoulders (252926), Leatherworking 255: What's Training says drop
+- Pattern: Swift Flight Bracers (18516), Leatherworking 290: What's Training says drop
+- Pattern: Tooled Leather Belt (252858), Leatherworking 235: What's Training says drop
+- Pattern: Tooled Leather Boots (252865), Leatherworking 240: What's Training says drop
+- Pattern: Tooled Leather Epaulets (252887), Leatherworking 275: What's Training says drop
+- Pattern: Tooled Leather Gauntlets (252880), Leatherworking 260: What's Training says drop
+- Pattern: Tooled Leather Pants (252889), Leatherworking 280: What's Training says drop
+- Pattern: Tough Scorpid Boots (8399), Leatherworking 210: What's Training says drop
+- Pattern: Tranquil Wristguards (279305), Leatherworking 300: What's Training says nothing
+- Pattern: Warden's Leather Shoes (252845), Leatherworking 200: What's Training says drop
+- Pattern: White Bandit Mask (10301), Tailoring 180: What's Training says drop
+- Pattern: Wicked Leather Boots (252879), Leatherworking 260: What's Training says drop
+- Pattern: Wicked Leather Headband (15744), Leatherworking 255: What's Training says drop
+- Pattern: Wicked Leather Shoulders (252884), Leatherworking 270: What's Training says drop
+- Pattern: Wild Leather Armor Kit (279307), Leatherworking 300: What's Training says nothing
+- Plans: Azerothium Legplates (279314), Blacksmithing 300: What's Training says nothing
+- Plans: Black Amnesty (19208), Blacksmithing 300: What's Training says vendor
+- Plans: Blackfury (19209), Blacksmithing 300: What's Training says vendor
+- Plans: Blackguard (19211), Blacksmithing 300: What's Training says vendor
+- Plans: Blessed Plate Chest (251446), Blacksmithing 280: What's Training says drop
+- Plans: Blessed Plate Helm (251445), Blacksmithing 275: What's Training says drop
+- Plans: Blessed Plate Leggings (251443), Blacksmithing 270: What's Training says drop
+- Plans: Blessed Plate Pauldrons (251438), Blacksmithing 240: What's Training says drop
+- Plans: Bronze Dory (251455), Blacksmithing 95: What's Training says drop
+- Plans: Champion's Legplates (251450), Blacksmithing 300: What's Training says nothing
+- Plans: Corruption (12830), Blacksmithing 290: What's Training says drop
+- Plans: Dark Iron Boots (20040), Blacksmithing 300: What's Training says vendor
+- Plans: Dark Iron Bracers (17051), Blacksmithing 270: What's Training says vendor
+- Plans: Dark Iron Destroyer (17060), Blacksmithing 300: What's Training says vendor
+- Plans: Dark Iron Gauntlets (19207), Blacksmithing 300: What's Training says vendor
+- Plans: Dark Iron Helm (19206), Blacksmithing 300: What's Training says vendor
+- Plans: Dark Iron Leggings (17052), Blacksmithing 300: What's Training says vendor
+- Plans: Dark Iron Mail (11614), Blacksmithing 245: What's Training says drop
+- Plans: Dark Iron Reaver (17059), Blacksmithing 300: What's Training says vendor
+- Plans: Dark Iron Shoulders (11615), Blacksmithing 255: What's Training says drop
+- Plans: Darkrune Breastplate (20554), Blacksmithing 300: What's Training says drop
+- Plans: Darkrune Gauntlets (20553), Blacksmithing 300: What's Training says drop
+- Plans: Darkrune Helm (20555), Blacksmithing 300: What's Training says drop
+- Plans: Depleted Thorium Sabatons (279312), Blacksmithing 300: What's Training says nothing
+- Plans: Ebon Hand (19210), Blacksmithing 300: What's Training says vendor
+- Plans: Edge of Winter (17706), Blacksmithing 190: What's Training says drop
+- Plans: Enchanted Thorium Breastplate (12727), Blacksmithing 300: What's Training says quest
+- Plans: Enchanted Thorium Helm (12725), Blacksmithing 300: What's Training says quest
+- Plans: Enchanted Thorium Leggings (12726), Blacksmithing 300: What's Training says quest
+- Plans: Evergreen Shield (279311), Blacksmithing 300: What's Training says nothing
+- Plans: Fiery Chain Girdle (17049), Blacksmithing 270: What's Training says vendor
+- Plans: Fiery Chain Shoulders (17053), Blacksmithing 300: What's Training says vendor
+- Plans: Forest Defender's Axe (279309), Blacksmithing 300: What's Training says nothing
+- Plans: Frost Tiger Blade (3868), Blacksmithing 200: What's Training says drop
+- Plans: Golden Iron Destroyer (3867), Blacksmithing 170: What's Training says drop
+- Plans: Golden Scale Boots (3875), Blacksmithing 200: What's Training says drop
+- Plans: Greenhammer (279310), Blacksmithing 300: What's Training says nothing
+- Plans: Guard's Chain Shirt (251341), Blacksmithing 80: What's Training says drop
+- Plans: Hard Gold Coif (251389), Blacksmithing 170: What's Training says drop
+- Plans: Heavy Mithril Pants (7975), Blacksmithing 185: What's Training says drop
+- Plans: Heavy Thorium Gauntlets (279313), Blacksmithing 300: What's Training says nothing
+- Plans: Inlaid Mithril Cylinder (10713), Blacksmithing 200: What's Training says crafted
+- Plans: Iron Counterweight (6045), Blacksmithing 165: What's Training says drop
+- Plans: Iron Fists (251456), Blacksmithing 130: What's Training says drop
+- Plans: Ironwood Blade (279308), Blacksmithing 300: What's Training says nothing
+- Plans: Justicar's Boots (251402), Blacksmithing 200: What's Training says drop
+- Plans: Mighty Iron Hammer (3608), Blacksmithing 145: What's Training says drop
+- Plans: Mithril Claws (251461), Blacksmithing 195: What's Training says drop
+- Plans: Mithril Claymore (251462), Blacksmithing 195: What's Training says drop
+- Plans: Mithril Shortsword (251459), Blacksmithing 180: What's Training says drop
+- Plans: Mithril Stiletto (251463), Blacksmithing 210: What's Training says drop
+- Plans: Nightfall (19212), Blacksmithing 300: What's Training says vendor
+- Plans: Officer's Boots (251398), Blacksmithing 200: What's Training says drop
+- Plans: Prefect's Gloves (251406), Blacksmithing 250: What's Training says drop
+- Plans: Radiant Gloves (12695), Blacksmithing 260: What's Training says drop
+- Plans: Sentinel's Boots (251399), Blacksmithing 200: What's Training says drop
+- Plans: Serenity (12827), Blacksmithing 285: What's Training says drop
+- Plans: Shadow Crescent Axe (3869), Blacksmithing 200: What's Training says drop
+- Plans: Shining Mithril Boots (251394), Blacksmithing 200: What's Training says drop
+- Plans: Shining Mithril Gauntlet (251397), Blacksmithing 220: What's Training says drop
+- Plans: Shining Mithril Pants (251396), Blacksmithing 220: What's Training says drop
+- Plans: Shining Mithril Pauldrons (251393), Blacksmithing 195: What's Training says drop
+- Plans: Silvered Bronze Breastplate (5578), Blacksmithing 130: What's Training says drop
+- Plans: Silvered Bronze Shoulders (2882), Blacksmithing 125: What's Training says drop
+- Plans: Steel Spear (251457), Blacksmithing 160: What's Training says drop
+- Plans: Steel Weapon Chain (6046), Blacksmithing 190: What's Training says drop
+- Plans: Sterling Silver Gauntlet (251337), Blacksmithing 105: What's Training says drop
+- Plans: Sterling Silver Shoulders (251338), Blacksmithing 110: What's Training says drop
+- Plans: Warder's Boots (251400), Blacksmithing 200: What's Training says drop
+- Recipe: Alchemist's Stone (13517), Alchemy 300: What's Training says vendor
+- Recipe: Cleric's Elixir (250368), Alchemy 145: What's Training says drop
+- Recipe: Elixir of Brute Force (13481), Alchemy 275: What's Training says drop
+- Recipe: Elixir of Detect Lesser Invisibility (3832), Alchemy 195: What's Training says drop
+- Recipe: Elixir of Fortitude (250370), Alchemy 150: What's Training says drop
+- Recipe: Elixir of Frost Power (17709), Alchemy 190: What's Training says drop
+- Recipe: Elixir of Lesser Agility (3396), Alchemy 140: What's Training says drop
+- Recipe: Elixir of Minor Spirit (250380), Alchemy 15: What's Training says drop
+- Recipe: Elixir of Strength (250385), Alchemy 150: What's Training says drop
+- Recipe: Filet o' Flank (238646), Cooking 250: What's Training says nothing
+- Recipe: Flank au Poivre (250177), Cooking 275: What's Training says drop
+- Recipe: Flask of Chromatic Resistance (13522), Alchemy 300: What's Training says drop, vendor
+- Recipe: Flask of Natural Accuracy (274277), Alchemy 300: What's Training says nothing
+- Recipe: Flask of Natural Aggression (274278), Alchemy 300: What's Training says nothing
+- Recipe: Flask of Natural Precision (274279), Alchemy 300: What's Training says nothing
+- Recipe: Flask of Natural Swiftness (274280), Alchemy 300: What's Training says nothing
+- Recipe: Flask of Petrification (13518), Alchemy 300: What's Training says vendor
+- Recipe: Giant Scrambled Eggs (250186), Cooking 175: What's Training says drop
+- Recipe: Goblin Rocket Fuel (10644), Alchemy 210: What's Training says crafted
+- Recipe: Greater Arcane Elixir (13493), Alchemy 285: What's Training says drop
+- Recipe: Lesser Frenzy Potion (250983), Alchemy 90: What's Training says drop
+- Recipe: Lesser Mender's Potion (250989), Alchemy 80: What's Training says drop
+- Recipe: Major Discolored Healing Potion (241651), Alchemy 250: What's Training says trainer
+- Recipe: Minor Cleric's Elixir (250366), Alchemy 45: What's Training says drop
+- Recipe: Minor Mageblood Elixir (250375), Alchemy 25: What's Training says drop
+- Recipe: Minor Magic Resistance Potion (3393), Alchemy 110: What's Training says drop
+- Recipe: Minor Mender's Potion (250988), Alchemy 30: What's Training says drop
+- Recipe: Minor Spellblasting Potion (250976), Alchemy 35: What's Training says drop
+- Recipe: Peace Tea (249879), Cooking 25: What's Training says drop
+- Recipe: Plated Armorfish (286153), Cooking 225: What's Training says world_object
+- Recipe: Potion of Poison Cleansing (3394), Alchemy 120: What's Training says drop
+- Recipe: Potion of Predatory Senses (250363), Alchemy 195: What's Training says drop
+- Recipe: Prehistoric Pulled Raptor (250183), Cooking 275: What's Training says drop
+- Recipe: Prowler Steak (238645), Cooking 250: What's Training says nothing
+- Recipe: Sage's Tea (249884), Cooking 250: What's Training says drop
+- Recipe: Savory Deviate Delight (6661), Cooking 85: What's Training says drop
+- Recipe: Savory Turtle Stew (250176), Cooking 275: What's Training says drop
+- Recipe: Savory Whimsyfin Delight (251526), Cooking 85: What's Training says drop
+- Recipe: Soaring Pamplona (250174), Cooking 275: What's Training says nothing
+- Recipe: Sunrise Omelette (238647), Cooking 250: What's Training says nothing
+- Recipe: Superior Frenzy Potion (250986), Alchemy 240: What's Training says drop
+- Recipe: Superior Spellblasting Potion (250980), Alchemy 235: What's Training says drop
+- Recipe: Transmute Elemental Fire (20761), Alchemy 300: What's Training says vendor
+- Recipe: Transmute Fire to Earth (13483), Alchemy 275: What's Training says vendor
+- Recipe: Transmute Legionite (284871), Alchemy 275: What's Training says drop
+- Recipe: Troll's Blood Elixir (3831), Alchemy 180: What's Training says drop
+- Schematic: Arcanite Dragonling (16054), Engineering 300: What's Training says drop
+- Schematic: Blue Rocket Cluster (21730), Engineering 225: What's Training says nothing
+- Schematic: EZ-Thro Bronze Mortar (264212), Engineering 190: What's Training says drop
+- Schematic: EZ-Thro Dark Bomb (264227), Engineering 300: What's Training says drop
+- Schematic: EZ-Thro Magnetic Displacer (264239), Engineering 300: What's Training says nothing
+- Schematic: EZ-Thro Mana Bomb (264228), Engineering 300: What's Training says drop
+- Schematic: EZ-Thro Shell (264225), Engineering 285: What's Training says drop
+- Schematic: EZ-Thro Thorium Grenade (264226), Engineering 285: What's Training says drop
+- Schematic: EZ-Thro Tru-Trigger (264218), Engineering 240: What's Training says drop
+- Schematic: Field Repair Bot 74A (18235), Engineering 300: What's Training says world_object
+- Schematic: Flawless Arcanite Rifle (16056), Engineering 300: What's Training says drop
+- Schematic: Gnomish Weather Machine (264236), Engineering 300: What's Training says nothing
+- Schematic: Green Rocket Cluster (21731), Engineering 225: What's Training says nothing
+- Schematic: Hyper Deluxe Sniper Rifle Mk XVII (279322), Engineering 300: What's Training says nothing
+- Schematic: Hyper-Radiant Flame Reflector (18657), Engineering 290: What's Training says drop
+- Schematic: Large Blue Rocket (21727), Engineering 175: What's Training says nothing
+- Schematic: Large Blue Rocket Cluster (21733), Engineering 275: What's Training says nothing
+- Schematic: Large Green Rocket (21728), Engineering 175: What's Training says nothing
+- Schematic: Large Green Rocket Cluster (21734), Engineering 275: What's Training says nothing
+- Schematic: Large Purple Rocket (286079), Engineering 175: What's Training says nothing
+- Schematic: Large Purple Rocket Cluster (286085), Engineering 275: What's Training says nothing
+- Schematic: Large Red Rocket (21729), Engineering 175: What's Training says nothing
+- Schematic: Large Red Rocket Cluster (21735), Engineering 275: What's Training says nothing
+- Schematic: Large Seaforium Charge (4417), Engineering 200: What's Training says drop
+- Schematic: Large White Rocket (286080), Engineering 175: What's Training says nothing
+- Schematic: Large White Rocket Cluster (286086), Engineering 275: What's Training says nothing
+- Schematic: Large Yellow Rocket (286081), Engineering 175: What's Training says nothing
+- Schematic: Large Yellow Rocket Cluster (286087), Engineering 275: What's Training says nothing
+- Schematic: Major Recombobulator (18655), Engineering 275: What's Training says drop
+- Schematic: Master Engineer's Goggles (16053), Engineering 290: What's Training says drop
+- Schematic: Moonsight Rifle (4412), Engineering 145: What's Training says drop
+- Schematic: Pop-Up Shrub (239222), Engineering 250: What's Training says nothing
+- Schematic: Purple Rocket Cluster (286082), Engineering 225: What's Training says nothing
+- Schematic: Red Rocket Cluster (21732), Engineering 225: What's Training says nothing
+- Schematic: SAF-T Bomb (264215), Engineering 215: What's Training says drop
+- Schematic: SAF-T Bronze Bomb (264207), Engineering 145: What's Training says drop
+- Schematic: SAF-T Casing (264214), Engineering 215: What's Training says drop
+- Schematic: SAF-T Clever Dynamite (264224), Engineering 275: What's Training says drop
+- Schematic: SAF-T Nitro Boosts (264238), Engineering 300: What's Training says nothing
+- Schematic: SAF-T Teleport (264240), Engineering 300: What's Training says nothing
+- Schematic: SAF-T Tube (264223), Engineering 275: What's Training says drop
+- Schematic: SAF-T Ultra Precision Scope (279321), Engineering 300: What's Training says nothing
+- Schematic: Semisafe Transporter: New Avalon (238789), Engineering 300: What's Training says nothing
+- Schematic: Serrated Strap (280324), Engineering 175: What's Training says nothing
+- Schematic: Shafety Sheep (264210), Engineering 175: What's Training says drop
+- Schematic: Small Blue Rocket (21724), Engineering 125: What's Training says nothing
+- Schematic: Small Green Rocket (21725), Engineering 125: What's Training says nothing
+- Schematic: Small Purple Rocket (286076), Engineering 125: What's Training says nothing
+- Schematic: Small Red Rocket (21726), Engineering 125: What's Training says nothing
+- Schematic: Small White Rocket (286077), Engineering 125: What's Training says nothing
+- Schematic: Small Yellow Rocket (286078), Engineering 125: What's Training says nothing
+- Schematic: Snowmaster 9000 (17720), Engineering 190: What's Training says drop
+- Schematic: Swiftfeather Arrow (274389), Engineering 300: What's Training says nothing
+- Schematic: Swiftstrike Shot (274390), Engineering 300: What's Training says nothing
+- Schematic: Tinkerbox (238782), Engineering 250: What's Training says nothing
+- Schematic: Tinkerbox: Magnetic Displacement (238785), Engineering 260: What's Training says nothing
+- Schematic: Tinkerbox: Nitro Boosts (238784), Engineering 260: What's Training says nothing
+- Schematic: Tinkerbox: Teleport (238783), Engineering 260: What's Training says nothing
+- Schematic: Unsanctified Grenade (284870), Engineering 260: What's Training says drop
+- Schematic: White Rocket Cluster (286083), Engineering 225: What's Training says nothing
+- Schematic: Yellow Rocket Cluster (286084), Engineering 225: What's Training says nothing

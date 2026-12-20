@@ -4,3 +4,10 @@ S Journeyman Cook level 0  (CookieCurse on CurseForge, Dec 12 2026, Goldshire: l
 S Journeyman Fishing level 10  (CookieCurse on CurseForge, Dec 12 2026, Goldshire: needs level 10)
 # Not taught (no S line: the data build drops these by Forever's AcquireMethod 3, issue #77):
 # Alchemist Narett has no Healing Potion; "There's nothing more I can teach you."  (Paula, Dec 20 2026, Theramore)
+# Vendor stock players saw that our ForeverDB snapshot lacks, one V line per vendor listing every recipe seen there
+# (V <npcID> <name>: <itemID>@<skill> ...  (who, when, where)). Issue #91, Winter Veil patterns:
+# (Nardstrum Copperpinch in Undercity has no recording of the patterns yet, so he keeps only what the data has.)
+V 13433 Wulmort Jinglepocket: 17200@1 17201@35 34262@285 34319@250  (players' vendor recordings in ForeverDB 2026.12.20.292, Dec 20 2026, Ironforge, 50 silver each; reported by Paula)
+V 13435 Khole Jinglepocket: 17200@1 17201@35 34262@285 34319@250  (players' vendor recordings in ForeverDB 2026.12.20.292, Dec 20 2026, Stormwind, 50 silver each; reported by Paula)
+V 13420 Penney Copperpinch: 17200@1 17201@35 34261@250 34262@285  (players' vendor recordings in ForeverDB 2026.12.20.292, Dec 20 2026, Orgrimmar, 50 silver each; reported by Paula)
+V 13432 Seersa Copperpinch: 17200@1 17201@35 34261@250 34262@285  (players' vendor recordings in ForeverDB 2026.12.20.292, Dec 20 2026, Thunder Bluff, 50 silver each; reported by Paula)
