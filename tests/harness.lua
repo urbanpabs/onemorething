@@ -4789,7 +4789,10 @@ do
   for _, t in ipairs(ns._CardTabs()) do icon[t.key] = t.icon end
   assert(icon["alt:Rime-Test75"] == "Interface\\Icons\\Achievement_Character_Nightelf_Female", "Rime: " .. tostring(icon["alt:Rime-Test75"]))
   assert(icon["alt:Nyx-Test75"] == "Interface\\Icons\\Achievement_Character_Undead_Male", "Nyx (Scourge): " .. tostring(icon["alt:Nyx-Test75"]))
-  assert(ns.PortraitIcon(ns.db.chars["Ash-Test75"]) == ns.PORTRAIT_FALLBACK, "Ash, never logged in since: the blank portrait")
+  assert(ns.PortraitIcon(ns.db.chars["Ash-Test75"]) == ns.PORTRAIT_FALLBACK, "Ash, never logged in since: a plain silhouette")
+  -- no race yet but a class (Rime, Dec 20): the class icon, never a question mark
+  assert(ns.PortraitIcon({ class = "MAGE" }) == "Interface\\Icons\\ClassIcon_Mage", "no race, a mage: the mage icon")
+  assert(not ns.PORTRAIT_FALLBACK:find("QuestionMark") and not ns.PORTRAIT_FALLBACK:find("TempPortrait"), "the fallback is no question mark")
   assert(icon.mail == "Interface\\Icons\\INV_Letter_15" and icon.sale == "Interface\\Icons\\INV_Misc_Coin_02"
     and icon.later == "Interface\\Icons\\INV_Misc_PocketWatch_01" and icon.collections == "Interface\\Icons\\INV_Misc_Book_09"
     and icon.settings == "Interface\\Icons\\INV_Misc_Gear_01" and c.icon._texture == nil or true, "the game's icons")
