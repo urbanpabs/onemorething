@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Books that raise a skill's cap, like the Expert Cookbook, no longer say a character can learn them when that character already has the rank. They count as known once your cap is high enough (thanks, Paula).
 - Settings are easier to find: six short sections in a row of icons at the top (Pop-ups, Recipes, Characters, Selling, Look and Help), one open at a time, with nothing tucked away under "More options" anymore. The page fits your settings window, even a narrow one, and remembers the section you were on. The card and the settings now feel like one place: the same icons and words (the card's resale tab is now "Selling", like its section), and right-clicking a tab on the card opens its settings (thanks, Paula).
 - When a profession is capped, the card tells you where to raise it, trainer or book (thanks, Paula).
 - The reminder for a recipe your other character mailed you now follows where it is. It says it's at the mailbox while it's there, says nothing once it's in your bags until you can learn it, then tells you once that it's ready. No more "Pick it up at a mailbox" at every loading screen for something you picked up long ago (thanks, Paula).
