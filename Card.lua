@@ -781,6 +781,21 @@ local function SubLine(e)
         if e.limited then parts[#parts + 1] = "limited" end
         return table.concat(parts, "  ·  ")
     end
+    -- where to raise a capped skill (issue #86): how close you are, what's in the way, then who,
+    -- where and what it costs, and the auction house for a book that doesn't bind
+    if e.capped and e.capMax and not e.forAlt then
+        local prof = e.prof or ""
+        local parts = { e.soon and string.format("|cff80ff80%s %d of %d: this is next|r", prof, e.rank or 0, e.capMax)
+            or string.format("|cff80ff80%s is capped: %d of %d|r", prof, e.rank or e.capMax, e.capMax) }
+        if e.needsLevel then parts[#parts + 1] = string.format("|cffffb347needs level %d|r", e.needsLevel) end
+        if e.needSkill then parts[#parts + 1] = string.format("|cffffb347needs %s %d|r", prof, e.needSkill) end
+        parts[#parts + 1] = e.who or "?"
+        parts[#parts + 1] = e.kind == "trainer" and "trainer" or "vendor"
+        if e.zone then parts[#parts + 1] = e.zone end
+        if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
+        if e.ahToo then parts[#parts + 1] = "or on the auction house" end
+        return table.concat(parts, "  ·  ")
+    end
     local parts = { e.who or "?", e.kind == "trainer" and "trainer" or e.kind == "drop" and "mob" or "vendor" }
     -- a dungeon's drop: say which dungeon (the waypoint goes to its entrance)
     if e.dungeon then parts[2] = "|cff80c0ffin " .. e.dungeon .. "|r" end
@@ -2027,8 +2042,10 @@ function ns.ShowDemo()
         -- a trainer, and one that raises your skill cap
         E{ kind = "trainer", recipe = "Wool Bandage", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 80, ready = true,
            cost = ns.Money(250), who = "Shaina Fuller", yellowAt = 105, grayAt = 125, demoCollection = { 3, 25 } },
-        E{ kind = "trainer", recipe = "Expert First Aid", prof = "First Aid", rank = aid, profIcon = aidIcon, req = 75, ready = true,
-           capped = true, rankUp = 225, cost = ns.Money(10000), who = "Shaina Fuller" },
+        -- where to raise a capped skill: here, a book a vendor sells (issue #86)
+        E{ kind = "vendor", recipe = "Expert First Aid - Under Wraps", itemID = 16084, prof = "First Aid", rank = 150, capMax = 150,
+           profIcon = aidIcon, req = 150, ready = true, capped = true, rankUp = 225, cost = ns.Money(9000), exactPrice = true,
+           ahToo = true, zone = "Arathi Highlands", who = "Deneb Walker" },
         -- limited stock
         E{ kind = "vendor", recipe = "Elixir of Wisdom", prof = "Alchemy", rank = alch, profIcon = alchIcon, req = 90, ready = true,
            cost = ns.Money(225), exactPrice = true, limited = true, who = "Ulthir", yellowAt = 110, grayAt = 130,

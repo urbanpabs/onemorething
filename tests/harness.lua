@@ -2292,7 +2292,7 @@ do
     elseif it.kind == "soon" then heads[it.text] = true end
   end
   local all = table.concat(subs, "\n")
-  for _, want in ipairs({ " AH", "quest: Easy Strider Living", "trainer", "you're at your cap", "limited", "to go (needs 260)",
+  for _, want in ipairs({ " AH", "quest: Easy Strider Living", "trainer", "is capped: ", "or on the auction house", "limited", "to go (needs 260)",
       "at level ", "in The Deadmines", "for Rime", "mailed to Rime", "buy now and mail it to Rime", "buy from Elynna",
       "on the AH", "or resell" }) do
     assert(all:find(want, 1, true), "the preview shows: " .. want)
@@ -2669,6 +2669,17 @@ do
             who = "Someone", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "sweep" .. n, quality = 1 }
           for k, v in pairs(sec.extra) do e[k] = v end
           list[#list + 1] = e
+        end
+        -- where to raise a cap (issue #86): a book at the cap, with everything it can say, and a
+        -- trainer rank coming soon, at the top of your list
+        if i == 1 then
+          list[#list + 1] = { kind = "vendor", recipe = "Expert Fishing - The Bass and You", name = "Expert Fishing - The Bass and You",
+            itemID = 16083, prof = "Fishing", rank = 150, req = 125, capMax = 150, ready = false, capped = true, rankUp = 225,
+            needsLevel = 20, ahToo = true, zone = "Stranglethorn Vale", cost = "1g", exactPrice = true, who = "Old Man Heming",
+            mapID = 1434, x = 0.27, y = 0.77, ignoreKey = "sweepcap1", quality = 1 }
+          list[#list + 1] = { kind = "trainer", recipe = "Expert Alchemist", name = "Expert Alchemist", prof = "Alchemy", rank = 147,
+            req = 150, capMax = 150, ready = true, capped = true, soon = true, rankUp = 225, zone = "Stormwind City", cost = "50s",
+            who = "Lilyssia Nightbreeze", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "sweepcap2", quality = 1 }
         end
       end
     end
@@ -3920,7 +3931,7 @@ function RowSweep(S)
   for _, q in pairs(S.quests) do for _, r in ipairs(q[6]) do tipKnown.spells[r[4]] = { r[7], "Reagents: something" } end end
   local tt = FakeTooltip(tipKnown); tt.Restore()
   local SOURCE = { trainer = "Taught by ", vendor = "Sold by ", drop = "Dropped by ", quest = "Quest: " }
-  local problems, rowsSeen, entries, beside = {}, 0, 0, 0
+  local problems, rowsSeen, entries, beside, books = {}, 0, 0, 0, 0
   local function Problem(s) if #problems < 25 then problems[#problems + 1] = s end end
   local function Try(kind, npc, name, faction, spot, want)
     UnitFactionGroup = function() return faction == "H" and "Horde" or "Alliance" end
@@ -4007,9 +4018,29 @@ function RowSweep(S)
     local v, want = S.vendors[npc], {}
     for _, r in ipairs(v[4]) do
       local it = S.items[r[1]]
-      if it then want[#want + 1] = { prof = S.profs[r[2]], recipe = ns.RecipeFromItemName(it[1]), item = r[1], icon = it[3] ~= 0 and it[3] or nil } end
+      -- (books that raise a cap are tried below, at the cap they raise)
+      if it and not ns.BookRank(r[1]) then want[#want + 1] = { prof = S.profs[r[2]], recipe = ns.RecipeFromItemName(it[1]), item = r[1], icon = it[3] ~= 0 and it[3] or nil } end
     end
     if Spot(v[3]) then Try("vendor", npc, v[1], v[2], Spot(v[3]), want) end
+  end
+  -- books that raise a skill cap (issue #86): an ordinary row before the cap is near, the capped
+  -- row at the cap (a player at 300 already has them, so each gets the rank it raises)
+  for _, npc in ipairs(Sorted(S.vendors)) do
+    local v = S.vendors[npc]
+    for _, r in ipairs(v[4]) do
+      local cap, prof = ns.BookRank(r[1])
+      if cap and Spot(v[3]) then
+        local it = S.items[r[1]]
+        local want = { { prof = prof, recipe = ns.RecipeFromItemName(it[1]), item = r[1], icon = it[3] ~= 0 and it[3] or nil } }
+        local keep = profs[prof]
+        for _, at in ipairs({ cap - 75 - 10, cap - 75 }) do
+          profs[prof] = { rank = at, max = cap - 75, icon = keep.icon }
+          Try("vendor", npc, v[1], v[2], Spot(v[3]), want)
+        end
+        profs[prof] = keep
+        books = books + 1
+      end
+    end
   end
   for _, npc in ipairs(Sorted(S.trainers)) do
     local t = S.trainers[npc]
@@ -4043,10 +4074,11 @@ function RowSweep(S)
   ns._ShowAll(false)
   ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
     db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes, db.ignored, db.pins, db.profOff, ns.IsKnown = unpack(saved, 1, 17)
-  return problems, entries, rowsSeen, beside
+  return problems, entries, rowsSeen, beside, books
 end
 do
-  local problems, entries, rowsSeen, beside = RowSweep(ns.SEED)
+  local problems, entries, rowsSeen, beside, books = RowSweep(ns.SEED)
+  assert(books >= 5, "the every-row sweep tries each book that raises a cap: " .. books)
   assert(#problems == 0, #problems .. "+ rows break the row contract:\n" .. table.concat(problems, "\n"))
   assert(beside > 1000, "trainer rows show what they make beside them: " .. beside)
   print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered, " .. beside .. " with what they make beside them")
@@ -4941,6 +4973,161 @@ do
   wipe(ns.db.folded); wipe(ns.db.opened)
   ns.HideAll()
   print("ISSUE 75 PASSED")
+end
+
+-- ISSUE 86 (Paula, Dec 20, Cooking 149/150 and Fishing 150/150, and no word from us): in
+-- Forever some ranks come from a book a vendor sells, not a trainer. The capped row and the
+-- chat line find the next rank wherever it comes from: a trainer, or a vendor's book.
+do
+  local S = ns.SEED
+  local saved = { ns.Professions, ns.Print, UnitLevel, UnitFactionGroup, C_Map.GetMapInfo, C_Item.GetItemInfo, MAPID, PX, PY,
+    ns.db.capNoted, ns.lastCap, ns.Waypoint, ns.db.cardTabs, ns.me.knownProf }
+  ns.me.knownProf = { Cooking = true, Fishing = true, ["First Aid"] = true, Alchemy = true, Tailoring = true }
+  local ZONES = { [1440] = "Ashenvale", [1443] = "Desolace", [1434] = "Stranglethorn Vale", [1417] = "Arathi Highlands",
+    [1445] = "Dustwallow Marsh", [1453] = "Stormwind City" }
+  C_Map.GetMapInfo = function(m) return ZONES[m] and { mapID = m, name = ZONES[m] } or nil end
+  local profs
+  ns.Professions = function() return profs end
+  local level = 40
+  UnitLevel = function() return level end
+  local faction = "Alliance"
+  UnitFactionGroup = function() return faction end
+  -- the game's item info: Expert Fishing needs level 20 and doesn't bind (sold on the auction house)
+  C_Item.GetItemInfo = function(id)
+    if id == 16083 then return "Expert Fishing - The Bass and You", nil, 1, 20, 20, "Recipe", "Book", 1, "", 133740, 2500, 9, 0, 0 end
+  end
+  MAPID, PX, PY = 1453, 0.5, 0.5
+  local function Rows() return ns.Errands(1453, "Stormwind City", 0.5, 0.5) end
+  local function CapRow(prof)
+    local found
+    for _, e in ipairs(Rows()) do if e.capped and e.prof == prof then assert(not found, "one capped row for " .. prof); found = e end end
+    return found
+  end
+  local said = {}
+  ns.Print = function(m) said[#said + 1] = m end
+
+  -- the data knows which book raises which cap (and nothing else is a book)
+  assert(ns.BookRank and ns.BookRank(16072) == 225 and select(2, ns.BookRank(16072)) == "Cooking", "the Expert Cookbook raises Cooking to 225")
+  assert(ns.BookRank(16083) == 225 and select(2, ns.BookRank(16083)) == "Fishing", "Expert Fishing raises Fishing to 225")
+  assert(ns.BookRank(16084) == 225 and select(2, ns.BookRank(16084)) == "First Aid", "Expert First Aid raises First Aid to 225")
+  assert(ns.BookRank(2697) == nil, "an ordinary recipe isn't a book")
+
+  -- Cooking 149 of 150 (Paula's): the Expert Cookbook is next, from Shandrina in Ashenvale
+  profs = { Cooking = { rank = 149, max = 150 } }
+  local e = CapRow("Cooking")
+  assert(e and e.recipe == "Expert Cookbook" and e.kind == "vendor" and e.itemID == 16072, "Cooking 149/150: the Expert Cookbook: " .. tostring(e and e.recipe))
+  assert(e.who == "Shandrina" and e.mapID == 1440 and e.x and e.y, "from Shandrina in Ashenvale, with a waypoint: " .. tostring(e.who))
+  assert(e.soon and e.ready and e.rankUp == 225, "soon, not yet capped, and you can buy it now")
+  local sub = ns._SubLine(e)
+  assert(sub:find("Cooking 149 of 150: this is next", 1, true) and sub:find("Shandrina", 1, true) and sub:find("Ashenvale", 1, true)
+    and sub:find(ns.Money(10000), 1, true), "the row says where and what it costs (1g): " .. sub)
+  assert(not sub:find("needs level", 1, true) and not sub:find("auction house", 1, true), "nothing it can't say: " .. sub)
+  -- soon is within 5 points of the cap; no chat line until the cap itself
+  profs = { Cooking = { rank = 144, max = 150 } }
+  assert(not CapRow("Cooking"), "6 points from the cap: not yet")
+  profs = { Cooking = { rank = 145, max = 150 } }
+  assert(CapRow("Cooking"), "5 points from the cap: soon")
+  ns.db.capNoted = {}
+  ns.CapNudge()
+  assert(#said == 0, "no chat line before the cap: " .. tostring(said[1]))
+  -- Horde: Wulan in Desolace
+  faction = "Horde"
+  e = CapRow("Cooking")
+  assert(e and e.who == "Wulan" and e.mapID == 1443, "Horde: Wulan in Desolace: " .. tostring(e and e.who))
+  faction = "Alliance"
+
+  -- Fishing 150 of 150 (Paula's): the book from Old Man Heming, the auction house too, and honest about level 20
+  profs = { Fishing = { rank = 150, max = 150 } }
+  level = 15
+  e = CapRow("Fishing")
+  assert(e and e.recipe == "Expert Fishing - The Bass and You" and e.who == "Old Man Heming" and e.mapID == 1434,
+    "Fishing 150/150: Old Man Heming's book: " .. tostring(e and e.who))
+  assert(e.needsLevel == 20 and not e.ready, "needs level 20 at level 15")
+  sub = ns._SubLine(e)
+  assert(sub:find("Fishing is capped: 150 of 150", 1, true) and sub:find("needs level 20", 1, true)
+    and sub:find("or on the auction house", 1, true) and sub:find("Stranglethorn Vale", 1, true), "Fishing's row: " .. sub)
+  ns.db.capNoted = {}
+  ns.lastCap = nil
+  ns.CapNudge()
+  assert(#said == 1 and said[1]:find("Fishing is capped at 150", 1, true) and said[1]:find("Expert Fishing - The Bass and You", 1, true)
+    and said[1]:find("Old Man Heming", 1, true) and said[1]:find("needs level 20", 1, true), "the chat line covers books: " .. tostring(said[1]))
+  ns.CapNudge()
+  assert(#said == 1, "once per cap")
+  local way
+  ns.Waypoint = function(x) way = x end
+  ns.CapWaypoint()
+  assert(way and way.who == "Old Man Heming" and way.mapID == 1434, "/omt cap: a waypoint to the book's vendor")
+  ns.Waypoint = saved[12]
+  level = 40
+  e = CapRow("Fishing")
+  assert(e.ready and not e.needsLevel and not ns._SubLine(e):find("needs level", 1, true), "at level 40: nothing to say about level")
+
+  -- First Aid 150 of 150: Deneb Walker (Alliance) or Balai Lok'Wein (Horde), as the data has them
+  profs = { ["First Aid"] = { rank = 150, max = 150 } }
+  e = CapRow("First Aid")
+  assert(e and e.recipe == "Expert First Aid - Under Wraps" and e.who == "Deneb Walker" and e.mapID == 1417, "Alliance: Deneb Walker: " .. tostring(e and e.who))
+  faction = "Horde"
+  e = CapRow("First Aid")
+  assert(e and e.who == "Balai Lok'Wein" and e.mapID == 1445, "Horde: Balai Lok'Wein: " .. tostring(e and e.who))
+  faction = "Alliance"
+
+  -- a trainer rank still works as before: Alchemy at 150 gets the Expert Alchemy trainer
+  profs = { Alchemy = { rank = 150, max = 150 } }
+  e = CapRow("Alchemy")
+  assert(e and e.kind == "trainer" and e.recipe == "Expert Alchemist" and e.who and e.mapID and not e.itemID, "Alchemy 150: the trainer: " .. tostring(e and e.recipe))
+  assert(ns._SubLine(e):find("Alchemy is capped: 150 of 150", 1, true), "the trainer's row says it too: " .. ns._SubLine(e))
+
+  -- nothing at caps the data can't place (Artisan Cooking, Fishing, First Aid), nor past the last
+  for _, p in ipairs({ "Cooking", "Fishing", "First Aid" }) do
+    profs = { [p] = { rank = 225, max = 225 } }
+    assert(not CapRow(p), p .. " at 225: nothing the data can place")
+  end
+  profs = { Alchemy = { rank = 300, max = 300 } }
+  assert(not CapRow("Alchemy"), "300: the last rank")
+
+  -- at the top of your tab
+  profs = { Cooking = { rank = 149, max = 150 }, Tailoring = { rank = 100, max = 150 }, ["First Aid"] = { rank = 60, max = 75 } }
+  local list = Rows()
+  local firstMine
+  for _, r in ipairs(list) do if not r.forAlt then firstMine = r break end end
+  assert(firstMine and firstMine.capped, "the capped row comes first: " .. tostring(firstMine and firstMine.recipe))
+  ns.db.cardTabs = true
+  ns.ShowCard(list, "Stormwind City")
+  local shown = ns._Rows()
+  assert(shown[1] and shown[1].errand.capped, "and on your tab, at the top: " .. tostring(shown[1] and shown[1].errand.recipe))
+  ns.db.cardTabs = saved[13]
+  ns.HideAll()
+
+  -- near Shandrina herself: one row for the book; before the cap window it's an ordinary row
+  -- that says the cap it gives; once you have Expert, never again
+  local function AtShandrina()
+    local out = {}
+    for _, r in ipairs(ns.Errands(1440, "Ashenvale", 0.4947, 0.6709)) do if r.recipe == "Expert Cookbook" then out[#out + 1] = r end end
+    return out
+  end
+  profs = { Cooking = { rank = 149, max = 150 } }
+  local rows = AtShandrina()
+  assert(#rows == 1 and rows[1].capped, "at the cap window, one row for the book: " .. #rows)
+  profs = { Cooking = { rank = 130, max = 150 } }
+  rows = AtShandrina()
+  assert(#rows == 1 and rows[1].rankUp == 225 and not rows[1].capped, "at 130 of 150: the book, cap 225: " .. #rows)
+  profs = { Cooking = { rank = 200, max = 225 } }
+  assert(#AtShandrina() == 0, "once you have Expert Cooking: no book")
+
+  -- does nothing when turned off
+  profs = { Fishing = { rank = 150, max = 150 } }
+  ns.db.trainRanks = false
+  said = {}
+  ns.db.capNoted = {}
+  ns.CapNudge()
+  assert(#said == 0 and not CapRow("Fishing"), "setting off: no row, no chat line")
+  profs = { Cooking = { rank = 130, max = 150 } }
+  assert(#AtShandrina() == 0, "setting off: no book row either")
+  ns.db.trainRanks = true
+
+  ns.Professions, ns.Print, UnitLevel, UnitFactionGroup, C_Map.GetMapInfo, C_Item.GetItemInfo, MAPID, PX, PY,
+    ns.db.capNoted, ns.lastCap, ns.Waypoint, ns.db.cardTabs, ns.me.knownProf = unpack(saved, 1, 14)
+  print("ISSUE 86 PASSED")
 end
 
 -- Card text measured with the game's fonts fits its space: issue #42 and the card text sweep
