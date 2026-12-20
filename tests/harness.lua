@@ -433,64 +433,11 @@ ns.db.autoShow = true
 SlashCmdList.ONEMORETHING("config")
 print("V0.3 TOGGLES PASSED")
 ns.panel._scripts.OnShow(ns.panel)
+-- (issue #85) the first time, the settings open on Pop-ups
+assert(ns.SettingsLayout.section == "popups", "settings open on Pop-ups the first time: " .. tostring(ns.SettingsLayout.section))
 print("PANEL REFRESH OK")
--- The right column's controls fit its width (the "worth at least" + button once ran off the panel)
-do
-  local L = ns.SettingsLayout
-  local row = L.saleMin
-  local width = (row._w or 0) + 24      -- it's indented under "Selling on the auction house"
-  assert(width <= L.rightWidth, string.format("\"worth at least\" is %d wide, the right column has %d", width, L.rightWidth))
-end
--- Every checkbox's text in the right column keeps to the column, on one line (Cookie, Dec 12)
-do
-  local L = ns.SettingsLayout
-  assert(L.rightList and #L.rightList > 3, "the right column was laid out")
-  for _, c in ipairs(L.rightList) do
-    if type(c.label) == "table" and not c.minus then
-      local room = L.rightWidth - (c.indent or 0) - 30
-      assert(c.label._w and c.label._w <= room, "right column text wider than its room: " .. tostring(c.label._text))
-      assert(c.label._wrap == false, "right column text stays on one line: " .. tostring(c.label._text))
-      assert(not tostring(c.label._text):find("needs Auctionator", 1, true), "the Auctionator note has a line of its own")
-    end
-  end
-end
--- The right column ends above the buttons at the bottom, even with the profession picks open
--- (Paula's screenshot, Dec 12: "Shortcut" and its key sat on top of "More options")
-do
-  local L = ns.SettingsLayout
-  local function ColumnHeight()
-    local h = 0
-    for i, c in ipairs(L.rightList) do
-      local own = c._h or 18          -- headings: one line of large text
-      h = h + own + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
-    end
-    return h
-  end
-  local savedNew, savedSale = ns.db.forNew, ns.db.forSale
-  ns.db.forNew = true; ns.db.forSale = true
-  Auctionator = { API = { v1 = {} } }
-  assert(L.OpenPicks, "a way to open the profession picks")
-  L.OpenPicks()
-  print(string.format("SETTINGS RIGHT COLUMN with the picks open: %d of %d", ColumnHeight(), L.rightHeight))
-  assert(ColumnHeight() <= L.rightHeight, string.format("right column is %d tall with the picks open, room for %d", ColumnHeight(), L.rightHeight))
-  for _, c in ipairs(L.rightList) do
-    assert(c ~= ns.panel.profHeader, "no empty \"Your professions\" heading while the picks take its place")
-  end
-  -- the resale minimum's label isn't cut short
-  assert(#L.saleMin.label._text <= 9, "resale label short enough for its room: " .. L.saleMin.label._text)
-  Auctionator = nil
-  ns.panel:Refresh()
-  assert(ColumnHeight() <= L.rightHeight, string.format("right column is %d tall, room for %d", ColumnHeight(), L.rightHeight))
-  ns.db.forNew, ns.db.forSale = savedNew, savedSale
-  ns.panel:Refresh()
-  -- the left column too (Dec 13: "Mark recipes only one vendor sells" added a line)
-  local left = 0
-  for i, c in ipairs(L.leftList) do
-    left = left + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
-  end
-  print(string.format("SETTINGS LEFT COLUMN: %d of %d", left, L.rightHeight))
-  assert(left <= L.rightHeight, string.format("left column is %d tall, room for %d", left, L.rightHeight))
-end
+-- (Every control on every section of the settings page is checked whole, at several canvas sizes
+-- and in every language, by SettingsSweep and the ISSUE 85 tests below.)
 -- Text that has a fixed amount of room on screen stays within it (the credit line once ran off the panel)
 assert(#ns.CREDITS <= ns.CREDITS_MAX, string.format("credit line too long for the settings page: %d of %d", #ns.CREDITS, ns.CREDITS_MAX))
 assert(#ns.CREDITS2 <= ns.CREDITS_MAX, string.format("second credit line too long: %d of %d", #ns.CREDITS2, ns.CREDITS_MAX))
@@ -1178,7 +1125,8 @@ do
     return tonumber(t:match("(%d+) for a new character")) or 0
   end
   ns.panel._scripts.OnShow(ns.panel)
-  -- "Also show recipes for: A character I haven't made yet" opens its professions
+  ns.SettingsLayout.Open("characters")
+  -- Characters: "A character I haven't made yet" opens its professions
   local newBox
   for _, f in ipairs(frames) do
     local l = rawget(f, "label")
@@ -1832,10 +1780,11 @@ do
   shown, n, summary = Later()
   assert(shown[100] and shown[126] and shown[250], "at the top, 300: all three (the way it was before)")
   assert(n == 3 and summary:find("3 for later", 1, true), "and all three counted: " .. summary)
-  -- the setting, under More options: steps of 25 from 25 to 300, the top reads "all", the card follows
+  -- the setting, under Characters: steps of 25 from 25 to 300, the top reads "all", the card follows
   local row = ns.SettingsLayout.laterAhead
   assert(row and row.minus and row.plus, "a setting for it")
-  ns.SettingsLayout.SetOpen(false, true)
+  assert(ns.SettingsLayout.SectionOf(row) == "characters", "under Characters")
+  ns.SettingsLayout.Open("characters")
   assert(row._shown and row.value._text == "all", "300 reads \"all\": " .. tostring(row.value._text))
   row.plus:GetScript("OnClick")(row.plus)
   assert(ns.db.laterAhead == 300, "no further than 300")
@@ -1843,7 +1792,7 @@ do
   assert(ns.db.laterAhead == 25 and row.value._text == "+25", "down to 25: " .. tostring(row.value._text))
   for _ = 1, 2 do row.plus:GetScript("OnClick")(row.plus) end
   assert(ns.db.laterAhead == 75, "back up in steps of 25")
-  ns.SettingsLayout.SetOpen(false, false)
+  ns.SettingsLayout.Open("popups")
   ns.db.chars, ns.db.vendors = savedChars, savedVendors
   print("ISSUE 57 PASSED")
 end
@@ -2855,112 +2804,249 @@ do
   ns.HideAll()
   print("CARD SWEEP: " .. layouts .. " layouts checked")
 
-  -- Settings: every combination of what can be open, ticked or installed, in the language shown
-  -- (tests/locales.lua runs it again in every language, issue #43)
+  -- Settings: every section, at every canvas size, with everything that can be ticked, open or
+  -- installed in it, in the language shown (tests/locales.lua runs it again in every language, #43)
+  -- The canvas sizes (issue #85): the room the page was first laid out for, a smaller window, and a
+  -- narrower one still, like Paula's ("Check price age and my sales" ran past its edge).
+  SETTINGS_CANVASES = { { 680, 600 }, { 620, 560 }, { 560, 520 } }
   function SettingsSweep(lang)
   lang = lang or "English"
   local L = ns.SettingsLayout
-  local savedNew, savedSale, savedProfs = ns.db.forNew, ns.db.forSale, ns.Professions
+  local C = L.controls
+  local savedNew, savedSale, savedProfs, savedOn = ns.db.forNew, ns.db.forSale, ns.Professions, ns.db.showUncollected
   local PROFS = { "Alchemy", "Herbalism", "Cooking", "First Aid", "Fishing" }
   local checked = 0
+  local sectionOf = {}
+  for _, def in ipairs(ns.SETTINGS_SECTIONS) do for _, name in ipairs(def.controls) do sectionOf[name] = def.key end end
   -- Every control on the page, whatever it is, measured with the game's fonts (issue #58,
   -- CookieCurse: "Text is overlapping on 'More options' again"): no text past its space or the
-  -- page's edge, and nothing running into another line or control, across or down
+  -- page's edge (the bottom too: each section fits without scrolling), and nothing running into
+  -- another line or control, across or down
   local function PageFits(where)
-    ns.panel._w, ns.panel._h = L.pageWidth, L.pageHeight
+    -- measured against the canvas the game gave it (not the size the page thinks it has)
+    local savedW, savedH = rawget(ns.panel, "_w"), rawget(ns.panel, "_h")
+    if not savedW then ns.panel._w, ns.panel._h = 680, 600 end   -- (the page's own default)
     local problems = FontMeasure.PageProblems(ns.panel)
-    assert(#problems == 0, string.format("%s, %s: the settings page overlaps:\n%s", lang, where, table.concat(problems, "\n")))
+    ns.panel._w, ns.panel._h = savedW, savedH
+    assert(#problems == 0, string.format("%s, %dx%d, %s section, %s: the settings page overlaps:\n%s", lang,
+      L.pageWidth, L.pageHeight, tostring(L.section), where, table.concat(problems, "\n")))
+    -- only the open section's options show, and every checkbox's words are whole, not cut with "..."
+    for name, c in pairs(C) do
+      if c:IsShown() and not c.everywhere then
+        assert(sectionOf[name] == L.section, string.format("%s: %s shows on %s, it belongs to %s", lang, name, L.section, tostring(sectionOf[name])))
+      end
+    end
+    for _, ctl in ipairs(L.list) do
+      if type(ctl.label) == "table" and not ctl.minus and not ctl.autoLabel then
+        assert(ctl.label._wrap == false, "settings text stays on one line: " .. tostring(ctl.label._text))
+        assert(ctl.label:GetStringWidth() <= ctl.label._w + 0.5, string.format("%s, %d wide: settings text \"%s\" is %.0f wide, its line has %d",
+          lang, L.pageWidth, tostring(ctl.label._text), ctl.label:GetStringWidth(), ctl.label._w))
+      end
+    end
+    checked = checked + 1
   end
   SETTINGS_PAGE_FITS = PageFits
-  for _, forNew in ipairs({ false, true }) do
-    for _, forSale in ipairs({ false, true }) do
-      for _, auctionator in ipairs({ false, true }) do
-        for _, open in ipairs({ "none", "picks", "more" }) do
+  local STATES = {
+    popups = function(Each)
+      for _, pad in ipairs({ false, true }) do
+        for _, auto in ipairs({ false, true }) do
+          InputUtil = pad and { IsGamepadUIEnabled = function() return true end } or nil
+          GetBindingKey = pad and function() return "PAD1" end or nil
+          GetBindingText = pad and function(k) return "Shift-Controller Button 1" end or nil
+          ns.db.autoShow = auto
+          Each(string.format("a key and controller %s, pop up %s", tostring(pad), tostring(auto)))
+        end
+      end
+      InputUtil, GetBindingKey, GetBindingText, ns.db.autoShow = nil, nil, nil, true
+    end,
+    recipes = function(Each)
+      for _, low in ipairs({ -1, 25 }) do ns.db.lowWindow = low; Each("far below " .. low) end
+      ns.db.lowWindow = -1
+    end,
+    characters = function(Each)
+      for _, forNew in ipairs({ false, true }) do
+        for _, picks in ipairs({ false, true }) do
           for profCount = 0, #PROFS do
-            ns.db.forNew, ns.db.forSale = forNew, forSale
-            Auctionator = auctionator and { API = { v1 = {} } } or nil
+            ns.db.forNew = forNew
             ns.Professions = function()
               local out = {}
               for i = 1, profCount do out[PROFS[i]] = { rank = 100, max = 150 } end
               return out
             end
-            L.SetOpen(open == "picks", open == "more")
-            PageFits(string.format("new %s, sale %s, Auctionator %s, %s open, %d professions",
-              tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
-            local h = 0
-            for i, ctl in ipairs(L.rightList) do
-              h = h + (ctl._h or 18) + (i > 1 and (type(ctl.gap) == "number" and ctl.gap or 1) or 0)
-              if type(ctl.label) == "table" and not ctl.minus then
-                assert(ctl.label._wrap == false and ctl.label._w <= L.rightWidth - (ctl.indent or 0) - 30,
-                  "settings text fits its column: " .. tostring(ctl.label._text))
-                -- and the words themselves fit, measured in the game's font (not cut short with "...")
-                if not ctl.autoLabel then
-                  assert(ctl.label:GetStringWidth() <= ctl.label._w + 0.5, string.format("%s: settings text \"%s\" is %.0f wide, its line has %d",
-                    lang, tostring(ctl.label._text), ctl.label:GetStringWidth(), ctl.label._w))
-                end
-              end
-            end
-            -- More options: "Later, for other characters: up to" (issue #57) shows, its words whole
-            local later = L.laterAhead
-            assert(later._shown == (open == "more"), "the later setting shows with More options only")
-            if open == "more" then
-              assert(later.label:GetStringWidth() <= later.label._w + 0.5, string.format("%s: \"%s\" is %.0f wide, its line has %d",
-                lang, tostring(later.label._text), later.label:GetStringWidth(), later.label._w))
-            end
-            local room = L.rightHeight
-            if open == "more" then   -- More options in the left column's place, above the action row too
-              local adv = 0
-              for i, c in ipairs(L.advList) do adv = adv + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0) end
-              assert(adv <= room, string.format("%s: More options %d tall, room %d", lang, adv, room))
-            end
-            assert(h <= room, string.format("settings right column %d tall, room %d (new %s, sale %s, Auctionator %s, %s open, %d professions)",
-              h, room, tostring(forNew), tostring(forSale), tostring(auctionator), open, profCount))
-            checked = checked + 1
+            L.Open("characters", picks)
+            Each(string.format("new %s, picks %s, %d professions", tostring(forNew), tostring(picks), profCount))
           end
         end
       end
-    end
-  end
-  -- the left column: Uncollected installed or not, the journal setting on or off (issue #15)
-  local savedOn = ns.db.showUncollected
-  for _, installed in ipairs({ false, true }) do
-    for _, on in ipairs({ false, true }) do
-      C_AddOns = installed and { IsAddOnLoaded = function(n) return n == "Uncollected" end } or nil
-      ns.db.showUncollected = on
-      ns.db.trainerMakes = not on   -- (issue #21: its line, ticked or not)
-      -- each section open, with and without a reopen key (its Clear button) and a controller
-      for _, open in ipairs({ "none", "picks", "more" }) do
-        for _, pad in ipairs({ false, true }) do
-          InputUtil = pad and { IsGamepadUIEnabled = function() return true end } or nil
-          GetBindingKey = pad and function() return "PAD1" end or nil
-          GetBindingText = pad and function(k) return "Shift-Controller Button 1" end or nil
-          L.SetOpen(open == "picks", open == "more")
-          PageFits(string.format("Uncollected %s, journal %s, %s open, key and controller %s", tostring(installed), tostring(on), open, tostring(pad)))
+      L.Open("characters", false)
+    end,
+    selling = function(Each)
+      for _, forSale in ipairs({ false, true }) do
+        for _, auctionator in ipairs({ false, true }) do
+          ns.db.forSale = forSale
+          Auctionator = auctionator and { API = { v1 = {} } } or nil
+          Each(string.format("sale %s, Auctionator %s", tostring(forSale), tostring(auctionator)))
+          assert(L.resaleCheck:IsShown() == auctionator, "\"Check price age\" shows with Auctionator's prices")
         end
       end
-      InputUtil, GetBindingKey, GetBindingText = nil, nil, nil
-      L.SetOpen(false, false)
-      local left = 0
-      for i, c in ipairs(L.leftList) do
-        left = left + (c._h or 18) + (i > 1 and (type(c.gap) == "number" and c.gap or 1) or 0)
-        if type(c.label) == "table" and not c.minus and not c.autoLabel then
-          assert(c.label:GetStringWidth() <= c.label._w, lang .. ": settings text fits the left column: " .. tostring(c.label._text))
+      Auctionator = nil
+    end,
+    look = function(Each)
+      -- the Collections line: Uncollected installed or not, the journal setting on or off (issue #15)
+      for _, installed in ipairs({ false, true }) do
+        for _, on in ipairs({ false, true }) do
+          C_AddOns = installed and { IsAddOnLoaded = function(n) return n == "Uncollected" end } or nil
+          ns.db.showUncollected = on
+          ns.db.trainerMakes = not on   -- (issue #21: its line, ticked or not)
+          Each(string.format("Uncollected %s, journal %s", tostring(installed), tostring(on)))
+          assert((L.uncollected.label._text:find("Uncollected", 1, true) ~= nil) == installed,
+            "the journal line says so when Uncollected handles it: " .. L.uncollected.label._text)
+          assert(L.uncollected:GetChecked() == (on and not installed), "ticked only when we're the ones doing it")
+          assert(L.makes:GetChecked() == not on, "the trainer recipes line shows its setting")
         end
       end
-      assert(left <= L.rightHeight, string.format("left column %d tall, room %d", left, L.rightHeight))
-      assert((L.uncollected.label._text:find("Uncollected", 1, true) ~= nil) == installed,
-        "the journal line says so when Uncollected handles it: " .. L.uncollected.label._text)
-      assert(L.uncollected:GetChecked() == (on and not installed), "ticked only when we're the ones doing it")
-      assert(L.makes:GetChecked() == not on, "the trainer recipes line shows its setting")
-      checked = checked + 1
+      C_AddOns, ns.db.showUncollected, ns.db.trainerMakes = nil, savedOn, true
+    end,
+    help = function(Each) Each("as it is") end,
+  }
+  local wasShown = ns.panel._shown
+  ns.panel._shown = true   -- (the game has the page open)
+  for _, size in ipairs(SETTINGS_CANVASES) do
+    -- the page takes its room from the canvas, as the game sizes it
+    ns.panel._w, ns.panel._h = size[1], size[2]
+    ns.panel._scripts.OnSizeChanged(ns.panel)
+    assert(L.pageWidth == size[1] and L.pageHeight == size[2], "the page reads its size from the panel")
+    for _, def in ipairs(ns.SETTINGS_SECTIONS) do
+      STATES[def.key](function(where)
+        L.Open(def.key)
+        PageFits(where)
+        if def.key == "characters" then
+          -- "Later, for other characters: up to" (issue #57) shows, its words whole
+          local later = L.laterAhead
+          assert(later._shown and later.label:GetStringWidth() <= later.label._w + 0.5, string.format("%s: \"%s\" is %.0f wide, its line has %d",
+            lang, tostring(later.label._text), later.label:GetStringWidth(), later.label._w))
+        end
+      end)
     end
   end
-  C_AddOns, ns.db.showUncollected, ns.db.trainerMakes = nil, savedOn, true
+  ns.panel._w, ns.panel._h, ns.panel._shown = nil, nil, wasShown
   ns.db.forNew, ns.db.forSale, ns.Professions, Auctionator = savedNew, savedSale, savedProfs, nil
-  L.SetOpen(false, false)
-  print("SETTINGS SWEEP (" .. lang .. "): " .. checked .. " combinations checked")
+  L.Open("popups", false)
+  print("SETTINGS SWEEP (" .. lang .. "): " .. checked .. " pages checked")
   end
   SettingsSweep()
+
+  -- ISSUE 85 (Paula, Dec 20: "let's not throw walls of text at people, navigation to be intuitive";
+  -- "there's also more options buried in 'more options' again"). The settings page: six sections
+  -- in a row of icons, one shown at a time, every setting in exactly one, no "More options"; the
+  -- page sized from the canvas the game gives it.
+  do
+    local L = ns.SettingsLayout
+    local C = L.controls
+    -- 1. six sections, in order, each with its icon, its line and its tooltip line
+    local keys, names = {}, {}
+    for _, def in ipairs(ns.SETTINGS_SECTIONS) do keys[#keys + 1] = def.key; names[#names + 1] = def.name end
+    assert(table.concat(keys, " ") == "popups recipes characters selling look help", "six sections: " .. table.concat(keys, " "))
+    assert(table.concat(names, ",") == "Pop-ups,Recipes,Characters,Selling,Look,Help", "their names: " .. table.concat(names, ","))
+    assert(#L.sectionButtons == 6, "an icon for each")
+    for i, def in ipairs(ns.SETTINGS_SECTIONS) do
+      assert(def.line and def.tip and L.sectionButtons[i].label._text == def.name, def.key .. ": a name under its icon, a line and a tooltip")
+    end
+    -- no "More options", anywhere on the page or in our words
+    for name, c in pairs(C) do
+      for _, t in ipairs({ rawget(c, "_text"), type(c.label) == "table" and c.label._text or nil }) do
+        assert(not tostring(t):find("options", 1, true), name .. " says \"options\": " .. tostring(t))
+      end
+    end
+    assert(not ns.Locale.strings.enUS["More options"], "no \"More options\" left in our words")
+    -- one section at a time: clicking an icon shows only its options, its title and its line
+    for i, def in ipairs(ns.SETTINGS_SECTIONS) do
+      local b = L.sectionButtons[i]
+      b:GetScript("OnClick")(b)
+      assert(L.section == def.key, "clicking " .. def.name .. " opens it")
+      for j, other in ipairs(L.sectionButtons) do assert(other.border._shown == (j == i), def.key .. ": only its icon framed in gold") end
+      for name, c in pairs(C) do
+        if c:IsShown() and not c.everywhere then assert(L.SectionOf(c) == def.key, name .. " shows on " .. def.key) end
+      end
+      assert(C.preview:IsShown(), def.key .. ": Preview the card in the corner")
+    end
+    -- 2. every control in exactly one section, and every saved setting has a place on the page:
+    -- a new setting can't be forgotten, or end up behind a "More options" again
+    local count = {}
+    for _, def in ipairs(ns.SETTINGS_SECTIONS) do for _, name in ipairs(def.controls) do count[name] = (count[name] or 0) + 1 end end
+    for name, c in pairs(C) do
+      if not c.everywhere then assert(count[name] == 1, string.format("%s is in %d sections, it belongs in exactly one", name, count[name] or 0)) end
+    end
+    for name in pairs(count) do assert(C[name], "a section lists " .. name .. ", which isn't on the page") end
+    -- what's saved but isn't a choice on the page (the addon's own memory, or a safety switch)
+    local NOT_SETTINGS = { chars = true, folded = true, opened = true, capNoted = true, profIcons = true, sent = true,
+      pins = true, errors = true, pos = true, auctions = true, welcomed = true,
+      zoneCheck = true }   -- (issue #78: off only if the game's zone answer misleads, not a player's choice)
+    local claimed = {}
+    local function Claim(key, where)
+      assert(not claimed[key], string.format("%s is set in two places: %s and %s", key, tostring(claimed[key]), where))
+      claimed[key] = where
+    end
+    for name, c in pairs(C) do for _, key in ipairs(c.settings or {}) do Claim(key, name) end end
+    for _, def in ipairs(ns.SETTINGS_SECTIONS) do for _, key in ipairs(def.settings or {}) do Claim(key, def.key) end end
+    local core = io.open(ROOT .. "Core.lua"):read("*a")
+    local block = core:match("\nlocal DEFAULTS = (%b{})")
+    assert(block, "Core.lua's saved settings")
+    local n = 0
+    for key in block:gmatch("\n    ([%w_]+)%s*=") do
+      n = n + 1
+      assert(claimed[key] or NOT_SETTINGS[key], "the saved setting \"" .. key .. "\" has no place in a settings section")
+    end
+    assert(n > 40, "read every saved setting: " .. n)
+    -- 3. the page takes its size from the panel, when it shows and when the game resizes it
+    local wasShown = ns.panel._shown
+    ns.panel._shown = true
+    ns.panel._w, ns.panel._h = 560, 520
+    ns.panel._scripts.OnSizeChanged(ns.panel)
+    assert(L.pageWidth == 560 and L.pageHeight == 520, "resized: the page reads its new size")
+    L.Open("help")
+    assert(C.credits._w == 560 - 32, "the credits wrap to the page's width: " .. tostring(C.credits._w))
+    SETTINGS_PAGE_FITS("narrow, help")
+    ns.panel._w, ns.panel._h = 680, 600
+    ns.panel._scripts.OnShow(ns.panel)
+    assert(L.pageWidth == 680 and C.credits._w == 680 - 32, "shown at another size: laid out for it")
+    ns.panel._w, ns.panel._h = nil, nil
+    ns.panel._scripts.OnShow(ns.panel)
+    assert(L.pageWidth == 680 and L.pageHeight == 600, "before the game sizes it: a sensible default")
+    -- 4. it remembers the section you last opened, for the session
+    L.sectionButtons[4]:GetScript("OnClick")(L.sectionButtons[4])
+    ns.panel:Hide(); ns.panel._shown = true; ns.panel._scripts.OnShow(ns.panel)
+    assert(L.section == "selling", "shown again: still on Selling")
+    ns.OpenSettings()
+    assert(L.section == "selling", "opened again from anywhere: still on Selling")
+    ns.OpenSettings("characters")
+    assert(L.section == "characters", "opened for a section: that one, at once")
+    ns.OpenSettings("nonsense")
+    assert(L.section == "characters", "an unknown section changes nothing")
+    -- 5. the same row of icons as the card's tabs: size, frame, tooltip
+    local lines
+    rawset(GameTooltip, "SetText", function(_, t) lines = { t } end)
+    rawset(GameTooltip, "AddLine", function(_, t) lines[#lines + 1] = t end)
+    rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+    for i, b in ipairs(L.sectionButtons) do
+      local def = ns.SETTINGS_SECTIONS[i]
+      assert(b.iconTab and b._kind == "Button" and b._w == ns.IconTab.SIZE and b._h == ns.IconTab.SIZE, def.key .. ": built as an icon tab")
+      lines = nil
+      b:GetScript("OnEnter")(b)
+      assert(lines and #lines == 3 and lines[1] == def.name and lines[2] == def.tip and lines[3] == "Click to open",
+        def.key .. ": the tabs' three-line tooltip: " .. table.concat(lines or {}, " / "))
+    end
+    for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+    assert(L.sectionButtons[1].iconPath == "Interface\\Icons\\INV_Misc_Horn_01" and L.sectionButtons[2].iconPath == "Interface\\Icons\\INV_Scroll_03"
+      and L.sectionButtons[3].iconPath == ns.PortraitIcon(ns.me) and L.sectionButtons[4].iconPath == "Interface\\Icons\\INV_Misc_Coin_02"
+      and L.sectionButtons[5].iconPath == "Interface\\Icons\\INV_Misc_Spyglass_02" and L.sectionButtons[6].iconPath == "Interface\\Icons\\INV_Misc_Note_01",
+      "each section's icon, your portrait for Characters")
+    -- (a controller: each icon is a plain button, like the card's tabs, so the game's controller
+    -- navigation moves between them and presses one the same way)
+    ns.panel._shown = wasShown
+    L.Open("popups")
+    print("ISSUE 85 SETTINGS PASSED")
+  end
 
   -- The settings page check itself sees each kind of overlap, on any control (issue #58): a label
   -- into a slider or an edit box, one row onto the next, a line past the page's edge
@@ -3567,7 +3653,7 @@ do
 
   -- 8. the settings page: a line for it, and it follows the card
   Auctionator = { API = { v1 = {} } }
-  ns.panel:Refresh()
+  ns.SettingsLayout.Open("selling")
   local box = ns.SettingsLayout.resaleCheck
   assert(box and box:IsShown() and box:GetChecked() == true, "a setting, on by default, with Auctionator")
   box:SetChecked(false); box:GetScript("OnClick")(box)
@@ -3577,6 +3663,7 @@ do
   Auctionator = nil
   ns.panel:Refresh()
   assert(not box:IsShown(), "no Auctionator: no line for it")
+  ns.SettingsLayout.Open("popups")
   W.Restore()
 end
 print("ISSUE 33 PASSED")
@@ -3683,11 +3770,12 @@ do
   W.bags[id] = nil
   ns.db.resaleProven, ns.db.resaleCheck, ns.db.auctions = true, true, {}
 
-  -- 5. the settings page: under More options, on by default, needs Auctionator, follows the card
+  -- 5. the settings page: under Selling, on by default, needs Auctionator, follows the card
   local box = ns.SettingsLayout.resaleProven
   box.SetEnabled = function(self, on) self._enabled = on end   -- (the fake checkbox's is a no-op)
-  ns.SettingsLayout.SetOpen(false, true)
-  assert(box and box:IsShown() and box:GetChecked() == true and box._enabled, "a setting under More options, on by default")
+  assert(ns.SettingsLayout.SectionOf(box) == "selling", "under Selling")
+  ns.SettingsLayout.Open("selling")
+  assert(box and box:IsShown() and box:GetChecked() == true and box._enabled, "a setting under Selling, on by default")
   local refreshed = false
   local realRefresh = ns.RefreshCard
   ns.RefreshCard = function() refreshed = true end
@@ -3700,7 +3788,7 @@ do
   Auctionator = nil; ns.panel:Refresh()
   assert(not box._enabled, "no Auctionator: greyed out")
   Auctionator = savedA
-  ns.SettingsLayout.SetOpen(false, false)
+  ns.SettingsLayout.Open("popups")
   box.SetEnabled = nil
   assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors")
   W.Restore()
@@ -4285,17 +4373,18 @@ do
   Done(tt, rt, row)
   assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors without the game's functions")
 
-  -- the settings page: its own line under More options, following "show what they make"
+  -- the settings page: its own line under Look, following "show what they make"
   local box = ns.SettingsLayout.compare
   assert(box and box.label._text == "Recipes: compare with my gear", "a setting for it: " .. tostring(box and box.label._text))
-  ns.SettingsLayout.SetOpen(false, true)
-  assert(box:IsShown(), "under More options")
+  assert(ns.SettingsLayout.SectionOf(box) == "look", "under Look")
+  ns.SettingsLayout.Open("look")
+  assert(box:IsShown(), "under Look")
   assert(box:GetChecked() == true, "ticked by default")
   box:SetChecked(false); box:GetScript("OnClick")(box)
   assert(ns.db.recipeCompare == false, "unticking turns it off")
   box:SetChecked(true); box:GetScript("OnClick")(box)
   assert(ns.db.recipeCompare == true, "ticking turns it on")
-  ns.SettingsLayout.SetOpen(false, false)
+  ns.SettingsLayout.Open("popups")
 
   ITEM_TOOLTIP_POSTCALLS[#ITEM_TOOLTIP_POSTCALLS] = nil
   C_Item = savedItem
@@ -4511,15 +4600,16 @@ do
   near, zone = Rows()
   assert(#near >= 1 and #zone == 0, "off: only nearby mobs")
   ns.db.zoneDrops = true
-  -- the setting, under More options
+  -- the setting, under Recipes, right under "Mobs nearby that drop recipes"
   local box = ns.SettingsLayout.zoneDrops
-  assert(box and box.label._text == "Recipe drops: the whole zone", "a setting for it")
-  ns.SettingsLayout.SetOpen(false, true)
-  assert(box:IsShown() and box:GetChecked() == true, "under More options, ticked")
+  assert(box and box.label._text == "...anywhere in the zone", "a setting for it")
+  assert(ns.SettingsLayout.SectionOf(box) == "recipes", "under Recipes")
+  ns.SettingsLayout.Open("recipes")
+  assert(box:IsShown() and box:GetChecked() == true, "under Recipes, ticked")
   box:SetChecked(false); box:GetScript("OnClick")(box)
   assert(ns.db.zoneDrops == false, "unticking turns it off")
   box:SetChecked(true); box:GetScript("OnClick")(box)
-  ns.SettingsLayout.SetOpen(false, false)
+  ns.SettingsLayout.Open("popups")
 
   C_Map.GetMapWorldSize = savedSize
   ns._ForgetMapSizes()
@@ -4926,6 +5016,42 @@ do
   ns._CardTabs()[1].button:GetScript("OnClick")(ns._CardTabs()[1].button)
   assert(#ns._Rows() == 5 and math.abs(c:GetHeight() - tall) < 1, "compact: and opens again")
   ns.db.compactCard = false
+  -- ISSUE 85: the card's tabs and the settings sections are one experience. The same words and
+  -- icons, the Settings tab opens settings, and right-clicking a tab opens its section.
+  do
+    local L = ns.SettingsLayout
+    ns.RefreshCardList(list)
+    ns.panel:Refresh()   -- (the page as it opens now)
+    local byKey = {}
+    for _, t in ipairs(ns._CardTabs()) do byKey[t.key] = t end
+    assert(byKey.sale.name == "Selling" and byKey.sale.name == L.sectionButtons[4].label._text, "one word for selling, on both: " .. byKey.sale.name)
+    assert(byKey.sale.icon == L.sectionButtons[4].iconPath, "the same coins on both")
+    assert(byKey.me.icon == L.sectionButtons[3].iconPath, "your portrait means you, on both")
+    assert(byKey.me.button.iconTab and byKey.me.button.border, "the card's tabs are built as icon tabs too")
+    for _, t in ipairs(ns._CardTabs()) do
+      assert(t.button._w <= ns.IconTab.SIZE, t.key .. ": no bigger than the settings' icons")
+    end
+    local realOpen, opened = ns.OpenSettings, {}
+    ns.OpenSettings = function(sec) opened[#opened + 1] = sec or "last" end
+    byKey.settings.button:GetScript("OnClick")(byKey.settings.button, "LeftButton")
+    assert(opened[1] == "last", "the Settings tab opens settings, where you left them")
+    local want = { sale = "selling", me = "characters", ["alt:Rime-Test75"] = "characters", others = "characters",
+      new = "characters", later = "characters", mail = "recipes", collections = "look" }
+    for key, sec in pairs(want) do
+      opened = {}
+      local b = byKey[key].button
+      b:GetScript("OnClick")(b, "RightButton")
+      assert(opened[1] == sec, string.format("right-click %s: %s, not %s", key, sec, tostring(opened[1])))
+    end
+    ns.OpenSettings = realOpen
+    -- and for real: right-clicking Selling opens settings on Selling
+    ns.panel._shown = true
+    byKey.sale.button:GetScript("OnClick")(byKey.sale.button, "RightButton")
+    assert(L.section == "selling", "right-click the Selling tab: settings on Selling")
+    ns.panel._shown = false
+    L.Open("popups")
+    print("ISSUE 85 CARD AND SETTINGS PASSED")
+  end
   -- 8. turned off: the one long list, as before
   ns.db.cardTabs = false
   ns.ShowCard(list, "Stormwind City")
