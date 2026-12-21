@@ -944,7 +944,10 @@ local function Build()
     card.close = CreateFrame("Button", nil, card, "UIPanelCloseButton")
     card.close:SetSize(24, 24)
     card.close:SetPoint("TOPRIGHT", -3, -3)
-    card.close:SetScript("OnClick", function() ns.HideAll() end)
+    -- X, Escape and Later all do the same thing: shrink to the small reminder if you keep one,
+    -- else close. "Done for this visit" is a right-click on the reminder (Paula, Dec 21: X made
+    -- everything vanish while Later kept the reminder, and that felt inconsistent)
+    card.close:SetScript("OnClick", function() ns.Collapse() end)
 
     -- the tabbed card's banner: a waypoint to its top thing to do (#75)
     card.bannerWay = CreateFrame("Button", nil, card)

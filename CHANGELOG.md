@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- The X on the card now does what Later and Escape do: the card shrinks to the small round reminder. Right-click the reminder when you're done for this visit. With "Keep a small reminder" off, all three close the card (thanks, Paula).
+
 ## v0.10.23
 
 - The next rank of a profession shows on the card as soon as you can train it, when its trainer or book is in the zone you're in. Herbalism 125 near Booty Bay now shows Expert Herbalism from Flora Silverwind, instead of waiting until you're 5 points from the cap. Elsewhere it still waits for the cap (thanks, Paula).
