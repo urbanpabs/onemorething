@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.24
 
 - The X on the card now does what Later and Escape do: the card shrinks to the small round reminder. Right-click the reminder when you're done for this visit. With "Keep a small reminder" off, all three close the card (thanks, Paula).
 
