@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.23
 
 - The next rank of a profession shows on the card as soon as you can train it, when its trainer or book is in the zone you're in. Herbalism 125 near Booty Bay now shows Expert Herbalism from Flora Silverwind, instead of waiting until you're 5 points from the cap. Elsewhere it still waits for the cap (thanks, Paula).
 - A recipe's price now comes right after who sells it, before any auction note, so a long row cuts the note short and never the price (thanks, Paula).
