@@ -2124,7 +2124,11 @@ function ns.ItemMinLevel(itemID)
 end
 local function NextRankFor(name, p)
     local S = ns.SEED
-    if not (S and p and p.max and p.rank and p.rank >= p.max - ns.CAP_SOON and p.max < 300) then return nil end
+    if not (S and p and p.max and p.rank and p.max < 300) then return nil end
+    -- within CAP_SOON of the cap: the next rank wherever it is. Earlier, once you can learn it,
+    -- only when it's in the zone you're in (Paula, Dec 20: Herbalism 125, the game said Expert
+    -- was ready, and Flora Silverwind in Booty Bay wasn't on the card)
+    local soonWindow = p.rank >= p.max - ns.CAP_SOON
     local level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or 60
     local mapID, px, py
     if ns.Here then mapID, px, py = ns.Here() end
@@ -2177,6 +2181,7 @@ local function NextRankFor(name, p)
             end
         end
     end
+    if best and not soonWindow and not (bestScore and bestScore >= 13) then best = nil end
     if best then
         best.prof, best.cap, best.soon = name, p.max, p.rank < p.max or nil
         best.zone = ZoneName(best.mapID)

@@ -5290,6 +5290,59 @@ do
   print("ISSUE 86 PASSED")
 end
 
+-- NEXT RANK IN THIS ZONE (Paula, Dec 20, Herbalism 125 of 150 in Stranglethorn): the game said
+-- Expert was ready to train, Flora Silverwind teaches it in Booty Bay, and the card said nothing
+-- because the next rank only showed within 5 points of the cap. Once you can learn the next
+-- rank, it shows when it's taught in the zone you're in; anywhere else it still waits for the cap.
+do
+  local saved = { ns.Professions, UnitLevel, UnitFactionGroup, C_Map.GetMapInfo, MAPID, PX, PY, ns.me.knownProf }
+  ns.me.knownProf = { Herbalism = true, Cooking = true }
+  local ZONES = { [1434] = "Stranglethorn Vale", [1443] = "Desolace", [1440] = "Ashenvale", [1453] = "Stormwind City" }
+  C_Map.GetMapInfo = function(m) return ZONES[m] and { mapID = m, name = ZONES[m] } or nil end
+  local profs
+  ns.Professions = function() return profs end
+  UnitLevel = function() return 28 end
+  UnitFactionGroup = function() return "Alliance" end
+  local function CapRow(prof, mapID, x, y)
+    MAPID, PX, PY = mapID, x, y
+    local found
+    for _, e in ipairs(ns.Errands(mapID, ZONES[mapID], x, y)) do
+      if e.capped and e.prof == prof then assert(not found, "one capped row for " .. prof); found = e end
+    end
+    return found
+  end
+  -- Herbalism 125 of 150 in northern Stranglethorn: Flora Silverwind in Booty Bay, ready now
+  profs = { Herbalism = { rank = 125, max = 150 } }
+  local e = CapRow("Herbalism", 1434, 0.30, 0.20)
+  assert(e and e.recipe == "Expert Herbalism" and e.who == "Flora Silverwind" and e.mapID == 1434,
+    "Herbalism 125 in Stranglethorn: Expert Herbalism from Flora Silverwind: " .. tostring(e and e.who))
+  assert(e.ready and e.soon and not e.needSkill and e.rankUp == 225, "ready to train, before the cap")
+  local sub = ns._SubLine(e)
+  assert(sub:find("Herbalism 125 of 150: this is next", 1, true) and sub:find("Flora Silverwind", 1, true), "the row says it: " .. sub)
+  -- one point short: not yet, even with the trainer in the zone
+  profs = { Herbalism = { rank = 124, max = 150 } }
+  assert(not CapRow("Herbalism", 1434, 0.30, 0.20), "Herbalism 124: Expert needs 125, not yet")
+  -- learnable, but no trainer in this zone: it waits for the cap, as before
+  profs = { Herbalism = { rank = 130, max = 150 } }
+  assert(not CapRow("Herbalism", 1443, 0.5, 0.5), "Herbalism 130 in Desolace, no trainer there: not yet")
+  profs = { Herbalism = { rank = 145, max = 150 } }
+  e = CapRow("Herbalism", 1443, 0.5, 0.5)
+  assert(e and e.recipe == "Expert Herbalism", "Herbalism 145: within 5 of the cap, the nearest anywhere")
+  -- a book counts the same: Cooking 140 in Ashenvale, where Shandrina sells the Expert Cookbook
+  profs = { Cooking = { rank = 140, max = 150 } }
+  e = CapRow("Cooking", 1440, 0.5, 0.5)
+  assert(e and e.recipe == "Expert Cookbook" and e.who == "Shandrina", "Cooking 140 in Ashenvale: the Expert Cookbook is here: " .. tostring(e and e.recipe))
+  assert(not CapRow("Cooking", 1453, 0.5, 0.5), "Cooking 140 in Stormwind, no book there: not yet")
+  ns.Professions, UnitLevel, UnitFactionGroup, C_Map.GetMapInfo, MAPID, PX, PY, ns.me.knownProf = unpack(saved, 1, 8)
+  -- the price comes before an auction note, so a long row cuts the note, not the price
+  -- (Paula, Dec 20: Filet of Redgill at Kelsey Yance, 1g 60s, showed only "listed at about 2g 40s, no sal…")
+  local sub2 = ns._SubLine({ who = "Kelsey Yance", kind = "vendor", cost = ns.Money(16000), listedAt = 24000, listedMargin = 100000,
+    prof = "Cooking", req = 225, rank = 225, ready = true })
+  local at, listed = sub2:find(ns.Money(16000), 1, true), sub2:find("listed at about", 1, true)
+  assert(at and listed and at < listed, "the price before the auction note: " .. sub2)
+  print("NEXT RANK IN THIS ZONE PASSED")
+end
+
 -- ISSUE 91 (Paula, Dec 20: she wants the Red Winter Clothes and asked how to get them; the card
 -- never showed it). Forever's Smokywood Pastures vendors sell three new patterns during Winter
 -- Veil; our ForeverDB snapshot didn't list them, so the build dropped them. Players saw them for
