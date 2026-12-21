@@ -135,7 +135,7 @@ local SECTIONS = {
             "keepPill", "collapse", "key", "keyClear", "minimap" } },
     { key = "recipes", name = "Recipes", line = "What counts as something for you", icon = "Interface\\Icons\\INV_Scroll_03",
         tip = "Which recipes and trainers make it onto the card.",
-        controls = { "npcs", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
+        controls = { "vendors", "trainers", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
             "unhide", "forget" } },
     { key = "characters", name = "Characters", line = "Who it looks out for", portrait = true,
         tip = "Whose recipes the card lists: yours, your other characters' and a new character's.",
@@ -291,10 +291,14 @@ local function BuildPanel()
 
     ---------------------------------------------------------------------------
     -- Recipes: what counts as something for you
-    controls.npcs = Saves(Checkbox(panel, "Vendors and trainers",
-        "Recipes sold by vendors and taught by trainers where you are.",
-        function() return db.includeVendors and db.includeTrainers end,
-        function(v) db.includeVendors = v; db.includeTrainers = v end), "includeVendors", "includeTrainers")
+    -- (issue #101, Antique_Hedgehog1780: hide trainer recipes, still see vendor ones) one checkbox
+    -- per saved setting, so each can be turned off alone
+    controls.vendors = Saves(Checkbox(panel, "Vendors",
+        "Recipes sold by vendors where you are.",
+        function() return db.includeVendors end, function(v) db.includeVendors = v end), "includeVendors")
+    controls.trainers = Saves(Checkbox(panel, "Trainers",
+        "Recipes taught by trainers where you are. Untick to skip trainer recipes and still see vendor ones.",
+        function() return db.includeTrainers end, function(v) db.includeTrainers = v end), "includeTrainers")
     controls.drops = Saves(Checkbox(panel, "Mobs nearby that drop recipes",
         "Out in the world: mobs around you that drop a recipe you can use, with the drop chance.",
         function() return db.includeDrops end, function(v) db.includeDrops = v end), "includeDrops")
@@ -536,7 +540,7 @@ local function BuildPanel()
             controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
             Add(controls.minimap)
         elseif key == "recipes" then
-            Add(controls.npcs); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
+            Add(controls.vendors); Add(controls.trainers); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
             Add(controls.showSoon); controls.soon:Show(); controls.soonSuffix:Show()
             Add(controls.showLow); Add(controls.low)
             Add(controls.unhide); controls.forget:Show()
