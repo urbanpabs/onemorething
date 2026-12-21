@@ -330,7 +330,8 @@ function ns.FitText(fs, text, room, keep)
     local units, i = {}, 1   -- { s, visible }
     while i <= #text do
         local c = text:sub(i, i)
-        local tok, visible = c, true
+        local tok
+        local visible = true
         if c == "|" then
             local nx = text:sub(i + 1, i + 1)
             if nx == "c" then tok, visible = text:sub(i, i + 9), false
@@ -1594,6 +1595,7 @@ function Layout()  -- (the local declared at the top)
     if tabbed then
         -- one list at a time: the open tab's (issue #75)
         local entries
+        local _
         entries, _, openTab = LayoutTabs(cardTabs, headExtra)
         list = entries or {}
         compact = true    -- (the list sits under the row of tabs)
@@ -1711,7 +1713,6 @@ function Layout()  -- (the local declared at the top)
     Section(sSale, "Buy to resell on the auction house", "Waypoints to the vendors who sell these", "sale")
     Section(sLater, "Later, for your other characters", "Waypoints for what your other characters will need later", "later")
     currentList = full
-    local totalRows = #currentList
 
     -- What counts as something on the card: a row, or a folded heading (which stands for its
     -- rows). Headings with nothing of theirs below them are trimmed from the bottom; a folded

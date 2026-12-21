@@ -134,8 +134,8 @@ local KNOWN_TEXT = ITEM_SPELL_KNOWN or "Already known"
 
 -- Reads a tooltip data table: is it "Already known", and what skill does it need?
 function ns.ReadTooltipData(data, profession)
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return nil, nil end
     local known, req
-    if type(data) ~= "table" or type(data.lines) ~= "table" then return known, req end
     for _, line in ipairs(data.lines) do
         local text = Clean(line.leftText)
         if type(text) == "string" then
@@ -2373,7 +2373,9 @@ end
 -- What this character is: for the alt nudges
 function ns.SnapshotCharacter()
     if not me then return end
-    local _, classFile = UnitClass and UnitClass("player")
+    -- (not "UnitClass and UnitClass(...)": "and" keeps only the first value, so the class was lost)
+    local classFile
+    if UnitClass then classFile = select(2, UnitClass("player")) end
     me.name = UnitName and Clean(UnitName("player")) or me.name
     me.class = Clean(classFile) or me.class
     me.level = UnitLevel and tonumber(Clean(UnitLevel("player"))) or me.level

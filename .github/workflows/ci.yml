@@ -11,8 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Lua 5.1
-        run: sudo apt-get update && sudo apt-get install -y lua5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 lua-check
       - name: Syntax check
         run: for f in *.lua tools/*.lua tests/*.lua; do luac5.1 -p "$f" || exit 1; done
+      - name: Lint (luacheck, .luacheckrc)
+        run: luacheck *.lua
       - name: Test suite
         run: lua5.1 tests/harness.lua

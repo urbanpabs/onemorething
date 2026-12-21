@@ -1,5 +1,10 @@
 # One More Thing
 
+## Unreleased
+
+- Fixed a stray global the card wrote every time it drew its tabs. Blizzard's own UI uses that name, so it could cause "action blocked" errors that looked like another addon's fault.
+- Your bug report (/omt bug) now includes the game build and your class again, and characters remember their class.
+
 ## v0.10.24
 
 - The X on the card now does what Later and Escape do: the card shrinks to the small round reminder. Right-click the reminder when you're done for this visit. With "Keep a small reminder" off, all three close the card (thanks, Paula).
