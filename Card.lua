@@ -803,6 +803,10 @@ local function SubLine(e)
     if e.zoneDrop then parts[2] = "|cff80c0ff" .. (e.yards and ("mob, about " .. e.yards .. " yards away") or "mob in this zone") .. "|r" end
     -- taught by a quest: say which (and its level)
     if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
+    -- what it costs first: it's the fact you act on here, and an auction note after it may be cut
+    -- short with "…" (Paula, Dec 20: Filet of Redgill showed "listed at about 2g 40s, no sal…"
+    -- and never its 1g 60s price)
+    if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
     -- (Paula, Dec 14: "13s is nothing ... it would be meaningless in 5 min")
     if ns.WorthNoting(e.margin) and ns.Money and e.noBuy ~= "expired" then
@@ -812,7 +816,6 @@ local function SubLine(e)
         -- a listed price isn't a sale: say what it is, muted (issue #73)
         parts[#parts + 1] = "|cff9d9d9dlisted at about " .. (ns.Money(ns.About(e.listedAt)) or "") .. ", no sales seen yet|r"
     end
-    if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
     if e.limited then parts[#parts + 1] = "limited" end
     -- where it is in the trainer's window, whose sections can be folded shut (Blackmouth Oil)
     if e.section and e.kind == "trainer" then parts[#parts + 1] = "under " .. e.section end

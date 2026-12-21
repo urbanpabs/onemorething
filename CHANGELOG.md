@@ -1,5 +1,10 @@
 # One More Thing
 
+## Unreleased
+
+- The next rank of a profession shows on the card as soon as you can train it, when its trainer or book is in the zone you're in. Herbalism 125 near Booty Bay now shows Expert Herbalism from Flora Silverwind, instead of waiting until you're 5 points from the cap. Elsewhere it still waits for the cap (thanks, Paula).
+- A recipe's price now comes right after who sells it, before any auction note, so a long row cuts the note short and never the price (thanks, Paula).
+
 ## v0.10.22
 
 - Winter Veil's new winter clothes and boots patterns now show at the holiday vendors: Red Winter Clothes in Ironforge and Stormwind, Green Winter Clothes in Orgrimmar and Thunder Bluff, and Winter Boots at all four, while the holiday lasts (thanks, Paula).
