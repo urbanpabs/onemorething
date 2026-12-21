@@ -25,7 +25,8 @@ function ns.BugReport()
     Add("")
     Add("---")
     Add("One More Thing " .. tostring(ns.VERSION))
-    local version, build = GetBuildInfo and GetBuildInfo()
+    local version, build
+    if GetBuildInfo then version, build = GetBuildInfo() end
     Add(string.format("Game: %s (%s), %s", tostring(version), tostring(build), tostring(GetLocale and GetLocale())))
     local pad = ns.Gamepad and ns.Gamepad.InUse()
     Add(string.format("Gamepad UI: %s · TomTom: %s", OnOff(pad), (TomTom and TomTom.AddWaypoint) and "yes" or "no"))
@@ -33,7 +34,8 @@ function ns.BugReport()
     local mapID, px, py, zone = ns.Here()
     local level = UnitLevel and Clean(UnitLevel("player"))
     local faction = UnitFactionGroup and Clean(UnitFactionGroup("player"))
-    local _, class = (UnitClass and UnitClass("player"))
+    local class
+    if UnitClass then class = select(2, UnitClass("player")) end
     Add(string.format("Where: map %s (%s) %.1f, %.1f · level %s %s %s", tostring(mapID), tostring(zone),
         (px or 0) * 100, (py or 0) * 100, tostring(level), tostring(faction), tostring(Clean(class))))
 

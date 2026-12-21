@@ -5509,6 +5509,23 @@ do
   print("ISSUE 41 PASSED")
 end
 
+-- LOST SECOND VALUES (luacheck, Dec 21): "UnitClass and UnitClass(...)" keeps only the first value,
+-- so the class never reached the snapshot and the bug report showed no build or class
+do
+  local saved = { UnitClass, GetBuildInfo, ns.me.class }
+  UnitClass = function() return "Hunter", "HUNTER", 3 end
+  GetBuildInfo = function() return "1.60.1", "71427", "Dec 1 2026", 11507 end
+  ns.me.class = nil
+  ns.SnapshotCharacter()
+  assert(ns.me.class == "HUNTER", "the snapshot keeps the class: " .. tostring(ns.me.class))
+  local report = ns.BugReport()
+  assert(report:find("(71427)", 1, true), "the bug report shows the game build")
+  assert(report:find("HUNTER", 1, true), "the bug report shows the class")
+  UnitClass, GetBuildInfo = saved[1], saved[2]
+  ns.me.class = saved[3]
+  print("LOST SECOND VALUES PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
