@@ -404,6 +404,24 @@ do
   c:Hide(); c._scripts.OnHide(c)
   assert(not _G.OneMoreThingPill._shown, "no reminder kept: Escape closes")
   ns.db.keepPill = true
+  -- the X does what Escape and Later do (Paula, Dec 21)
+  ns.ShowCard(list, "Stormwind City")
+  c.close._scripts.OnClick(c.close)
+  assert(not c._shown and _G.OneMoreThingPill._shown, "X shrinks to the small reminder, like Later")
+  _G.OneMoreThingPill._scripts.OnClick(_G.OneMoreThingPill, "RightButton")
+  assert(not _G.OneMoreThingPill._shown, "right-click the reminder: done for this visit")
+  ns.ShowCard(list, "Stormwind City")
+  ns.db.keepPill = false
+  c.close._scripts.OnClick(c.close)
+  assert(not c._shown and not _G.OneMoreThingPill._shown, "no reminder kept: X closes")
+  ns.db.keepPill = true
+  ns.ShowCard(list, "Stormwind City")
+  local card_later = c.doneButton
+  if card_later and card_later._scripts and card_later._scripts.OnClick then
+    card_later._scripts.OnClick(card_later)
+    assert(not c._shown and _G.OneMoreThingPill._shown, "Later shrinks to the small reminder")
+  end
+  ns.HideAll()
   -- wider: the rows follow the card's width, and it's remembered
   ns.ShowCard(list, "Stormwind City")
   c:SetSize(520, c._h)
