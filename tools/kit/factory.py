@@ -203,10 +203,9 @@ def analyze(data: dict, now: datetime | None = None, checks: dict | None = None)
     to_merge = [_hours(_t(p["created_at"]), _t(p["merged_at"])) for p in merged]
 
     gate_color = GREEN
+    # Work waiting at the gate is normal; it's a problem only once it has waited a long time
     if oldest_wait is not None and oldest_wait > gate["yellow"]:
         gate_color = RED if oldest_wait > gate["red"] else YELLOW
-    elif waiting:
-        gate_color = YELLOW
     stations = [
         {"name": "Ideas", "count": len(ideas), "unit": "held for a decision", "wait": "waiting on a person", "color": BLUE},
         {"name": "Issues", "count": len(work), "unit": "open, approved work",
