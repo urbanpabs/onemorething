@@ -4,6 +4,7 @@
 
 - Fixed a stray global the card wrote every time it drew its tabs. Blizzard's own UI uses that name, so it could cause "action blocked" errors that looked like another addon's fault.
 - Your bug report (/omt bug) now includes the game build and your class again, and characters remember their class.
+- Vendors and trainers are now two settings, so you can hide trainer recipes and still see vendor ones (thanks, Antique_Hedgehog1780 on Reddit).
 
 ## v0.10.24
 

@@ -496,6 +496,82 @@ SOUNDKIT = { MAP_PING = 1 }; PlaySound = function() pinged = pinged + 1 end
 Away(); Arrive(); assert(c._shown and pinged == 1, "ping on pop-up")
 ns.db.sound = false; Away(); Arrive(); assert(c._shown and pinged == 1, "no ping when off")
 ns.db.sound = true
+-- ISSUE 101 (Antique_Hedgehog1780 on Reddit, Dec 21: "I can only turn off the vendor + trainer
+-- recipes in a single option"). Vendors and trainers are two settings on the page, each on its own.
+do
+  local L = ns.SettingsLayout
+  local C = L.controls
+  local function Kinds()
+    local k = {}
+    for _, e in ipairs(ns.Errands(1453, "Stormwind City")) do k[e.kind] = (k[e.kind] or 0) + 1 end
+    return k
+  end
+  local all = Kinds()
+  assert((all.vendor or 0) > 0 and (all.trainer or 0) > 0, "Stormwind has vendor and trainer recipes to test with")
+  -- 1. two checkboxes in Recipes, each saving one setting, both on by default
+  assert(C.vendors and C.trainers, "a Vendors checkbox and a Trainers checkbox")
+  assert(C.vendors.settings[1] == "includeVendors" and #C.vendors.settings == 1, "Vendors saves includeVendors alone")
+  assert(C.trainers.settings[1] == "includeTrainers" and #C.trainers.settings == 1, "Trainers saves includeTrainers alone")
+  assert(L.SectionOf(C.vendors) == "recipes" and L.SectionOf(C.trainers) == "recipes", "both in Recipes")
+  assert(C.vendors.label._text == "Vendors" and C.trainers.label._text == "Trainers", "their words")
+  assert(C.vendors:GetScript("OnEnter") and C.trainers:GetScript("OnEnter"), "each with a tooltip")
+  local core = io.open(ROOT .. "Core.lua"):read("*a")
+  assert(core:find("\n    includeVendors = true,", 1, true) and core:find("\n    includeTrainers = true,", 1, true), "both on by default")
+  local function Click(box, on)
+    box:SetChecked(on); box:GetScript("OnClick")(box)
+  end
+  L.Open("recipes")
+  -- (Stormwind's vendor recipe here is a few points ahead: let coming soon pop the card too)
+  local savedSoon = ns.db.autoShowSoon
+  ns.db.autoShowSoon = true
+  -- 2. trainers off: vendor recipes still show and still pop the card, trainer recipes don't
+  Click(C.trainers, false)
+  assert(ns.db.includeTrainers == false and ns.db.includeVendors == true, "Trainers off leaves Vendors on")
+  local k = Kinds()
+  assert(not k.trainer and k.vendor == all.vendor, "trainers off: every vendor recipe, no trainer ones")
+  Away(); Arrive(); assert(c._shown, "trainers off: vendor recipes still pop the card")
+  -- 3. vendors off: the reverse
+  Click(C.trainers, true); Click(C.vendors, false)
+  assert(ns.db.includeTrainers == true and ns.db.includeVendors == false, "Vendors off leaves Trainers on")
+  k = Kinds()
+  assert(not k.vendor and k.trainer == all.trainer, "vendors off: every trainer recipe, no vendor ones")
+  Away(); Arrive(); assert(c._shown, "vendors off: trainer recipes still pop the card")
+  -- 4. both off: neither, and nothing pops up for them
+  Click(C.trainers, false)
+  k = Kinds()
+  assert(not k.vendor and not k.trainer, "both off: no vendor or trainer recipes")
+  Away(); Arrive(); assert(not c._shown, "both off: no pop-up for vendor or trainer recipes")
+  Click(C.vendors, true); Click(C.trainers, true)
+  ns.db.autoShowSoon = savedSoon
+  assert(ns.db.includeVendors and ns.db.includeTrainers, "both back on")
+  -- 5. the class: no control on the page writes a setting it doesn't own. Click every checkbox and
+  -- watch what changes in the saved settings: only what it Saves.
+  local function Snap() local t = {} for key, v in pairs(ns.db) do t[key] = v end return t end
+  local checked = 0
+  for name, box in pairs(C) do
+    if box._kind == "CheckButton" and box:GetScript("OnClick") and box.settings then
+      assert(#box.settings == 1, name .. " saves " .. #box.settings .. " settings: one checkbox, one setting")
+      local own = {}
+      for _, key in ipairs(box.settings) do own[key] = true end
+      box.Load(box)
+      local before, was = Snap(), box:GetChecked()
+      Click(box, not was)
+      local after = Snap()
+      for key in pairs(before) do
+        if before[key] ~= after[key] then assert(own[key], name .. " also changes " .. key .. ", which it doesn't own") end
+      end
+      for key in pairs(after) do
+        if before[key] == nil then assert(own[key], name .. " also writes " .. key .. ", which it doesn't own") end
+      end
+      Click(box, was)
+      checked = checked + 1
+    end
+  end
+  assert(checked > 15, "every checkbox clicked: " .. checked)
+  L.Open("popups")
+  Away(); Arrive()
+  print("ISSUE 101 PASSED: " .. checked .. " checkboxes each write only their own setting")
+end
 -- Out in the wild: Dalria in Astranaar (Ashenvale) pops it up only when you're close
 ns.db.lowWindow = -1; ns.me.known = {}; ns.me.knownIDs = {}; ns.me.knownProf["Enchanting"] = true
 ns.db.vendors["npc3954"] = nil
@@ -2925,6 +3001,14 @@ do
     recipes = function(Each)
       for _, low in ipairs({ -1, 25 }) do ns.db.lowWindow = low; Each("far below " .. low) end
       ns.db.lowWindow = -1
+      -- Vendors and Trainers, each on or off (issue #101)
+      for _, v in ipairs({ false, true }) do
+        for _, t in ipairs({ false, true }) do
+          ns.db.includeVendors, ns.db.includeTrainers = v, t
+          Each(string.format("vendors %s, trainers %s", tostring(v), tostring(t)))
+          assert(C.vendors:GetChecked() == v and C.trainers:GetChecked() == t, "Vendors and Trainers each show their own setting")
+        end
+      end
     end,
     characters = function(Each)
       for _, forNew in ipairs({ false, true }) do
