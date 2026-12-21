@@ -1,0 +1,33 @@
+{
+ "repo": "urbanpabs/onemorething",
+ "title": "One More Thing",
+ "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate. This page shows where work flows, where it waits, and what we learned.",
+ "owners": [
+  "urbanpabs"
+ ],
+ "agent_markers": [
+  "<!-- omt-agent -->"
+ ],
+ "idea_labels": [
+  "idea"
+ ],
+ "hold_labels": [
+  "hold"
+ ],
+ "bug_labels": [
+  "bug"
+ ],
+ "log_label": "factory-log",
+ "ignore_labels": [
+  "factory-log"
+ ],
+ "release_workflow": "Release",
+ "release_events": [
+  "workflow_dispatch"
+ ],
+ "ci_workflow": "CI",
+ "curseforge_project": 1864723,
+ "period_days": 30,
+ "human_gate": true,
+ "research_match": "(?i)agents\\.md|\\brule|luacheck"
+}

@@ -1,0 +1,53 @@
+# The factory page: is the delivery system humming, and where does it back up? Builds one static
+# page from this repository's GitHub data and the scheduled jobs' run log, and publishes it to
+# GitHub Pages. Read only, apart from the Pages deploy.
+#
+# Needs: the kit's tools/kit folder (at least __init__.py, __main__.py, issues.py, factory.py)
+# copied into this repository, and .github/factory-settings.json (copy
+# examples/factory/settings.json from the kit and set the repo, owners, labels and workflow names).
+# Turn on Pages with "GitHub Actions" as the source. On a private repository, Pages needs a paid
+# plan: run the build step alone and read the page from the run's artifact instead.
+name: factory
+on:
+  schedule:
+    - cron: "23 6 * * *"        # daily
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: factory
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the data (read only)
+        run: python3 -m tools.kit factory-fetch "$REPO" --out factory-data --settings .github/factory-settings.json
+      - name: Build the page
+        run: |
+          python3 -m tools.kit factory factory-data --out site --repo-dir .
+          python3 -c "import json; a=json.load(open('site/data.json')); print('Status:', a['status'])" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

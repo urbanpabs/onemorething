@@ -145,3 +145,4 @@ AllTheThings (MIT) as a second witness. Corrections from players' own exports (`
 - `tools/make_data.lua` rebuilds `Data.lua` from ForeverDB (see the usage note at the top of the file).
 - Releases: pushing a new `## Version` to `main` releases it. See RELEASING.md.
 - Notes for AI agents working on this repo: AGENTS.md.
+- The factory page: how this addon gets built, live. Where work flows and waits, how stable, tested and secure the builds are, and what the system learned: https://urbanpabs.github.io/onemorething/
