@@ -680,10 +680,13 @@ def render_engine(a: dict, d: dict) -> str:
                     f'Be curious: the slowest step is "{e(slow["step"])}", a median of {e(slow["median"])}.</p>' if slow else "")
                  + "</section>")
     runs = [o for o in a["log_recent"] if o.get("kind", "run") == "run"][-15:]
+    def tokens_of(o):   # (Python 3.9: no nested quotes inside f-strings)
+        t = o.get("tokens")
+        return f"{sum(v for v in t.values() if isinstance(v, (int, float))):,}" if isinstance(t, dict) else ""
+
     rows = "".join(f'<tr><td class="mono">{e(o["at"][5:16].replace("T", " "))}</td><td>{e(str(o.get("job", "")))}</td>'
                    f'<td>{"ok" if o.get("ok") else "failed"}</td><td>{e(str(o.get("minutes", "")))}</td>'
-                   f'<td>{e(f"{sum(v for v in o["tokens"].values() if isinstance(v, (int, float))):,}" if isinstance(o.get("tokens"), dict) else "")}</td>'
-                   f'<td>{e(str(o.get("did", "")))}</td></tr>' for o in reversed(runs))
+                   f'<td>{e(tokens_of(o))}</td><td>{e(str(o.get("did", "")))}</td></tr>' for o in reversed(runs))
     c = d["cost"]
     cost_rows = [("Runs with tokens logged", str(c["logged_runs"])), ("At public API rates", f'${c["api_usd"]:,.2f}' if c["api_usd"] else "logging starts"),
                  ("Per shipped change (API)", f'${c["per_change_api"]:,.2f}' if c["per_change_api"] else "n/a"),
