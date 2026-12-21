@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.25
 
 - Fixed a stray global the card wrote every time it drew its tabs. Blizzard's own UI uses that name, so it could cause "action blocked" errors that looked like another addon's fault.
 - Your bug report (/omt bug) now includes the game build and your class again, and characters remember their class.
