@@ -1,7 +1,7 @@
 {
  "repo": "urbanpabs/onemorething",
  "title": "One More Thing",
- "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate. This page shows where work flows, where it waits, and what we learned.",
+ "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate.",
  "owners": [
   "urbanpabs"
  ],
@@ -14,20 +14,44 @@
  "hold_labels": [
   "hold"
  ],
- "bug_labels": [
-  "bug"
- ],
  "log_label": "factory-log",
- "ignore_labels": [
-  "factory-log"
- ],
- "release_workflow": "Release",
+ "curseforge_project": 1864723,
+ "period_days": 30,
  "release_events": [
   "workflow_dispatch"
  ],
- "ci_workflow": "CI",
- "curseforge_project": 1864723,
- "period_days": 30,
- "human_gate": true,
- "research_match": "(?i)agents\\.md|\\brule|luacheck"
+ "tests": {
+  "file": "tests/harness.lua",
+  "pattern": "assert("
+ },
+ "gate_text": "\"Ship it\": the owner decides what reaches players",
+ "exec": {
+  "headline": "One product owner, a team of agents, and one human decision",
+  "summary": "One More Thing is a public product run as an AI-native delivery system. Agents turn every request into a tested change within the hour, under written rules they cannot override. A person decides what ships.",
+  "controls": [
+   [
+    "Agents can't ship",
+    "Only a person releases; agents never touch the version, workflows or secrets"
+   ],
+   [
+    "Every change passes the gate",
+    "Full test suite and lint on every pull request; nothing merges red"
+   ],
+   [
+    "Strangers' text is data, not orders",
+    "Issue text from the public is never treated as instructions"
+   ],
+   [
+    "The platform is watched",
+    "Weekly check of the game's API, daily news watch for changes coming"
+   ],
+   [
+    "Everything is on the record",
+    "Each change has an issue, a pull request, a test and a changelog line"
+   ]
+  ],
+  "meaning_title": "What this means for an engineering organization",
+  "meaning": "The scarce resource is no longer typing code. It is clear intent, good rules, fast feedback and a human who owns the decision. Measure where work waits, what breaks and what people still do by hand, not how much gets written. The same kit runs on any repository.",
+  "byline": "Paula, developer experience."
+ }
 }

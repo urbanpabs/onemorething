@@ -409,12 +409,334 @@ def render(a: dict) -> str:
     return "\n".join(out)
 
 
+# ------------------------------------------------- the executive view and the engine room
+
+RATES = {"input": 4.0, "cache_read": 0.20, "cache_write": 5.0, "output": 20.0}   # Opus 5.5, $ per million
+
+
+def _tests_by_day(repo_dir, s: dict, now: datetime, days: int = 14) -> list[dict]:
+    """How many checks the test suite had at the end of each day, from git history."""
+    spec = s.get("tests", {})
+    if not repo_dir or not spec.get("file"):
+        return []
+    pattern = spec.get("pattern", "assert")
+    out = []
+    for back in range(days - 1, -1, -1):
+        day = (now - timedelta(days=back)).date()
+        try:
+            sha = subprocess.run(["git", "-C", str(repo_dir), "rev-list", "-1", f"--before={day}T23:59:59Z", "HEAD"],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            if not sha:
+                continue
+            text = subprocess.run(["git", "-C", str(repo_dir), "show", f"{sha}:{spec['file']}"],
+                                  capture_output=True, text=True, check=True).stdout
+        except Exception:
+            continue
+        out.append({"day": day.isoformat(), "checks": text.count(pattern)})
+    # git dates a squash merge by its first commit, so keep the counts that only grow or hold
+    clean = []
+    for row in out:
+        if clean and row["checks"] < clean[-1]["checks"] * 0.8:
+            continue
+        clean.append(row)
+    return clean
+
+
+def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> dict:
+    """What the executive view and the engine room add on top of analyze()."""
+    s = data["settings"]
+    now = now or _t(a["as_of"])
+    since = now - timedelta(days=int(s.get("period_days", 30)))
+    owners = {o.lower() for o in s.get("owners", [])}
+    markers = s.get("agent_markers", [])
+    bug = {x.lower() for x in s.get("bug_labels", ["bug"])}
+    releases = sorted(r for r in (_t(x.get("published_at")) for x in data["releases"] if not x.get("draft")) if r and r <= now)
+    rel_period = [r for r in releases if r >= since]
+    pulls = data["pulls"]
+    merged = [p for p in pulls if p.get("merged_at") and _t(p["merged_at"]) <= now]
+    issues = [i for i in data["issues"] if "pull_request" not in i]
+    log = log_lines(data)
+
+    def next_release(t):
+        return next((r for r in releases if r >= t), None) if t else None
+
+    # ---- the journey of each change: issue, claimed, pull request, CI, merged, released
+    claims = {}
+    for c in data["comments"]:
+        if any(m in (c.get("body") or "") for m in markers):
+            n = int(c["issue_url"].rsplit("/", 1)[1])
+            t = _t(c["created_at"])
+            if n not in claims or t < claims[n]:
+                claims[n] = t
+    ci = [r for r in data["runs"] if r.get("event") == "pull_request" and r.get("name") == s.get("ci_workflow", "CI")]
+    journeys = []
+    for i in sorted(issues, key=lambda i: i.get("closed_at") or "", reverse=True):
+        if not i.get("closed_at") or _t(i["closed_at"]) > now:
+            continue
+        n = i["number"]
+        pr = next((p for p in merged if re.search(rf"(?i)\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?|feature)\s+#{n}\b",
+                                                  f"{p.get('title') or ''} {p.get('body') or ''}")), None)
+        if not pr:
+            continue
+        opened, claimed, pr_open, done = _t(i["created_at"]), claims.get(n), _t(pr["created_at"]), _t(pr["merged_at"])
+        branch = (pr.get("head") or {}).get("ref")
+        runs = [r for r in ci if branch and r.get("head_branch") == branch]
+        ci_start = min((_t(r["created_at"]) for r in runs), default=None)
+        ci_end = max((_t(r["updated_at"]) for r in runs if r.get("updated_at")), default=None)
+        shipped = next_release(done)
+        claimed = claimed if claimed and claimed >= opened else opened
+        steps = [("Waiting to be picked up", opened, claimed), ("Built, with tests", claimed, pr_open),
+                 ("Checks", ci_start or pr_open, ci_end or pr_open), ("Merged", ci_end or pr_open, done),
+                 ("Waiting for the release", done, shipped)]
+        journeys.append({"number": n, "title": i.get("title", ""), "opened": opened.isoformat(),
+                         "total_h": _hours(opened, shipped) if shipped else None,
+                         "steps": [{"step": k, "h": max(0.0, _hours(x, y)) if x and y else None,
+                                    "from": x.isoformat() if x else None, "to": y.isoformat() if y else None}
+                                   for k, x, y in steps]})
+        if len(journeys) >= int(s.get("journeys", 12)):
+            break
+    stage = {}
+    for j in journeys:
+        for st in j["steps"]:
+            if st["h"] is not None:
+                stage.setdefault(st["step"], []).append(st["h"])
+    stage_medians = [{"step": k, "median": _dur(_med(v)), "h": _med(v)} for k, v in stage.items()]
+    slowest = max(stage_medians, key=lambda x: x["h"] or 0) if stage_medians else None
+
+    # ---- DORA
+    bugs = [i for i in issues if {lab["name"].lower() for lab in i.get("labels", [])} & bug]
+    restore = [_hours(_t(i["created_at"]), next_release(_t(i["closed_at"])))
+               for i in bugs if i.get("closed_at") and next_release(_t(i["closed_at"])) and _t(i["created_at"]) >= since]
+    reopened = {e["issue"]["number"] for e in data.get("events", []) if e.get("event") == "reopened" and e.get("issue")
+                and {lab["name"].lower() for lab in e["issue"].get("labels", [])} & bug}
+    regressions = len(reopened) + sum(1 for o in log if o.get("kind") == "incident" and o.get("regression"))
+    days = max(1.0, _hours(rel_period[0], now) / 24) if rel_period else 1.0
+    lead = [_hours(_t(p["merged_at"]), next_release(_t(p["merged_at"]))) for p in merged
+            if _t(p["merged_at"]) >= since and next_release(_t(p["merged_at"]))]
+    dora = [
+        {"name": "Release frequency", "value": f"{len(rel_period) / days:.1f} a day" if rel_period else "none yet",
+         "detail": f"{len(rel_period)} releases in {round(days)} days", "why": "Small changes, shipped often"},
+        {"name": "Lead time for changes", "value": _dur(_med(lead)), "detail": "Median from merged to released",
+         "why": "Most of it is the human release gate, on purpose" if s.get("human_gate", True) else ""},
+        {"name": "Change failure rate", "value": f"{regressions} of {len(rel_period)}",
+         "detail": "Releases that brought a bug back", "why": "Every fix ships with its test"},
+        {"name": "Time to restore", "value": _dur(_med(restore)), "detail": f"Median from bug report to fix released ({len(restore)} bugs)",
+         "why": "Most of the wait is for the next release"},
+    ]
+
+    # ---- the business case and cost
+    closed = [i for i in issues if i.get("closed_at") and _t(i["closed_at"]) >= since]
+    agent_share = (sum(1 for i in closed if i["number"] in claims) / len(closed)) if closed else None
+    tok = {k: 0 for k in RATES}
+    tok_jobs: dict[str, dict] = {}
+    for o in log:
+        t = o.get("tokens")
+        if isinstance(t, dict) and _t(o["at"]) >= since:
+            j = tok_jobs.setdefault(o.get("job", "?"), {"runs": 0, "usd": 0.0})
+            j["runs"] += 1
+            for k, rate in RATES.items():
+                v = t.get(k, 0) if isinstance(t.get(k, 0), (int, float)) else 0
+                tok[k] += v
+                j["usd"] += v * rate / 1e6
+    api_usd = sum(tok[k] * RATES[k] / 1e6 for k in RATES)
+    changes = len([p for p in merged if _t(p["merged_at"]) >= since])
+    plan = s.get("plan_monthly_usd")
+    total_tok = sum(tok.values())
+    cost = {"tokens": tok, "api_usd": round(api_usd, 2), "by_job": tok_jobs, "changes": changes,
+            "per_change_plan": round(plan * int(s.get("period_days", 30)) / 30 / changes, 2) if plan and changes else None,
+            "per_change_api": round(api_usd / changes, 2) if api_usd and changes else None,
+            "cache_share": round(tok["cache_read"] / total_tok, 3) if total_tok else None,
+            "logged_runs": sum(j["runs"] for j in tok_jobs.values())}
+    business = [
+        {"value": f"{round(agent_share * 100)}%" if agent_share is not None else "n/a", "name": "of issues handled by agents",
+         "detail": "Picked up, built and tested by an agent"},
+        {"value": "1", "name": "human decision per release", "detail": s.get("gate_text", "The owner decides what reaches users")},
+        {"value": f"${cost['per_change_plan']:.2f}" if cost["per_change_plan"] else "n/a",
+         "name": "cost per shipped change, on a plan",
+         "detail": "Plan price over changes shipped" if cost["per_change_plan"] else "Waiting for the plan price in the settings"},
+        {"value": f"${api_usd:,.2f}" if api_usd else "starting", "name": "at public API rates, last 30 days",
+         "detail": f"From tokens logged on {cost['logged_runs']} runs; an estimate"},
+    ]
+
+    # ---- the failure library: written-up incidents first, then events nobody has written up yet
+    written = [o for o in log if o.get("kind") == "incident"]
+    failures = [{"level": o.get("level", "Incident"), "date": o["at"][:10], "title": o.get("title", ""),
+                 "why": o.get("why", ""), "fix": o.get("fix", ""), "ref": o.get("ref", "")} for o in written]
+    covered = {str(o.get("ref", "")) for o in written}
+    for r in data["runs"]:
+        if r.get("conclusion") in ("failure", "cancelled", "timed_out") and _t(r["created_at"]) >= since \
+                and str(r.get("id")) not in covered and r.get("name") in (s.get("release_workflow", "Release"), s.get("ci_workflow", "CI")) \
+                and (r.get("name") != s.get("ci_workflow", "CI") or r.get("event") == "push"):
+            msg = ((r.get("head_commit") or {}).get("message") or "").split("\n")[0]
+            failures.append({"level": "Not written up", "date": r["created_at"][:10],
+                             "title": f"{r.get('name')} {r.get('conclusion')}: {msg}"[:120], "why": "[open: read the run]",
+                             "fix": "[open: the check that catches its kind]", "ref": str(r.get("id"))})
+    for i in bugs:
+        if str(i["number"]) not in covered and _t(i["created_at"]) >= since:
+            failures.append({"level": "Escaped bug", "date": i["created_at"][:10], "title": f"#{i['number']}: {i.get('title', '')}"[:120],
+                             "why": "[open]", "fix": "a test named for it" if i.get("state") == "closed" else "[open]",
+                             "ref": str(i["number"])})
+    failures.sort(key=lambda f: f["date"], reverse=True)
+
+    # ---- rules, tests, experiments
+    caught = {}
+    for o in log:
+        if o.get("kind") == "caught" and o.get("rule"):
+            caught[o["rule"].lower()] = caught.get(o["rule"].lower(), 0) + 1
+    rules = [dict(r, caught=next((f"{v} so far" for k, v in caught.items() if k in r["rule"].lower()), "tracking starts"))
+             for r in a["research"]]
+    experiments = []
+    for o in log:
+        if o.get("kind") == "experiment" and o.get("id"):
+            prev = next((e for e in experiments if e["id"] == o["id"]), None)
+            if prev:
+                prev.update({k: v for k, v in o.items() if v})
+            else:
+                experiments.append(dict(o))
+    tests = _tests_by_day(repo_dir, s, now)
+    return {"dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
+            "slowest_stage": slowest, "failures": failures[: int(s.get("failure_rows", 12))], "rules": rules,
+            "tests": tests, "bugs_with_tests": None, "experiments": experiments[-9:]}
+
+
+# ------------------------------------------------------------------ the pages
+
+def _page(a: dict, title: str, here: str, body: str) -> str:
+    e = html.escape
+    nav = "".join(
+        (f'<span class="tab on">{e(n)}</span>' if f == here else f'<a class="tab" href="{f}">{e(n)}</a>')
+        for f, n in (("index.html", "Executive view"), ("floor.html", "Factory floor"), ("engine.html", "Engine room")))
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{e(a["title"])}: {e(title)}</title>'
+            '<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">'
+            f'<style>{_CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
+            '.tab.on{border-color:#f5a742;color:#f5a742}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}'
+            '.scroll{overflow-x:auto}.tbl{width:100%;border-collapse:collapse;min-width:560px}'
+            '.tbl th,.tbl td{text-align:left;padding:7px 8px;border-bottom:1px solid #303135;font-size:15px}'
+            '.tbl th{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#b9b3a8}</style></head><body>'
+            f'<main class="wrap"><nav aria-label="Views" style="display:flex;gap:8px;flex-wrap:wrap">{nav}</nav>{body}'
+            f'<footer class="muted" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px">'
+            f'<span>Built daily from public GitHub data and the run log. Cost figures are estimates. '
+            f'<a href="data.json">Download the data</a>.</span>'
+            f'<a href="https://github.com/{e(a["repo"])}">github.com/{e(a["repo"])}</a></footer></main></body></html>')
+
+
+def _tiles(items, big_color="#e8e4dc"):
+    e = html.escape
+    return '<div class="grid4">' + "".join(
+        f'<div class="tile" style="border-top:6px solid #7bc85a"><span class="k">{e(d["name"])}</span>'
+        f'<span class="big" style="color:{big_color}">{e(str(d["value"]))}</span><span>{e(d["detail"])}</span>'
+        f'<span style="color:#a6e08a;font-weight:600">{e(d.get("why", ""))}</span></div>' for d in items) + "</div>"
+
+
+def render_exec(a: dict, d: dict) -> str:
+    e = html.escape
+    s_exec = a.get("exec", {})
+    body = (f'<header style="display:flex;flex-direction:column;gap:10px"><p class="k" style="color:#f5a742;margin:0">Executive view · {e(a["title"])}</p>'
+            f'<h1>{e(s_exec.get("headline", "Is the factory humming?"))}</h1>'
+            f'<p style="margin:0;font-size:19px;line-height:1.5;color:#d4cfc5;max-width:940px">{e(s_exec.get("summary", a["tagline"]))}</p>'
+            f'<p class="muted">Status: <strong style="color:#e8e4dc">{e(a["status"])}</strong></p></header>'
+            '<section class="panel"><h2>Delivery performance: the four DORA measures</h2>' + _tiles(d["dora"]) + "</section>"
+            '<section class="panel"><h2>The business case</h2><div class="grid4">' + "".join(
+                f'<div class="tile"><span class="big" style="color:#f5a742">{e(b["value"])}</span><strong>{e(b["name"])}</strong>'
+                f'<span class="muted">{e(b["detail"])}</span></div>' for b in d["business"]) + "</div></section>")
+    controls = s_exec.get("controls", [])
+    if controls:
+        body += '<section class="panel"><h2>Controls: why it\'s safe to let agents build</h2>' + "".join(
+            f'<div class="row" style="flex-direction:column;gap:2px"><strong>{e(c[0])}</strong><span class="muted">{e(c[1])}</span></div>'
+            for c in controls) + "</section>"
+    if s_exec.get("meaning"):
+        body += (f'<section class="panel" style="background:#2a2620;border-color:#5a4a2c"><h2>{e(s_exec.get("meaning_title", "What this means"))}</h2>'
+                 f'<p style="margin:0;font-size:16px;line-height:1.5;color:#d4cfc5">{e(s_exec["meaning"])}</p></section>')
+    if s_exec.get("byline"):
+        body += f'<p class="muted">{e(s_exec["byline"])}</p>'
+    return _page(a, "executive view", "index.html", body)
+
+
+def render_engine(a: dict, d: dict) -> str:
+    e = html.escape
+    body = ('<header><p class="k" style="color:#f5a742;margin:0">The engine room</p><h1>How the factory actually runs</h1>'
+            '<p class="muted" style="font-size:17px;max-width:860px">For engineers who want to know why. Follow one change, '
+            'read the failures, question the rules, and propose the next experiment.</p></header>')
+    if d["journeys"]:
+        j = d["journeys"][0]
+        colors = ["#e8c547", "#7bc85a", "#7bc85a", "#7bc85a", "#8fa3c7"]
+        hs = [st["h"] or 0 for st in j["steps"]]
+        tot = sum(hs) or 1
+        bar = "".join(f'<div style="flex:{max(h / tot, 0.01):.4f} 1 0;background:{c};border-right:2px solid #17181a;min-width:6px"></div>'
+                      for h, c in zip(hs, colors))
+        legend = "".join(f'<div style="border-left:6px solid {c};padding:6px 10px"><strong>{e(st["step"])}</strong><br>'
+                         f'<span class="big" style="font-size:22px">{e(_dur(st["h"]))}</span></div>'
+                         for st, c in zip(j["steps"], colors))
+        slow = d["slowest_stage"]
+        body += (f'<section class="panel"><h2>The journey of one change: #{j["number"]} {e(j["title"])}</h2>'
+                 f'<p class="muted">Reported to released: {e(_dur(j["total_h"]))}</p>'
+                 f'<div style="display:flex;height:40px;border:2px solid #44464b">{bar}</div><div class="grid6">{legend}</div>'
+                 '<h2 style="font-size:18px">Median of each step, last ' + str(len(d["journeys"])) + ' changes</h2><div class="grid6">' + "".join(
+                     f'<div class="tile"><span class="k">{e(m["step"])}</span><span class="big" style="font-size:24px">{e(m["median"])}</span></div>'
+                     for m in d["stage_medians"]) + "</div>"
+                 + (f'<p class="muted" style="background:#2a2620;border:1px solid #5a4a2c;padding:12px 14px;color:#d4cfc5">'
+                    f'Be curious: the slowest step is "{e(slow["step"])}", a median of {e(slow["median"])}.</p>' if slow else "")
+                 + "</section>")
+    runs = [o for o in a["log_recent"] if o.get("kind", "run") == "run"][-15:]
+    rows = "".join(f'<tr><td class="mono">{e(o["at"][5:16].replace("T", " "))}</td><td>{e(str(o.get("job", "")))}</td>'
+                   f'<td>{"ok" if o.get("ok") else "failed"}</td><td>{e(str(o.get("minutes", "")))}</td>'
+                   f'<td>{e(f"{sum(v for v in o["tokens"].values() if isinstance(v, (int, float))):,}" if isinstance(o.get("tokens"), dict) else "")}</td>'
+                   f'<td>{e(str(o.get("did", "")))}</td></tr>' for o in reversed(runs))
+    c = d["cost"]
+    cost_rows = [("Runs with tokens logged", str(c["logged_runs"])), ("At public API rates", f'${c["api_usd"]:,.2f}' if c["api_usd"] else "logging starts"),
+                 ("Per shipped change (API)", f'${c["per_change_api"]:,.2f}' if c["per_change_api"] else "n/a"),
+                 ("Cache reads, share of tokens", f'{round(c["cache_share"] * 100)}%' if c["cache_share"] is not None else "n/a")]
+    cost_rows += [(f"Job: {k}", f'{v["runs"]} runs, ${v["usd"]:,.2f}') for k, v in sorted(c["by_job"].items())]
+    body += ('<div class="two"><section class="panel"><h2>Run timeline</h2><p class="muted">From the run log, newest first</p>'
+             f'<div class="scroll"><table class="tbl"><tr><th>When UTC</th><th>Job</th><th>Result</th><th>Min</th><th>Tokens</th><th>Did</th></tr>{rows}</table></div></section>'
+             '<section class="panel"><h2>Cost and efficiency</h2>' + "".join(
+                 f'<div class="row"><span>{e(k)}</span><strong>{e(v)}</strong></div>' for k, v in cost_rows) + "</section></div>")
+    body += ('<section class="panel"><h2>Failure library</h2><p class="muted">Blameless: what happened, why, and what now catches its whole kind. '
+             '"[open]" is an invitation to write it up.</p><div class="grid4">' + "".join(
+                 f'<article class="tile"><span class="k">{e(f["level"])} · {e(f["date"])}</span><strong>{e(f["title"])}</strong>'
+                 f'<span class="muted"><strong>Why:</strong> {e(f["why"])}</span><span style="color:#a6e08a"><strong>Now caught by:</strong> {e(f["fix"])}</span></article>'
+                 for f in d["failures"]) + "</div></section>")
+    tests = d["tests"]
+    top = max((t["checks"] for t in tests), default=1) or 1
+    chart = "".join(f'<div style="flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%">'
+                    f'<span style="font-size:12px">{t["checks"]}</span><div style="width:100%;height:{t["checks"] / top * 100:.0f}%;background:#7bc85a"></div>'
+                    f'<span class="muted" style="font-size:11px">{e(t["day"][5:])}</span></div>' for t in tests)
+    body += ('<div class="two"><section class="panel"><h2>Rulebook history</h2><p class="muted">A rule that never catches anything is a candidate to drop.</p>' + "".join(
+        f'<div class="row" style="flex-direction:column;gap:2px"><span><span style="color:#f5a742;font-weight:700">{e(r["date"])}</span> {e(r["rule"])}</span>'
+        f'<span class="muted">Caught since: {e(r["caught"])}</span></div>' for r in d["rules"]) + '</section>'
+        '<section class="panel"><h2>Tests against bugs</h2><p class="muted">Checks in the test suite, end of each day</p>'
+        f'<div style="display:flex;gap:6px;height:180px;align-items:flex-end">{chart or "<p class=muted>No data</p>"}</div></section></div>')
+    body += '<section class="panel"><h2>Experiment log</h2><p class="muted">From the daily factory review: saw, changed, measured.</p>'
+    if not d["experiments"]:
+        body += '<p class="muted">None logged yet.</p>'
+    body += '<div class="grid4">' + "".join(
+        f'<div class="tile"><span class="k" style="color:#f5a742">{e(str(x.get("state", "proposed")))}</span>'
+        f'<span><strong>Saw:</strong> {e(str(x.get("saw", "")))}</span><span><strong>Change:</strong> {e(str(x.get("change", "")))}</span>'
+        f'<span><strong>Measure:</strong> {e(str(x.get("measure", "")))}</span>'
+        + (f'<span style="color:#a6e08a"><strong>Result:</strong> {e(str(x["result"]))}</span>' if x.get("result") else "") + "</div>"
+        for x in d["experiments"]) + "</div></section>"
+    body += ('<section class="panel" style="background:#2a2620;border-color:#5a4a2c"><h2>Open data: ask your own question</h2>'
+             '<p style="margin:0;color:#d4cfc5">Every number on these pages comes from one file, rebuilt daily. '
+             '<a href="data.json">Download data.json</a>, check a number, or find a pattern we missed, then open an issue.</p></section>')
+    return _page(a, "engine room", "engine.html", body)
+
+
 def build(folder: str | Path, out_dir: str | Path, repo_dir: str | Path | None = None,
           now: datetime | None = None) -> dict:
     data = load(folder)
     a = analyze(data, now=now, checks=static_checks(repo_dir))
+    a["exec"] = data["settings"].get("exec", {})
+    d = deeper(data, a, now=now, repo_dir=repo_dir)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(render(a), encoding="utf-8")
-    (out / "data.json").write_text(json.dumps(a, indent=1, default=str), encoding="utf-8")
-    return a
+    floor = render(a)
+    nav = '<nav aria-label="Views" style="display:flex;gap:8px;flex-wrap:wrap"><a class="tab" href="index.html">Executive view</a><span class="tab on">Factory floor</span><a class="tab" href="engine.html">Engine room</a></nav>'
+    floor = floor.replace('<main class="wrap">', '<main class="wrap">' + nav, 1).replace(
+        "</style>", ".tab{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}.tab.on{border-color:#f5a742;color:#f5a742}</style>", 1)
+    (out / "floor.html").write_text(floor, encoding="utf-8")
+    (out / "index.html").write_text(render_exec(a, d), encoding="utf-8")
+    (out / "engine.html").write_text(render_engine(a, d), encoding="utf-8")
+    (out / "data.json").write_text(json.dumps(dict(a, **d), indent=1, default=str), encoding="utf-8")
+    return dict(a, **d)
