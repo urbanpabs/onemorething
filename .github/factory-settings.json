@@ -1,7 +1,7 @@
 {
  "repo": "urbanpabs/onemorething",
  "title": "One More Thing",
- "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate.",
+ "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate. This page shows where work flows, where it waits, and what we learned.",
  "owners": [
   "urbanpabs"
  ],
@@ -53,5 +53,15 @@
   "meaning_title": "What this means for an engineering organization",
   "meaning": "The scarce resource is no longer typing code. It is clear intent, good rules, fast feedback and a human who owns the decision. Measure where work waits, what breaks and what people still do by hand, not how much gets written. The same kit runs on any repository.",
   "byline": "Paula, developer experience."
- }
+ },
+ "bug_labels": [
+  "bug"
+ ],
+ "ignore_labels": [
+  "factory-log"
+ ],
+ "release_workflow": "Release",
+ "ci_workflow": "CI",
+ "human_gate": true,
+ "research_match": "(?i)agents\\.md|\\brule|luacheck"
 }
