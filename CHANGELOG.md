@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.27
 
 - The settings' switches are rounder and in WoW Forever's colors: gold when on, dark leather when off, with a parchment knob.
 
