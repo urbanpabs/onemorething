@@ -33,17 +33,29 @@ end
 -- Every on/off setting is a switch (issue #103, Paula, Dec 21: "no one is reading that so it has
 -- to be intuitive"): a game icon, one to three words, and a switch at the end of the row. Click
 -- anywhere on the row to flip it. The longer explanation is in its tooltip.
-local SWITCH_W, SWITCH_H, ICON = 36, 18, 18
+local SWITCH_W, SWITCH_H, ICON = 38, 20, 18
 local ROW_MAX = 420   -- on a wide page the switch stays near its words
-local ON_COLOR, OFF_COLOR = { 0.24, 0.76, 0.42 }, { 0.23, 0.23, 0.25 }
+-- In WoW Forever's own colors (Paula, Dec 22): on is the game's gold, off a dark leather brown,
+-- and the knob is parchment.
+local ON_COLOR, OFF_COLOR = { 1.00, 0.78, 0.10 }, { 0.27, 0.22, 0.15 }
+local KNOB_ON, KNOB_OFF = { 1.00, 0.97, 0.86 }, { 0.72, 0.68, 0.60 }
+-- A rounded switch, like the ones on phones and the web (Paula, Dec 22): a pill-shaped track
+-- (a round cap at each end of a bar) and a round white knob with a soft shadow. The round
+-- pieces are the game's own circle mask, by path; nothing of Blizzard's is shipped.
+local DISC = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local BAR = "Interface\\Buttons\\WHITE8X8"
 
 local function Paint(box)
     local on, enabled = box:GetChecked() and true or false, box.enabled ~= false
     local c = on and ON_COLOR or OFF_COLOR
-    box.track:SetColorTexture(c[1], c[2], c[3], enabled and 1 or 0.45)
+    for _, t in ipairs(box.trackParts) do t:SetVertexColor(c[1], c[2], c[3], enabled and 1 or 0.45) end
     box.knob:ClearAllPoints()
-    box.knob:SetPoint(on and "RIGHT" or "LEFT", box.track, on and "RIGHT" or "LEFT", on and -3 or 3, 0)
+    box.knob:SetPoint("CENTER", box.track, on and "RIGHT" or "LEFT", on and -SWITCH_H / 2 or SWITCH_H / 2, 0)
+    box.on = on
+    local k = on and KNOB_ON or KNOB_OFF
+    box.knob:SetVertexColor(k[1], k[2], k[3], 1)
     box.knob:SetAlpha(enabled and 1 or 0.5)
+    box.shadow:SetAlpha(enabled and 0.35 or 0.15)
     local a = (on and enabled) and 1 or 0.6
     box.label:SetAlpha(a)
     if box.icon then box.icon:SetAlpha((on and enabled) and 1 or 0.45) end
@@ -65,12 +77,32 @@ local function Checkbox(parent, label, tip, get, set, icon)
     box.label:SetJustifyH("LEFT")
     if label ~= "" then Word(box.label, label) end
     box.key = label
-    box.track = box:CreateTexture(nil, "ARTWORK")
+    -- the track: an invisible frame for its size, a bar between two round caps
+    box.track = CreateFrame("Frame", nil, box)
     box.track:SetSize(SWITCH_W, SWITCH_H)
     box.track:SetPoint("RIGHT", box, "RIGHT", -2, 0)
-    box.knob = box:CreateTexture(nil, "OVERLAY")
-    box.knob:SetSize(SWITCH_H - 6, SWITCH_H - 6)
-    box.knob:SetColorTexture(0.95, 0.95, 0.95, 1)
+    local function Piece(tex, w, layer)
+        local t = box.track:CreateTexture(nil, layer or "ARTWORK")
+        t:SetTexture(tex)
+        t:SetSize(w, SWITCH_H)
+        return t
+    end
+    local capL, capR = Piece(DISC, SWITCH_H), Piece(DISC, SWITCH_H)
+    capL:SetPoint("LEFT", box.track, "LEFT")
+    capR:SetPoint("RIGHT", box.track, "RIGHT")
+    local mid = Piece(BAR, SWITCH_W - SWITCH_H)
+    mid:SetPoint("CENTER", box.track, "CENTER")
+    box.trackParts = { capL, mid, capR }
+    -- the knob: a white disc on a slightly bigger, see-through dark one
+    box.shadow = box.track:CreateTexture(nil, "OVERLAY", nil, 1)
+    box.shadow:SetTexture(DISC)
+    box.shadow:SetSize(SWITCH_H - 2, SWITCH_H - 2)
+    box.shadow:SetVertexColor(0, 0, 0, 1)
+    box.knob = box.track:CreateTexture(nil, "OVERLAY", nil, 2)
+    box.knob:SetTexture(DISC)
+    box.knob:SetSize(SWITCH_H - 4, SWITCH_H - 4)
+    box.knob:SetVertexColor(1, 1, 1, 1)
+    box.shadow:SetPoint("CENTER", box.knob, "CENTER", 0, -1)
     box.highlight = box:CreateTexture(nil, "HIGHLIGHT")
     box.highlight:SetAllPoints()
     box.highlight:SetColorTexture(1, 1, 1, 0.06)
