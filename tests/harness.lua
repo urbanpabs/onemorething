@@ -1224,7 +1224,7 @@ do
   local newBox
   for _, f in ipairs(frames) do
     local l = rawget(f, "label")
-    if l and type(l._text) == "string" and l._text == "A character I haven't made yet" then newBox = f end
+    if l and type(l._text) == "string" and l._text == "New character" then newBox = f end
   end
   assert(newBox and newBox._shown, "the new-character choice is on the settings page")
   newBox._checked = true; newBox._scripts.OnClick(newBox)
@@ -3054,6 +3054,11 @@ do
       end
       C_AddOns, ns.db.showUncollected, ns.db.trainerMakes = nil, savedOn, true
     end,
+    sound = function(Each)
+      -- (issue #103: the sound settings have their own section)
+      for _, on in ipairs({ false, true }) do ns.db.sound = on; Each("sound " .. tostring(on)) end
+      ns.db.sound = true
+    end,
     help = function(Each) Each("as it is") end,
   }
   local wasShown = ns.panel._shown
@@ -3090,12 +3095,12 @@ do
   do
     local L = ns.SettingsLayout
     local C = L.controls
-    -- 1. six sections, in order, each with its icon, its line and its tooltip line
+    -- 1. seven sections (issue #103 added Sound), in order, each with its icon, its line and its tooltip line
     local keys, names = {}, {}
     for _, def in ipairs(ns.SETTINGS_SECTIONS) do keys[#keys + 1] = def.key; names[#names + 1] = def.name end
-    assert(table.concat(keys, " ") == "popups recipes characters selling look help", "six sections: " .. table.concat(keys, " "))
-    assert(table.concat(names, ",") == "Pop-ups,Recipes,Characters,Selling,Look,Help", "their names: " .. table.concat(names, ","))
-    assert(#L.sectionButtons == 6, "an icon for each")
+    assert(table.concat(keys, " ") == "popups recipes characters selling look sound help", "seven sections: " .. table.concat(keys, " "))
+    assert(table.concat(names, ",") == "Alerts,Recipes,Alts,Auctions,Interface,Sound,Help", "their names: " .. table.concat(names, ","))
+    assert(#L.sectionButtons == 7, "an icon for each")
     for i, def in ipairs(ns.SETTINGS_SECTIONS) do
       assert(def.line and def.tip and L.sectionButtons[i].label._text == def.name, def.key .. ": a name under its icon, a line and a tooltip")
     end
@@ -3186,12 +3191,36 @@ do
     for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
     assert(L.sectionButtons[1].iconPath == "Interface\\Icons\\INV_Misc_Horn_01" and L.sectionButtons[2].iconPath == "Interface\\Icons\\INV_Scroll_03"
       and L.sectionButtons[3].iconPath == ns.PortraitIcon(ns.me) and L.sectionButtons[4].iconPath == "Interface\\Icons\\INV_Misc_Coin_02"
-      and L.sectionButtons[5].iconPath == "Interface\\Icons\\INV_Misc_Spyglass_02" and L.sectionButtons[6].iconPath == "Interface\\Icons\\INV_Misc_Note_01",
+      and L.sectionButtons[5].iconPath == "Interface\\Icons\\INV_Misc_Spyglass_02" and L.sectionButtons[6].iconPath == "Interface\\Icons\\INV_Misc_Bell_01"
+      and L.sectionButtons[7].iconPath == "Interface\\Icons\\INV_Misc_Note_01",
       "each section's icon, your portrait for Characters")
     -- (a controller: each icon is a plain button, like the card's tabs, so the game's controller
     -- navigation moves between them and presses one the same way)
     ns.panel._shown = wasShown
     L.Open("popups")
+    -- ISSUE 103 (Paula, Dec 21: "no one is reading that so it has to be intuitive"): every
+    -- on/off setting is a switch with a game icon, one to three words, and a tooltip with the
+    -- longer words; sound has its own section
+    for name, c in pairs(C) do
+      if c.isSwitch then
+        local words = 0
+        for _ in tostring(c.key):gmatch("%S+") do words = words + 1 end
+        assert(words >= 1 and words <= 3, name .. ": one to three words, not \"" .. tostring(c.key) .. "\"")
+        assert(c.icon and tostring(c.iconPath):find("Interface\\Icons\\", 1, true), name .. ": a game icon")
+        assert(type(c.tip) == "string" and #c.tip > #tostring(c.key), name .. ": a tooltip with the longer words")
+        assert(c.track and c.knob, name .. ": drawn as a switch")
+      end
+    end
+    assert(L.SectionOf(C.sound) == "sound" and L.SectionOf(C.soundPinned) == "sound", "sound has its own section")
+    -- clicking the row flips it, and the knob moves to the right when on
+    L.Open("look")
+    local tabs = C.cardTabs
+    local before = ns.db.cardTabs
+    tabs:SetChecked(not before); tabs:GetScript("OnClick")(tabs)
+    assert(ns.db.cardTabs == not before, "a click flips the setting")
+    tabs:SetChecked(before); tabs:GetScript("OnClick")(tabs)
+    assert(ns.db.cardTabs == before, "and back")
+    print("ISSUE 103 SWITCHES PASSED")
     print("ISSUE 85 SETTINGS PASSED")
   end
 
@@ -3353,7 +3382,7 @@ do
   local box = ns.SettingsLayout.uncollected
   assert(box, "a setting for it")
   ns.panel:Refresh()
-  assert(box:GetChecked() == true and box.label._text:find("haven't collected", 1, true), "settings: on, in plain words")
+  assert(box:GetChecked() == true and box.label._text == "Unlearned", "settings: on, in short words")
   box:SetChecked(false); box:GetScript("OnClick")(box)
   assert(ns.db.showUncollected == false, "unticking turns it off")
   box:SetChecked(true); box:GetScript("OnClick")(box)
@@ -3593,7 +3622,7 @@ do
 
   -- the settings page: a line for it, and it follows the card at once
   local box = ns.SettingsLayout.makes
-  assert(box and box.label._text:find("what they make", 1, true), "a setting for it")
+  assert(box and box.label._text == "Crafted item", "a setting for it")
   ns.panel:Refresh()
   assert(box:GetChecked() == true, "on by default")
   box:SetChecked(false); box:GetScript("OnClick")(box)
@@ -4408,7 +4437,7 @@ do
   row:GetScript("OnLeave")(row); tt.Restore(); mt.Restore()
   ns.db.trainerMakes = true
   -- the setting's words say what it does now
-  assert(ns.SettingsLayout.makes.label._text == "Recipes: show what they make", "the setting covers every recipe row: " .. tostring(ns.SettingsLayout.makes.label._text))
+  assert(ns.SettingsLayout.makes.label._text == "Crafted item", "the setting covers every recipe row: " .. tostring(ns.SettingsLayout.makes.label._text))
 
   -- guards: the game can't make the second tooltip, or has no cache check: no errors, the recipe still shows
   local errorsBefore = #UNEXPECTED_ERRORS + #(ns.db.errors or {})
@@ -4543,7 +4572,7 @@ do
 
   -- the settings page: its own line under Look, following "show what they make"
   local box = ns.SettingsLayout.compare
-  assert(box and box.label._text == "Recipes: compare with my gear", "a setting for it: " .. tostring(box and box.label._text))
+  assert(box and box.label._text == "Compare gear", "a setting for it: " .. tostring(box and box.label._text))
   assert(ns.SettingsLayout.SectionOf(box) == "look", "under Look")
   ns.SettingsLayout.Open("look")
   assert(box:IsShown(), "under Look")
@@ -4770,7 +4799,7 @@ do
   ns.db.zoneDrops = true
   -- the setting, under Recipes, right under "Mobs nearby that drop recipes"
   local box = ns.SettingsLayout.zoneDrops
-  assert(box and box.label._text == "...anywhere in the zone", "a setting for it")
+  assert(box and box.label._text == "Zone-wide drops", "a setting for it")
   assert(ns.SettingsLayout.SectionOf(box) == "recipes", "under Recipes")
   ns.SettingsLayout.Open("recipes")
   assert(box:IsShown() and box:GetChecked() == true, "under Recipes, ticked")
@@ -5192,7 +5221,7 @@ do
     ns.panel:Refresh()   -- (the page as it opens now)
     local byKey = {}
     for _, t in ipairs(ns._CardTabs()) do byKey[t.key] = t end
-    assert(byKey.sale.name == "Selling" and byKey.sale.name == L.sectionButtons[4].label._text, "one word for selling, on both: " .. byKey.sale.name)
+    assert(byKey.sale.name == "Auctions" and byKey.sale.name == L.sectionButtons[4].label._text, "one word for the auction tab, on both: " .. byKey.sale.name)
     assert(byKey.sale.icon == L.sectionButtons[4].iconPath, "the same coins on both")
     assert(byKey.me.icon == L.sectionButtons[3].iconPath, "your portrait means you, on both")
     assert(byKey.me.button.iconTab and byKey.me.button.border, "the card's tabs are built as icon tabs too")

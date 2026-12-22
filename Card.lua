@@ -1323,7 +1323,7 @@ function ns.CardTabs(list)
     local bucket = {
         new = { key = "new", kind = "new", name = T("A new character"), icon = TAB_ICON.new, entries = {} },
         mail = { key = "mail", kind = "mail", name = T("In the mail"), icon = TAB_ICON.mail, entries = {} },
-        sale = { key = "sale", kind = "sale", name = T("Selling"), icon = TAB_ICON.sale, entries = {} },
+        sale = { key = "sale", kind = "sale", name = T("Auctions"), icon = TAB_ICON.sale, entries = {} },
         later = { key = "later", kind = "later", name = T("Later"), icon = TAB_ICON.later, entries = {} },
     }
     for _, e in ipairs(list or {}) do

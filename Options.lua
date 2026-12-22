@@ -30,30 +30,87 @@ local function CardFollows()
     if ns.RefreshCard then ns.RefreshCard() end
 end
 
-local function Checkbox(parent, label, tip, get, set)
-    local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    box:SetSize(26, 26)
+-- Every on/off setting is a switch (issue #103, Paula, Dec 21: "no one is reading that so it has
+-- to be intuitive"): a game icon, one to three words, and a switch at the end of the row. Click
+-- anywhere on the row to flip it. The longer explanation is in its tooltip.
+local SWITCH_W, SWITCH_H, ICON = 36, 18, 18
+local ROW_MAX = 420   -- on a wide page the switch stays near its words
+local ON_COLOR, OFF_COLOR = { 0.24, 0.76, 0.42 }, { 0.23, 0.23, 0.25 }
+
+local function Paint(box)
+    local on, enabled = box:GetChecked() and true or false, box.enabled ~= false
+    local c = on and ON_COLOR or OFF_COLOR
+    box.track:SetColorTexture(c[1], c[2], c[3], enabled and 1 or 0.45)
+    box.knob:ClearAllPoints()
+    box.knob:SetPoint(on and "RIGHT" or "LEFT", box.track, on and "RIGHT" or "LEFT", on and -3 or 3, 0)
+    box.knob:SetAlpha(enabled and 1 or 0.5)
+    local a = (on and enabled) and 1 or 0.6
+    box.label:SetAlpha(a)
+    if box.icon then box.icon:SetAlpha((on and enabled) and 1 or 0.45) end
+end
+
+local function Checkbox(parent, label, tip, get, set, icon)
+    local box = CreateFrame("CheckButton", nil, parent)
+    box:SetSize(ROW_MAX, 24)
+    box.isSwitch = true
+    if icon then
+        box.icon = box:CreateTexture(nil, "ARTWORK")
+        box.icon:SetSize(ICON, ICON)
+        box.icon:SetPoint("LEFT", 2, 0)
+        box.icon:SetTexture(icon)
+        box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
     box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    box.label:SetPoint("LEFT", box, "RIGHT", 2, 1)
+    box.label:SetPoint("LEFT", box, "LEFT", ICON + 8, 0)
+    box.label:SetJustifyH("LEFT")
     if label ~= "" then Word(box.label, label) end
     box.key = label
-    if type(box.Text) == "table" and box.Text.SetText then box.Text:SetText("") end
-    if type(box.text) == "table" and box.text.SetText then box.text:SetText("") end
+    box.track = box:CreateTexture(nil, "ARTWORK")
+    box.track:SetSize(SWITCH_W, SWITCH_H)
+    box.track:SetPoint("RIGHT", box, "RIGHT", -2, 0)
+    box.knob = box:CreateTexture(nil, "OVERLAY")
+    box.knob:SetSize(SWITCH_H - 6, SWITCH_H - 6)
+    box.knob:SetColorTexture(0.95, 0.95, 0.95, 1)
+    box.highlight = box:CreateTexture(nil, "HIGHLIGHT")
+    box.highlight:SetAllPoints()
+    box.highlight:SetColorTexture(1, 1, 1, 0.06)
+    local rawSet, rawEnabled = box.SetChecked, box.SetEnabled
+    box.SetChecked = function(self, v) rawSet(self, v); Paint(self) end
+    box.SetEnabled = function(self, v) rawEnabled(self, v); self.enabled = v and true or false; Paint(self) end
     box:SetScript("OnClick", function(self)
+        Paint(self)
         set(self:GetChecked() and true or false)
         if parent.Refresh then parent:Refresh() end
         CardFollows()
     end)
-    if tip then
-        box:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(T(label), 1, 1, 1)
-            GameTooltip:AddLine(T(tip), 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
-        end)
-        box:SetScript("OnLeave", GameTooltip_Hide)
-    end
+    box:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(T(self.key ~= "" and self.key or (self.label:GetText() or "")), 1, 1, 1)
+        if self.tip then GameTooltip:AddLine(T(self.tip), 0.8, 0.8, 0.8, true) end
+        GameTooltip:Show()
+    end)
+    box:SetScript("OnLeave", GameTooltip_Hide)
+    box.tip = tip
     box.Load = function(self) self:SetChecked(get() and true or false) end
+    Paint(box)
+    return box
+end
+
+-- Short words and a game icon on a switch: what was its label becomes its tooltip's text when
+-- it had no other (issue #103)
+local function Dress(box, short, icon)
+    if not box.tip and box.key ~= "" then box.tip = box.key end
+    for _, w in ipairs(words) do if w[1] == box.label then w[2] = short end end
+    box.key = short
+    box.label:SetText(T(short))
+    if icon and not box.icon then
+        box.icon = box:CreateTexture(nil, "ARTWORK")
+        box.icon:SetSize(ICON, ICON)
+        box.icon:SetPoint("LEFT", 2, 0)
+        box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    if icon then box.iconPath = "Interface\\Icons\\" .. icon; box.icon:SetTexture(box.iconPath) end
+    Paint(box)
     return box
 end
 
@@ -129,23 +186,26 @@ end
 -- setting lives in exactly one (the tests check it); there is no "More options". tip: what it
 -- changes on the card, for its tooltip.
 local SECTIONS = {
-    { key = "popups", name = "Pop-ups", line = "When it shows up", icon = "Interface\\Icons\\INV_Misc_Horn_01",
-        tip = "When the card pops up by itself, and how it lets you know.",
-        controls = { "autoShow", "sound", "soundPinned", "hideInCombat", "autoShowSoon", "autoShowGray",
+    { key = "popups", name = "Alerts", line = "When it pops up", icon = "Interface\\Icons\\INV_Misc_Horn_01",
+        tip = "When the card pops up by itself.",
+        controls = { "autoShow", "hideInCombat", "autoShowSoon", "autoShowGray",
             "keepPill", "collapse", "key", "keyClear", "minimap" } },
-    { key = "recipes", name = "Recipes", line = "What counts as something for you", icon = "Interface\\Icons\\INV_Scroll_03",
+    { key = "recipes", name = "Recipes", line = "What it tracks", icon = "Interface\\Icons\\INV_Scroll_03",
         tip = "Which recipes and trainers make it onto the card.",
         controls = { "vendors", "trainers", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
             "unhide", "forget" } },
-    { key = "characters", name = "Characters", line = "Who it looks out for", portrait = true,
+    { key = "characters", name = "Alts", line = "Whose recipes", portrait = true,
         tip = "Whose recipes the card lists: yours, your other characters' and a new character's.",
         controls = { "profHeader", "alts", "laterAhead", "forNew", "watchToggle" }, settings = { "profOff", "watchProfs" } },
-    { key = "selling", name = "Selling", line = "Help me make gold", cardIcon = "sale",   -- (the card's coins)
+    { key = "selling", name = "Auctions", line = "Make gold", cardIcon = "sale",   -- (the card's coins)
         tip = "Auction prices on the card's rows, and its Selling tab.",
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
-    { key = "look", name = "Look", line = "How the card looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
+    { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
         controls = { "cardTabs", "compact", "style", "collection", "makes", "compare", "uncollected", "english" } },
+    { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
+        tip = "The sound when the card pops up.",
+        controls = { "sound", "soundPinned" } },
     { key = "help", name = "Help", line = "Getting started, a bug, credits", icon = "Interface\\Icons\\INV_Misc_Note_01",
         tip = "Getting started, reporting a bug, and where the data comes from.",
         controls = { "welcome", "bug", "subtitle", "credits", "credits2" } },
@@ -172,7 +232,13 @@ local function FitLabels(list, columnWidth)
     for _, control in ipairs(list) do
         if type(control.label) == "table" and not control.minus and not control.autoLabel then
             local indent = type(control.indent) == "number" and control.indent or 0
-            control.label:SetWidth(columnWidth - indent - 30)
+            if control.isSwitch then
+                local w = math.min(ROW_MAX, columnWidth - indent)
+                control:SetWidth(w)
+                control.label:SetWidth(w - ICON - 8 - SWITCH_W - 10)
+            else
+                control.label:SetWidth(columnWidth - indent - 30)
+            end
             control.label:SetJustifyH("LEFT")
             control.label:SetWordWrap(false)
         end
@@ -317,14 +383,11 @@ local function BuildPanel()
     controls.showSoon = Saves(Checkbox(panel, "Coming soon, up to",
         "Recipes that need a little more skill, with how many points to go.",
         function() return db.showSoon end, function(v) db.showSoon = v end), "showSoon")
-    controls.showSoon.label:SetWidth(0)
-    controls.showSoon.autoLabel = true   -- sized to its text: the number follows it
-    controls.soon = Saves(Stepper(panel, "", 5, 50, 5,
-        function() return db.soonWindow end, function(v) db.soonWindow = v end, nil, 0), "soonWindow")
-    controls.soon:SetPoint("LEFT", controls.showSoon.label, "RIGHT", -4, 0)
-    controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    controls.soonSuffix:SetPoint("LEFT", controls.soon.plus, "RIGHT", 6, 0)
-    Word(controls.soonSuffix, "points ahead")
+    controls.soon = Saves(Stepper(panel, "Points ahead", 5, 50, 5,
+        function() return db.soonWindow end, function(v) db.soonWindow = v end, nil, 150), "soonWindow")
+    controls.soon.indent = 24
+    controls.soonSuffix = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")   -- (no longer shown)
+    controls.soonSuffix:SetText("")
     controls.showLow = Saves(Checkbox(panel, "Show recipes far below my skill",
         "Older, cheaper recipes: handy for offering more enchants or crafts to other players.",
         function() return db.lowWindow < 0 end,
@@ -419,7 +482,7 @@ local function BuildPanel()
     controls.needsAuctionator.text:SetPoint("LEFT")
     Word(controls.needsAuctionator.text, "needs the Auctionator addon")
     controls.needsAuctionator.indent = 28
-    controls.needsAuctionator.gap = -4
+    controls.needsAuctionator.gap = 1
 
     ---------------------------------------------------------------------------
     -- Look: how the card looks
@@ -483,6 +546,49 @@ local function BuildPanel()
     controls.credits2:SetText(ns.CREDITS2)
     controls.credits2.gap = 4
 
+    ---------------------------------------------------------------------------
+    -- Short words a player already knows, and a game icon (issue #103). The longer words are
+    -- each switch's tooltip.
+    local SHORT = {
+        { "autoShow", "On arrival", "INV_Misc_Map_01" },
+        { "hideInCombat", "Hide in combat", "Ability_DualWield" },
+        { "autoShowSoon", "Upcoming recipes", "INV_Misc_PocketWatch_01" },
+        { "autoShowGray", "Grays too", "INV_Scroll_03" },
+        { "keepPill", "Minimize on close", "INV_Misc_Note_02" },
+        { "minimap", "Minimap button", "INV_Misc_Spyglass_01" },
+        { "vendors", "Vendors", "INV_Misc_Coin_01" },
+        { "trainers", "Trainers", "INV_Misc_Book_09" },
+        { "drops", "Mob drops", "INV_Misc_Bag_10" },
+        { "zoneDrops", "Zone-wide drops", "INV_Misc_Map02" },
+        { "ranks", "Next rank", "INV_Scroll_04" },
+        { "only", "Limited supply", "INV_Misc_Gem_Pearl_04" },
+        { "showSoon", "Coming soon", "INV_Misc_PocketWatch_02" },
+        { "showLow", "Gray recipes", "INV_Scroll_03" },
+        { "alts", "Alts", "INV_Misc_GroupNeedMore" },
+        { "forNew", "New character", "INV_Misc_GroupLooking" },
+        { "margin", "Flip profit", "INV_Misc_Coin_02" },
+        { "forSale", "Worth selling", "INV_Misc_Bag_11" },
+        { "resaleCheck", "Price check", "INV_Misc_Spyglass_02" },
+        { "resaleProven", "Proven sellers", "Spell_Holy_SealOfWisdom" },
+        { "cardTabs", "Tabs", "INV_Misc_Note_04" },
+        { "compact", "Compact", "INV_Misc_Bag_08" },
+        { "style", "Gold trim", "INV_Misc_Gem_Diamond_01" },
+        { "collection", "Collection bars", "INV_Misc_Book_08" },
+        { "makes", "Crafted item", "INV_Misc_Food_15" },
+        { "compare", "Compare gear", "INV_Chest_Cloth_17" },
+        { "uncollected", "Unlearned", "INV_Misc_Book_11" },
+        { "english", "English", "INV_Letter_01" },
+        { "sound", "Sound", "INV_Misc_Bell_01" },
+        { "soundPinned", "Favorites only", "Spell_ChargePositive" },
+    }
+    for _, d in ipairs(SHORT) do Dress(controls[d[1]], d[2], d[3]) end
+    ns.SettingsLayout.SHORT = SHORT
+    -- the number settings: short words too
+    for _, w in ipairs(words) do
+        if w[1] == controls.collapse.label then w[2] = "Auto-shrink (sec)" end
+        if w[1] == controls.laterAhead.label then w[2] = "Later for alts" end
+    end
+
     -- Preview the card: in the top corner, on every section
     controls.preview = Button(panel, "Preview the card", 140, function() ns.ShowDemo() end)
     controls.preview:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -16)
@@ -533,7 +639,7 @@ local function BuildPanel()
         local list = {}
         local function Add(c) c:Show(); list[#list + 1] = c end
         if key == "popups" then
-            Add(controls.autoShow); Add(controls.sound); Add(controls.soundPinned)
+            Add(controls.autoShow)
             Add(controls.hideInCombat); Add(controls.autoShowSoon); Add(controls.autoShowGray)
             Add(controls.keepPill); Add(controls.collapse)
             Add(controls.key)
@@ -541,7 +647,7 @@ local function BuildPanel()
             Add(controls.minimap)
         elseif key == "recipes" then
             Add(controls.vendors); Add(controls.trainers); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
-            Add(controls.showSoon); controls.soon:Show(); controls.soonSuffix:Show()
+            Add(controls.showSoon); if db.showSoon then Add(controls.soon) end
             Add(controls.showLow); Add(controls.low)
             Add(controls.unhide); controls.forget:Show()
         elseif key == "characters" then
@@ -607,6 +713,8 @@ local function BuildPanel()
             Add(controls.cardTabs); Add(controls.compact); Add(controls.style); Add(controls.collection)
             Add(controls.makes); Add(controls.compare); Add(controls.uncollected)
             if ns.Locale.Translated() or db.english == true then Add(controls.english) end
+        elseif key == "sound" then
+            Add(controls.sound); Add(controls.soundPinned)
         elseif key == "help" then
             Add(controls.welcome); controls.bug:Show()
             Add(controls.subtitle)
@@ -636,8 +744,7 @@ local function BuildPanel()
         controls.compare:SetEnabled(db.trainerMakes)
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
-        controls.uncollected.label:SetText(aside and T("Collections: the %s addon handles it", aside)
-            or T("Collections: show what I haven't collected"))
+        controls.uncollected.label:SetText(aside and T("Uncollected: %s", aside) or T("Unlearned"))
         controls.uncollected:SetEnabled(not aside)
 
         -- the section icons, spread over the page's width, the open one framed in gold
