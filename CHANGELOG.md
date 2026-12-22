@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.26
 
 - A new look for the settings: every choice is a switch with a game icon and one to three words, and the details are in its tooltip. Sound has its own section, and the sections now read Alerts, Recipes, Alts, Auctions, Interface, Sound and Help. The card's Selling tab is now Auctions, to match.
 
