@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- A new look for the settings: every choice is a switch with a game icon and one to three words, and the details are in its tooltip. Sound has its own section, and the sections now read Alerts, Recipes, Alts, Auctions, Interface, Sound and Help. The card's Selling tab is now Auctions, to match.
+
 ## v0.10.25
 
 - Fixed a stray global the card wrote every time it drew its tabs. Blizzard's own UI uses that name, so it could cause "action blocked" errors that looked like another addon's fault.
