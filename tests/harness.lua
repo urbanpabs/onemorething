@@ -1995,6 +1995,37 @@ do
   ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
 end
 
+-- Cookie, Dec 22, Sentinel Hill in Westfall at Mining 75: Journeyman Mining was right, but from
+-- Ironforge, 6,297 yards away. Off your map, the nearest trainer on your continent wins; a capital
+-- only breaks a tie when the game won't say where things are.
+do
+  local savedProfs, savedMap, savedX, savedY = ns.Professions, MAPID, PX, PY
+  -- rough world boxes (origin x, origin y, size): Eastern Kingdoms is continent 0, Kalimdor 1
+  local BOX = { [1436] = { 0, 0, 3500, 0 }, [1453] = { 3200, 1500, 1500, 0 }, [1431] = { 1200, 3000, 2700, 0 },
+    [1426] = { 9000, 1200, 4900, 0 }, [1455] = { 9800, 2600, 900, 0 }, [1432] = { 11000, 2900, 2700, 0 },
+    [1439] = { -9000, -9000, 6500, 1 } }
+  C_Map.GetWorldPosFromMapPos = function(m, v)
+    local b = BOX[m]; if not b then return nil end
+    return b[4], { x = b[1] + v.x * b[3], y = b[2] + v.y * b[3] }
+  end
+  CreateVector2D = function(x, y) return { x = x, y = y } end
+  ns.Professions = function() return { Mining = { rank = 75, max = 75 } } end
+  MAPID, PX, PY = 1436, 0.56, 0.50      -- Sentinel Hill
+  local n = ns.NextRanks()[1]
+  assert(n and n.who == "Gelman Stonehand" and n.mapID == 1453, "Journeyman Mining in Stormwind, next door: " .. tostring(n and n.who))
+  -- in Darkshore, nobody on Kalimdor teaches it: a capital, as before
+  MAPID, PX, PY = 1439, 0.30, 0.40
+  n = ns.NextRanks()[1]
+  assert(n and n.who == "Kurdram Stonehammer", "Darkshore's own trainer: " .. tostring(n and n.who))
+  -- a game that won't give world positions still sends you to a capital
+  C_Map.GetWorldPosFromMapPos, CreateVector2D = nil, nil
+  MAPID, PX, PY = 1436, 0.56, 0.50
+  n = ns.NextRanks()[1]
+  assert(n and ns.SEED.cities[n.mapID], "no world positions: a capital: " .. tostring(n and n.mapID))
+  ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
+  print("COOKIE DEC 22 NEAREST TRAINER PASSED")
+end
+
 -- gingerbread2465, Dec 14 (issue #9), Orgrimmar at Alchemy 287: the card sent them to Yelmak for
 -- Troll's Blood Elixir, and he doesn't teach or sell it. It's learned from a recipe that drops
 -- (Recipe: Troll's Blood Elixir); only RecipeFinder put it on a trainer. What's Training is
