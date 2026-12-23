@@ -698,6 +698,17 @@ function ns.YardsTo(mapID, x, y, px, py)
     return math.max(50, math.floor(math.sqrt(dx * dx + dy * dy) / 50 + 0.5) * 50)
 end
 
+-- Where a map spot is in the world: continent, then world x and y (nil when the game won't say)
+function ns.WorldPos(mapID, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D and mapID and x and y) then return nil end
+    local ok, c, pos = pcall(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(x, y))
+    c = ok and Clean(c)
+    if type(c) ~= "number" or type(pos) ~= "table" then return nil end
+    local wx, wy = Clean(pos.x), Clean(pos.y)
+    if type(wx) ~= "number" or type(wy) ~= "number" then return nil end
+    return c, wx, wy
+end
+
 -- Distance from (px, py) to (x, y) in "nearby" units: 1 = the edge of nearby
 local function Reach(mapID, x, y, px, py)
     local size = MapYards(mapID)
@@ -2133,14 +2144,25 @@ local function NextRankFor(name, p)
     local mapID, px, py
     if ns.Here then mapID, px, py = ns.Here() end
     local best, bestScore, bestDist
+    local myC, myX, myY
+    if mapID and px and py then myC, myX, myY = ns.WorldPos(mapID, px, py) end
     local function Offer(spots, make, met)
         for _, spot in ipairs(spots) do
-            -- one you can use now first; then here, then a capital, then anywhere
-            local score = (spot[1] == mapID and 3) or (S.cities and S.cities[spot[1]] and 2) or 1
+            -- one you can use now first; then here, then the nearest on your continent, then
+            -- a capital, then anywhere (Cookie, Dec 22: Sentinel Hill, and Journeyman Mining
+            -- came from Ironforge, 6,297 yards away, with Stormwind next door)
+            local x, y = spot[2] / 10000, spot[3] / 10000
+            local c, wx, wy
+            if spot[1] ~= mapID and myC then c, wx, wy = ns.WorldPos(spot[1], x, y) end
+            local sameContinent = c ~= nil and c == myC
+            local score = (spot[1] == mapID and 3) or (sameContinent and 2.5)
+                or (S.cities and S.cities[spot[1]] and 2) or 1
             if met then score = score + 10 end
             -- on your map, the nearest one (Cookie, Dec 13: two Herbalism trainers on
-            -- Zephras Isle, and the card picked the far one)
-            local dist = (spot[1] == mapID and px and py) and ((spot[2] / 10000 - px) ^ 2 + (spot[3] / 10000 - py) ^ 2) or nil
+            -- Zephras Isle, and the card picked the far one); off it, the nearest in the world
+            local dist
+            if spot[1] == mapID and px and py then dist = (x - px) ^ 2 + (y - py) ^ 2
+            elseif sameContinent then dist = (wx - myX) ^ 2 + (wy - myY) ^ 2 end
             if not bestScore or score > bestScore or (score == bestScore and dist and bestDist and dist < bestDist) then
                 bestScore, bestDist = score, dist
                 best = make()

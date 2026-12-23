@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- When the trainer for your next rank isn't in your zone, the card now picks the nearest one on your continent. Before, it could pick any capital: Journeyman Mining from Ironforge while you stood in Westfall. Thanks, CookieCurse.
+
 ## v0.10.27
 
 - The settings' switches are rounder and in WoW Forever's colors: gold when on, dark leather when off, with a parchment knob.
