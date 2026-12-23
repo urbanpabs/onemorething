@@ -34,6 +34,14 @@ function ns.StartsFolded(key)
 end
 local lastItems, lastDrawn = {}, {}  -- what the last layout could show, and what it drew (for the tests)
 local VIEW_HEIGHT = MAX_ROWS * ROW_HEIGHT + 3 * GROUP_HEIGHT   -- room for rows in the "Show all" view
+-- You can drag the card shorter or taller (Kal66, Dec 20: lots of alts, and the card was huge even
+-- folded): the list then scrolls in that height
+local MIN_VIEW, MAX_VIEW = 3 * ROW_HEIGHT + GROUP_HEIGHT, 40 * ROW_HEIGHT
+local function ViewHeight() return (ns.db and ns.db.listHeight) or VIEW_HEIGHT end
+-- How the list opens: short, or all of it scrolling (CookieCurse, Dec 20: "always open in Show
+-- all"), and always scrolling once you've set the card's height
+local function StartOpen() return (ns.db and (ns.db.openAll or ns.db.listHeight)) and true or false end
+function ns._StartOpen() return StartOpen() end   -- (tests)
 
 -- The card's width right now (you can widen it)
 local function W()
@@ -905,22 +913,44 @@ local function Build()
     card.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     card.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     card.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    card.grip:SetScript("OnMouseDown", function() card.sizing = true; card:StartSizing("RIGHT") end)
-    card.grip:SetScript("OnMouseUp", function()
+    -- ...and up or down to set how tall the list is; right-click goes back to the usual height
+    card.grip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    card.grip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then return end
+        card.sizing = true
+        card.sizeFrom, card.viewFrom = card:GetHeight(), math.min(ViewHeight(), card.listUsed or ViewHeight())
+        expanded = true
+        card:StartSizing("BOTTOMRIGHT")
+    end)
+    card.grip:SetScript("OnClick", function(_, button)
+        if button ~= "RightButton" then return end
+        ns.db.listHeight = nil
+        expanded, offset = StartOpen(), 0
+        Layout()
+    end)
+    card.grip:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then return end
         card:StopMovingOrSizing()
-        card.sizing = nil
+        card.sizing, card.sizeFrom = nil, nil
         ns.db.cardWidth = math.floor(W() + 0.5)
         SavePosition(card)
         Layout()
     end)
     card.grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Drag to make the card wider", 1, 1, 1)
+        GameTooltip:SetText("Drag to resize the card", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: the usual height", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     card.grip:SetScript("OnLeave", GameTooltip_Hide)
     card:SetScript("OnSizeChanged", function()
-        if card.sizing and not card.inLayout then Layout() end
+        if card.sizing and not card.inLayout then
+            if card.sizeFrom then
+                local v = card.viewFrom + (card:GetHeight() - card.sizeFrom)
+                ns.db.listHeight = math.floor(math.max(MIN_VIEW, math.min(MAX_VIEW, v)) + 0.5)
+            end
+            Layout()
+        end
     end)
 
     card.accent = card:CreateTexture(nil, "ARTWORK")
@@ -1049,7 +1079,7 @@ local function Build()
         tab.count:SetPoint("BOTTOMRIGHT", 4, -2)
         tab:SetScript("OnClick", function(self)
             compactTab = (compactTab ~= self.key) and self.key or nil
-            expanded, offset = false, 0
+            expanded, offset = StartOpen(), 0
             Layout()
         end)
         tab:SetScript("OnEnter", function(self)
@@ -1461,7 +1491,7 @@ local function GetCardTab(index)
         if def.empty then return end
         -- compact: the open tab closes again, back to the slim banner
         if ns.db.compactCard and self.open then cardTab = "none" else cardTab = def.key end
-        expanded, offset = false, 0
+        expanded, offset = StartOpen(), 0
         Layout()
     end)
     tab:SetScript("OnEnter", function(self)
@@ -1721,18 +1751,19 @@ function Layout()  -- (the local declared at the top)
 
     -- Which of them fit: the first MAX_ROWS rows, or a scrolling window when showing all
     local first, last = 1, #items
+    local view = ViewHeight()
     if expanded then
         local maxOffset = 0
         local used = 0
         for i = #items, 1, -1 do        -- the furthest you can scroll and still fill the view
             used = used + items[i].h
-            if used > VIEW_HEIGHT then maxOffset = i; break end
+            if used > view then maxOffset = i; break end
         end
         offset = math.max(0, math.min(offset, maxOffset))
         first = offset + 1
         used = 0
         for i = first, #items do
-            if used + items[i].h > VIEW_HEIGHT then last = i - 1; break end
+            if used + items[i].h > view then last = i - 1; break end
             used = used + items[i].h
             last = i
         end
@@ -1848,8 +1879,9 @@ function Layout()  -- (the local declared at the top)
     if expanded then
         local total = 0
         for _, it in ipairs(items) do total = total + it.h end
-        if total > VIEW_HEIGHT then y = math.min(y, top - (compact and TABS_HEIGHT or 0) - VIEW_HEIGHT) end
+        if total > view then y = math.min(y, top - (compact and TABS_HEIGHT or 0) - view) end
     end
+    card.listUsed = (top - (compact and TABS_HEIGHT or 0)) - y   -- (how tall the list is now, for a drag)
 
     local displayRows = 0
     for _, it in ipairs(items) do if it.kind == "row" then displayRows = displayRows + 1 end end
@@ -1966,7 +1998,7 @@ function ns.ShowCard(list, zone, opened)
     Build()
     if opened and ns.Gamepad then ns.Gamepad.WantFocus(card) end
     currentList, currentZone = list or {}, zone
-    expanded, offset = false, 0      -- a new arrival starts short and sweet
+    expanded, offset = StartOpen(), 0      -- a new arrival starts short and sweet
     compactTab = nil                 -- (compact: just the bar)
     cardTab = nil                    -- (tabbed: the default tab)
     wipe(openGroups)

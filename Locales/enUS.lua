@@ -206,4 +206,10 @@ ns.Locale.Register("enUS", {
     ["Later for alts"] = true,
     ["Points ahead"] = true,
     ["Uncollected: %s"] = true,
+    ["Chat notes"] = true,
+    ["Show all"] = true,
+    ["Notes in the chat"] = true,
+    ["Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer."] = true,
+    ["Always show the full list"] = true,
+    ["The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter."] = true,
 })

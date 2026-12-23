@@ -206,4 +206,10 @@ ns.Locale.Register("deDE", {
     ["Later for alts"] = "Später für Twinks",
     ["Points ahead"] = "Punkte voraus",
     ["Uncollected: %s"] = "Uncollected: %s",
+    ["Chat notes"] = "Chatnotizen",
+    ["Show all"] = "Alles zeigen",
+    ["Notes in the chat"] = "Notizen im Chat",
+    ["Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer."] = "Kurze Notizen im Chatfenster, etwa ein Rezept, das dein Twink lernen kann, oder eines, das per Post unterwegs ist. Befehle, die du eingibst, antworten immer.",
+    ["Always show the full list"] = "Immer die ganze Liste zeigen",
+    ["The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter."] = "Die Karte öffnet sich mit der ganzen Liste und scrollt mit dem Mausrad. Zieh an ihrer Ecke, um sie höher oder niedriger zu machen.",
 })
