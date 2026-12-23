@@ -206,4 +206,10 @@ ns.Locale.Register("esES", {
     ["Later for alts"] = "Después para alters",
     ["Points ahead"] = "Puntos por delante",
     ["Uncollected: %s"] = "Uncollected: %s",
+    ["Chat notes"] = "Notas en el chat",
+    ["Show all"] = "Mostrar todo",
+    ["Notes in the chat"] = "Notas en el chat",
+    ["Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer."] = "Notas breves en tu ventana de chat, como una receta que tu alter puede aprender o una que va por correo. Los comandos que escribes siempre responden.",
+    ["Always show the full list"] = "Mostrar siempre la lista completa",
+    ["The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter."] = "La tarjeta se abre con toda la lista y se desplaza con la rueda del ratón. Arrastra su esquina para hacerla más alta o más baja.",
 })

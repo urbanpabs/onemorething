@@ -39,6 +39,8 @@ local DEFAULTS = {
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     autoShowGray = false,   -- ...even when only recipes with no skill-up are there
     keepPill = true,        -- leave the small reminder after the card closes
+    chatNotes = true,       -- short notes in the chat on their own (Kal66, Dec 20); commands always answer
+    openAll = false,        -- the card opens on its whole list, scrolling (CookieCurse, Dec 20)
     hideInCombat = true,
     showSoon = true,
     includeVendors = true,
@@ -110,6 +112,12 @@ end
 
 function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff8fd3ffOne More Thing|r: " .. msg)
+end
+-- What we say on our own, not in answer to a command: off with the Chat notes switch (Kal66,
+-- Dec 20: "I have a mail addon that does the same already")
+function ns.Note(msg)
+    if ns.db and ns.db.chatNotes == false then return end
+    ns.Print(msg)
 end
 
 -- "Formula: Enchant Bracer - Lesser Strength" -> "Enchant Bracer - Lesser Strength"
@@ -538,7 +546,7 @@ function ns.ScanMerchant()
         db.vendors[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), items = items }
         if ns.MarkHere then ns.MarkHere(key) end
         if newCount > 0 and not old then
-            ns.Print(string.format("noted %d recipe%s sold by %s.", newCount, newCount == 1 and "" or "s", npcName))
+            ns.Note(string.format("noted %d recipe%s sold by %s.", newCount, newCount == 1 and "" or "s", npcName))
         end
     else
         -- No recipes for sale. For a vendor the built-in data says sells recipes, that's worth
@@ -640,7 +648,7 @@ function ns.ScanTrainer()
         db.trainers[key] = { name = npcName, mapID = mapID, x = x, y = y, zone = zone, seen = time(), services = services }
         if ns.MarkHere then ns.MarkHere(key) end
         if not old then
-            ns.Print(string.format("noted %d recipe%s taught by %s.", saved, saved == 1 and "" or "s", npcName))
+            ns.Note(string.format("noted %d recipe%s taught by %s.", saved, saved == 1 and "" or "s", npcName))
         end
     elseif used == 0 then
         diag.stop = "no recipes in the list"
@@ -2232,7 +2240,7 @@ function ns.CapNudge()
                 ns.lastCap = nextRank
                 local zone = nextRank.zone
                 local needs = nextRank.needsLevel and string.format(" (it needs level %d)", nextRank.needsLevel) or ""
-                ns.Print(string.format("%s is capped at %d. %s is on your card: %s%s%s. Click it for a waypoint.",
+                ns.Note(string.format("%s is capped at %d. %s is on your card: %s%s%s. Click it for a waypoint.",
                     name, p.max, nextRank.recipe, nextRank.who, zone and (" in " .. zone) or "", needs))
                 -- nothing to type: the card opens once, with the trainer's row to click
                 if ns.Check then ns.Check(true) end
@@ -2647,7 +2655,7 @@ function ns.OnMailSent()
     local from = ns.me and ns.me.name or UnitName and UnitName("player")
     for _, o in ipairs(outgoing) do
         db.sent[o.key] = { recipe = o.recipe, to = o.to, from = from, at = time and time() or 0, prof = o.prof, noProf = o.noProf }
-        ns.Print(string.format("noted: %s is on its way to %s.", o.recipe, o.to))
+        ns.Note(string.format("noted: %s is on its way to %s.", o.recipe, o.to))
     end
     outgoing = nil
     if ns.RefreshCard then ns.RefreshCard() end
@@ -2726,7 +2734,7 @@ function ns.OnAuctionPosted(itemID, name, price, quiet)
             if price and price > 0 then s.price = price end
             s.gone, s.where = nil, nil
             if first and not quiet then
-                ns.Print(string.format("noted: %s is up for auction%s. %s will see that on the card.", s.recipe or "it",
+                ns.Note(string.format("noted: %s is up for auction%s. %s will see that on the card.", s.recipe or "it",
                     s.price and (" at " .. (Money(s.price) or "")) or "", s.from or "Your other character"))
             end
         end
@@ -2954,7 +2962,7 @@ function ns.CheckSentToMe()
         local line, state = ns.SentReminder(s, tonumber(w.key:match("^(%d+):")))
         if line and s.said ~= state then
             s.said = state
-            ns.Print(line)
+            ns.Note(line)
         end
     end
 end
@@ -2996,13 +3004,13 @@ function ns.OnLoot(message)
     if not alts then return end
     local bind = ns.BindType(itemID)
     if bind == "pickup" then
-        ns.Print(string.format("%s can learn %s, but it's soulbound. %s will need to get their own.",
+        ns.Note(string.format("%s can learn %s, but it's soulbound. %s will need to get their own.",
             AltNames(alts), link, #alts == 1 and AltNames(alts) or "They"))
     elseif bind then
-        ns.Print(string.format("%s can learn %s. Mail it to %s!", AltNames(alts), link,
+        ns.Note(string.format("%s can learn %s. Mail it to %s!", AltNames(alts), link,
             #alts == 1 and "them" or "one of them"))
     else
-        ns.Print(string.format("%s can learn %s.", AltNames(alts), link))
+        ns.Note(string.format("%s can learn %s.", AltNames(alts), link))
     end
     if PlaySound and SOUNDKIT and db.sound then pcall(PlaySound, SOUNDKIT.MAP_PING or SOUNDKIT.UI_WORLDQUEST_START) end
 end

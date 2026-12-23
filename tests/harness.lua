@@ -391,6 +391,39 @@ do
   end
   for _, h in ipairs(heights) do assert(h == heights[1], "card height steady while scrolling: " .. table.concat(heights, ",")) end
   ns._ShowAll(false)
+  -- CookieCurse, Dec 20: always open in "Show all". Kal66, Dec 20: drag the card shorter and
+  -- scroll, with lots of alts
+  local allHeight = heights[1]
+  ns.ShowCard(list, "Stormwind City")
+  local shortHeight = c._h
+  ns.db.openAll = true
+  ns.ShowCard(list, "Stormwind City")
+  assert(c._h == allHeight, "Always show all: the card opens scrolling: " .. tostring(c._h) .. " vs " .. tostring(allHeight))
+  ns.db.openAll = false
+  ns.ShowCard(list, "Stormwind City")
+  assert(c._h == shortHeight, "switched off: short again")
+  -- drag the corner up by 150: the list is shorter and scrolls, and it stays that way
+  c.grip._scripts.OnMouseDown(c.grip, "LeftButton")
+  c._h = c._h - 150
+  c._scripts.OnSizeChanged(c)
+  c.grip._scripts.OnMouseUp(c.grip, "LeftButton")
+  assert(ns.db.listHeight and c._h < shortHeight, "dragged shorter: " .. tostring(ns.db.listHeight) .. ", " .. tostring(c._h))
+  local dragged = c._h
+  ns.ShowCard(list, "Stormwind City")
+  assert(ns._StartOpen() and c._h == dragged, "the next card keeps the height you set: " .. tostring(c._h))
+  local before = table.concat(ns._RowNames(), "|")
+  for _ = 1, 3 do c._scripts.OnMouseWheel(c, -1) end
+  assert(table.concat(ns._RowNames(), "|") ~= before, "and it scrolls")
+  -- not smaller than three rows
+  c.grip._scripts.OnMouseDown(c.grip, "LeftButton")
+  c._h = 10
+  c._scripts.OnSizeChanged(c)
+  c.grip._scripts.OnMouseUp(c.grip, "LeftButton")
+  assert(ns.db.listHeight >= 3 * 20, "at least a few rows: " .. tostring(ns.db.listHeight))
+  -- right-click the corner: the usual height
+  c.grip._scripts.OnClick(c.grip, "RightButton")
+  assert(ns.db.listHeight == nil and c._h == shortHeight, "right-click: back to the usual: " .. tostring(c._h))
+  print("SHOW ALL AND HEIGHT PASSED")
   -- Escape (the game hides frames listed in UISpecialFrames): the small reminder stays
   local listed = false
   for _, name in ipairs(UISpecialFrames) do if name == "OneMoreThingCard" then listed = true end end
@@ -2024,6 +2057,27 @@ do
   assert(n and ns.SEED.cities[n.mapID], "no world positions: a capital: " .. tostring(n and n.mapID))
   ns.Professions, MAPID, PX, PY = savedProfs, savedMap, savedX, savedY
   print("COOKIE DEC 22 NEAREST TRAINER PASSED")
+end
+
+-- Kal66, Dec 20: "I'd rather the addon not write a message in my chat window when I mail
+-- something". The Chat notes switch quiets what we say on our own; commands still answer.
+do
+  local saved, said = DEFAULT_CHAT_FRAME.AddMessage, {}
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  ns.Note("a note"); assert(#said == 1, "notes on by default")
+  ns.db.chatNotes = false
+  ns.Note("a note"); assert(#said == 1, "Chat notes off: quiet")
+  ns.Print("an answer"); assert(#said == 2, "a command's answer still shows")
+  ns.db.chatNotes = true
+  DEFAULT_CHAT_FRAME.AddMessage = saved
+  -- nothing we say on our own goes straight to Print
+  local src = io.open(ROOT .. "Core.lua"):read("*a")
+  for _, phrase in ipairs({ "noted %d recipe", "is capped at", "is on its way to", "is up for auction", "can learn %s" }) do
+    for line in src:gmatch("[^\n]+") do
+      if line:find(phrase, 1, true) then assert(not line:find("ns.Print(", 1, true), "say it with ns.Note: " .. line) end
+    end
+  end
+  print("CHAT NOTES PASSED")
 end
 
 -- gingerbread2465, Dec 14 (issue #9), Orgrimmar at Alchemy 287: the card sent them to Yelmak for

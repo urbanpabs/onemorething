@@ -221,7 +221,7 @@ local SECTIONS = {
     { key = "popups", name = "Alerts", line = "When it pops up", icon = "Interface\\Icons\\INV_Misc_Horn_01",
         tip = "When the card pops up by itself.",
         controls = { "autoShow", "hideInCombat", "autoShowSoon", "autoShowGray",
-            "keepPill", "collapse", "key", "keyClear", "minimap" } },
+            "keepPill", "collapse", "key", "keyClear", "minimap", "chatNotes" } },
     { key = "recipes", name = "Recipes", line = "What it tracks", icon = "Interface\\Icons\\INV_Scroll_03",
         tip = "Which recipes and trainers make it onto the card.",
         controls = { "vendors", "trainers", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "style", "collection", "makes", "compare", "uncollected", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "uncollected", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -386,6 +386,9 @@ local function BuildPanel()
         function() return not db.minimap.hide end,
         function(v) db.minimap.hide = not v; ns.UpdateMinimap() end), "minimap")
     controls.minimap.gap = 6
+    controls.chatNotes = Saves(Checkbox(panel, "Notes in the chat",
+        "Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer.",
+        function() return db.chatNotes ~= false end, function(v) db.chatNotes = v end), "chatNotes")
 
     ---------------------------------------------------------------------------
     -- Recipes: what counts as something for you
@@ -555,6 +558,9 @@ local function BuildPanel()
         "One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language.",
         function() return db.english end, function(v) db.english = v; if ns.RefreshCard then ns.RefreshCard() end end), "english")
     ns.SettingsLayout.english = controls.english
+    controls.openAll = Saves(Checkbox(panel, "Always show the full list",
+        "The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter.",
+        function() return db.openAll end, function(v) db.openAll = v; if ns.RefreshCard then ns.RefreshCard() end end), "openAll")
 
     ---------------------------------------------------------------------------
     -- Help: getting started, a bug, credits
@@ -588,6 +594,8 @@ local function BuildPanel()
         { "autoShowGray", "Grays too", "INV_Scroll_03" },
         { "keepPill", "Minimize on close", "INV_Misc_Note_02" },
         { "minimap", "Minimap button", "INV_Misc_Spyglass_01" },
+        { "chatNotes", "Chat notes", "INV_Letter_15" },
+        { "openAll", "Show all", "INV_Scroll_02" },
         { "vendors", "Vendors", "INV_Misc_Coin_01" },
         { "trainers", "Trainers", "INV_Misc_Book_09" },
         { "drops", "Mob drops", "INV_Misc_Bag_10" },
@@ -676,7 +684,7 @@ local function BuildPanel()
             Add(controls.keepPill); Add(controls.collapse)
             Add(controls.key)
             controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
-            Add(controls.minimap)
+            Add(controls.minimap); Add(controls.chatNotes)
         elseif key == "recipes" then
             Add(controls.vendors); Add(controls.trainers); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
             Add(controls.showSoon); if db.showSoon then Add(controls.soon) end
@@ -742,7 +750,7 @@ local function BuildPanel()
             Add(controls.resaleProven)
             controls.resaleProven:SetEnabled(hasPrices)   -- (needs its prices)
         elseif key == "look" then
-            Add(controls.cardTabs); Add(controls.compact); Add(controls.style); Add(controls.collection)
+            Add(controls.cardTabs); Add(controls.compact); Add(controls.openAll); Add(controls.style); Add(controls.collection)
             Add(controls.makes); Add(controls.compare); Add(controls.uncollected)
             if ns.Locale.Translated() or db.english == true then Add(controls.english) end
         elseif key == "sound" then

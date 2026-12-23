@@ -1,7 +1,10 @@
 # One More Thing
 
-## Unreleased
+## v0.10.28
 
+- New switch in Alerts: Chat notes. Turn it off and One More Thing stops writing in your chat on its own, like when you mail a recipe. Commands you type still answer. Thanks, Kal66.
+- New switch in Interface: Show all. The card always opens on its whole list, scrolling with the mouse wheel. Thanks, CookieCurse.
+- Drag the card's corner up or down to set its height. The list scrolls inside it, and the card keeps that height. Right-click the corner to go back to the usual height. Thanks, Kal66.
 - When the trainer for your next rank isn't in your zone, the card now picks the nearest one on your continent. Before, it could pick any capital: Journeyman Mining from Ironforge while you stood in Westfall. Thanks, CookieCurse.
 
 ## v0.10.27
