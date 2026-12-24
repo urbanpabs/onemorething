@@ -34,6 +34,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
+from . import stats
+
 from . import issues as _issues
 
 GREEN, YELLOW, RED, BLUE, ORANGE = "#7bc85a", "#e8c547", "#e8705a", "#8fa3c7", "#f5a742"
@@ -513,6 +515,44 @@ def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> d
     days = max(1.0, _hours(rel_period[0], now) / 24) if rel_period else 1.0
     lead = [_hours(_t(p["merged_at"]), next_release(_t(p["merged_at"]))) for p in merged
             if _t(p["merged_at"]) >= since and next_release(_t(p["merged_at"]))]
+    # ---- the trend behind each measure: one point a week, oldest first (the stat cards' sparklines)
+    # (a young project gets shorter periods, about 8 points, so a line has something to say)
+    weeks = int(s.get("trend_weeks", 6))
+    first = releases[0] if releases else now
+    age_days = max(1.0, _hours(first, now) / 24)
+    span = 7 if age_days >= 7 * weeks else max(1, round(age_days / 8))
+    count = weeks if span == 7 else max(2, -(-int(age_days) // span))
+    edges = [now - timedelta(days=span * (count - k)) for k in range(count + 1)]
+    per = "vs last week" if span == 7 else ("vs the day before" if span == 1 else f"vs the {span} days before")
+
+    def by_week(stamps_values, how):
+        out = []
+        for a0, a1 in zip(edges, edges[1:]):
+            xs = [v for t, v in stamps_values if t and a0 <= t < a1]
+            out.append(len(xs) if how == "count" else _med(xs))
+        return out
+
+    keep = [k for k in range(count) if edges[k + 1] > first]
+    def trim(xs):
+        return [xs[k] for k in keep]
+
+    def change(xs, hours=False):
+        """Percent for counts; for times, the change itself in hours (a percent of a few minutes says nothing)."""
+        if len(xs) < 2 or xs[-1] is None or xs[-2] is None:
+            return None
+        if hours:
+            return xs[-1] - xs[-2]
+        return (xs[-1] - xs[-2]) / xs[-2] if xs[-2] else None
+
+    rel_w = trim(by_week([(r, 1) for r in releases], "count"))
+    lead_w = trim(by_week([(_t(p["merged_at"]), _hours(_t(p["merged_at"]), next_release(_t(p["merged_at"]))))
+                           for p in merged if next_release(_t(p["merged_at"]))], "median"))
+    fail_t = [_t(e.get("created_at")) for e in data.get("events", []) if e.get("event") == "reopened" and e.get("issue")
+              and {lab["name"].lower() for lab in e["issue"].get("labels", [])} & bug]
+    fail_t += [_t(o["at"]) for o in log if o.get("kind") == "incident" and o.get("regression")]
+    fail_w = trim(by_week([(t, 1) for t in fail_t], "count"))
+    rest_w = trim(by_week([(next_release(_t(i["closed_at"])), _hours(_t(i["created_at"]), next_release(_t(i["closed_at"]))))
+                           for i in bugs if i.get("closed_at") and next_release(_t(i["closed_at"]))], "median"))
     dora = [
         {"name": "Release frequency", "value": f"{len(rel_period) / days:.1f} a day" if rel_period else "none yet",
          "detail": f"{len(rel_period)} releases in {round(days)} days", "why": "Small changes, shipped often"},
@@ -523,6 +563,11 @@ def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> d
         {"name": "Time to restore", "value": _dur(_med(restore)), "detail": f"Median from bug report to fix released ({len(restore)} bugs)",
          "why": "Most of the wait is for the next release"},
     ]
+    for item, trend, style, good in zip(dora, (rel_w, lead_w, fail_w, rest_w), ("bars", "line", "bars", "line"),
+                                        ("up", "down", "down", "down")):
+        item.update({"trend": trend, "trend_style": style, "good": good, "delta": change(trend, style == "line"),
+                     "delta_format": "hours" if style == "line" else "percent", "delta_label": per,
+                     "trend_unit": "hours" if style == "line" else ""})
 
     # ---- the business case and cost
     closed = [i for i in issues if i.get("closed_at") and _t(i["closed_at"]) >= since]
@@ -555,8 +600,17 @@ def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> d
          "name": "cost per shipped change, on a plan",
          "detail": "Plan price over changes shipped" if cost["per_change_plan"] else "Waiting for the plan price in the settings"},
         {"value": f"${api_usd:,.2f}" if api_usd else "starting", "name": "at public API rates, last 30 days",
-         "detail": f"From tokens logged on {cost['logged_runs']} runs; an estimate"},
+         "detail": f"From tokens logged on {cost['logged_runs']} run{'' if cost['logged_runs'] == 1 else 's'}; an estimate", "good": "down",
+         "target": ({"value": api_usd, "target": float(s["budget_monthly_usd"]), "label": "monthly budget",
+                     "shown": f"${api_usd:,.0f}", "target_shown": f"${float(s['budget_monthly_usd']):,.0f}"}
+                    if s.get("budget_monthly_usd") and api_usd else None)},
     ]
+    shares = []
+    for a0, a1 in zip(edges, edges[1:]):
+        wk = [i for i in issues if i.get("closed_at") and a0 <= _t(i["closed_at"]) < a1]
+        shares.append(round(sum(1 for i in wk if i["number"] in claims) / len(wk) * 100) if wk else None)
+    shares = trim(shares)
+    business[0].update({"trend": shares, "good": "up", "delta": None, "trend_unit": "percent"})
 
     # ---- the failure library: written-up incidents first, then events nobody has written up yet
     written = [o for o in log if o.get("kind") == "incident"]
@@ -610,7 +664,7 @@ def _page(a: dict, title: str, here: str, body: str) -> str:
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{e(a["title"])}: {e(title)}</title>'
             '<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">'
-            f'<style>{_CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
+            f'<style>{_CSS}{stats.CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
             '.tab.on{border-color:#f5a742;color:#f5a742}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}'
             '.scroll{overflow-x:auto}.tbl{width:100%;border-collapse:collapse;min-width:560px}'
             '.tbl th,.tbl td{text-align:left;padding:7px 8px;border-bottom:1px solid #303135;font-size:15px}'
@@ -630,6 +684,16 @@ def _tiles(items, big_color="#e8e4dc"):
         f'<span style="color:#a6e08a;font-weight:600">{e(d.get("why", ""))}</span></div>' for d in items) + "</div>"
 
 
+def _stats(items) -> str:
+    """The DORA measures as stat cards: a figure, a delta chip that knows which way is good, a trend."""
+    return stats.stat_group([
+        stats.stat_card(m["name"], m["value"], delta=m.get("delta"), delta_label=m.get("delta_label", "vs last week"),
+                        delta_format=m.get("delta_format", "percent"), good=m.get("good", "up"),
+                        trend=m.get("trend"), trend_style=m.get("trend_style", "line"), trend_unit=m.get("trend_unit", ""),
+                        hint=m["detail"], why=m.get("why", ""))
+        for m in items])
+
+
 def render_exec(a: dict, d: dict) -> str:
     e = html.escape
     s_exec = a.get("exec", {})
@@ -637,10 +701,11 @@ def render_exec(a: dict, d: dict) -> str:
             f'<h1>{e(s_exec.get("headline", "Is the factory humming?"))}</h1>'
             f'<p style="margin:0;font-size:19px;line-height:1.5;color:#d4cfc5;max-width:940px">{e(s_exec.get("summary", a["tagline"]))}</p>'
             f'<p class="muted">Status: <strong style="color:#e8e4dc">{e(a["status"])}</strong></p></header>'
-            '<section class="panel"><h2>Delivery performance: the four DORA measures</h2>' + _tiles(d["dora"]) + "</section>"
-            '<section class="panel"><h2>The business case</h2><div class="grid4">' + "".join(
-                f'<div class="tile"><span class="big" style="color:#f5a742">{e(b["value"])}</span><strong>{e(b["name"])}</strong>'
-                f'<span class="muted">{e(b["detail"])}</span></div>' for b in d["business"]) + "</div></section>")
+            '<section class="panel"><h2>Delivery performance: the four DORA measures</h2>' + _stats(d["dora"]) + "</section>"
+            '<section class="panel"><h2>The business case</h2>' + stats.stat_group([
+                stats.stat_card(b["name"], b["value"], trend=b.get("trend"), trend_unit=b.get("trend_unit", ""),
+                                good=b.get("good", "up"), hint=b["detail"], target=b.get("target"))
+                for b in d["business"]]) + "</section>")
     controls = s_exec.get("controls", [])
     if controls:
         body += '<section class="panel"><h2>Controls: why it\'s safe to let agents build</h2>' + "".join(
@@ -702,15 +767,17 @@ def render_engine(a: dict, d: dict) -> str:
                  f'<span class="muted"><strong>Why:</strong> {e(f["why"])}</span><span style="color:#a6e08a"><strong>Now caught by:</strong> {e(f["fix"])}</span></article>'
                  for f in d["failures"]) + "</div></section>")
     tests = d["tests"]
-    top = max((t["checks"] for t in tests), default=1) or 1
-    chart = "".join(f'<div style="flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%">'
-                    f'<span style="font-size:12px">{t["checks"]}</span><div style="width:100%;height:{t["checks"] / top * 100:.0f}%;background:#7bc85a"></div>'
-                    f'<span class="muted" style="font-size:11px">{e(t["day"][5:])}</span></div>' for t in tests)
+    chart = ""
+    if tests:
+        vals = [t["checks"] for t in tests]
+        grew = (vals[-1] - vals[0]) / vals[0] if vals[0] else None
+        chart = stats.chart([t["day"][5:] for t in tests], vals, kind="area", title="Checks in the test suite",
+                            headline=f"{vals[-1]:,}", unit="checks", delta=grew, delta_label=f"in {len(vals)} days", height=200)
     body += ('<div class="two"><section class="panel"><h2>Rulebook history</h2><p class="muted">A rule that never catches anything is a candidate to drop.</p>' + "".join(
         f'<div class="row" style="flex-direction:column;gap:2px"><span><span style="color:#f5a742;font-weight:700">{e(r["date"])}</span> {e(r["rule"])}</span>'
         f'<span class="muted">Caught since: {e(r["caught"])}</span></div>' for r in d["rules"]) + '</section>'
         '<section class="panel"><h2>Tests against bugs</h2><p class="muted">Checks in the test suite, end of each day</p>'
-        f'<div style="display:flex;gap:6px;height:180px;align-items:flex-end">{chart or "<p class=muted>No data</p>"}</div></section></div>')
+        f'{chart or "<p class=muted>No data</p>"}</section></div>')
     body += '<section class="panel"><h2>Experiment log</h2><p class="muted">From the daily factory review: saw, changed, measured.</p>'
     if not d["experiments"]:
         body += '<p class="muted">None logged yet.</p>'
