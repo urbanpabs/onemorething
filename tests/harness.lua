@@ -5755,6 +5755,30 @@ do
   print("LOST SECOND VALUES PASSED")
 end
 
+-- PRIVATE KIT FILES STAY PRIVATE (P2, Dec 24): a wildcard copy put three private PO kit files
+-- in this public repo. Only the files the factory page needs may be tracked in tools/kit, and no
+-- tracked file may name the work folder of the private kit.
+do
+  local allowed = { ["__init__.py"] = true, ["__main__.py"] = true, ["issues.py"] = true,
+    ["factory.py"] = true, ["stats.py"] = true, ["observe.py"] = true }
+  local p = io.popen("git -C '" .. (ROOT ~= "" and ROOT or ".") .. "' ls-files tools/kit 2>/dev/null")
+  local extra, seen = {}, 0
+  for path in p:lines() do
+    seen = seen + 1
+    local name = path:match("^tools/kit/([^/]+)$")
+    if not (name and allowed[name]) then extra[#extra + 1] = path end
+  end
+  p:close()
+  assert(seen > 0, "git ls-files found tools/kit (is this a git checkout?)")
+  assert(#extra == 0, "files in tools/kit that the factory page does not use (copy kit files by name): " .. table.concat(extra, ", "))
+  local g = io.popen("git -C '" .. (ROOT ~= "" and ROOT or ".") .. "' grep -il 'f" .. "iserv' -- . ':!tests/harness.lua' 2>/dev/null")
+  local named = {}
+  for path in g:lines() do named[#named + 1] = path end
+  g:close()
+  assert(#named == 0, "tracked files name the private kit's work folder: " .. table.concat(named, ", "))
+  print("PRIVATE KIT FILES PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
