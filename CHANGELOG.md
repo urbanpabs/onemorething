@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- A rank that asks a higher level than yours no longer shows as available now. In Forever, Journeyman asks level 10, Expert 20 and Artisan 35, gathering included. The row now says the level instead, like Artisan Herbalism at level 33.
+
 ## v0.10.28
 
 - New switch in Alerts: Chat notes. Turn it off and One More Thing stops writing in your chat on its own, like when you mail a recipe. Commands you type still answer. Thanks, Kal66.

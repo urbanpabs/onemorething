@@ -5549,6 +5549,37 @@ do
   e = CapRow("Cooking", 1440, 0.5, 0.5)
   assert(e and e.recipe == "Expert Cookbook" and e.who == "Shandrina", "Cooking 140 in Ashenvale: the Expert Cookbook is here: " .. tostring(e and e.recipe))
   assert(not CapRow("Cooking", 1453, 0.5, 0.5), "Cooking 140 in Stormwind, no book there: not yet")
+  -- Paula, Dec 23, level 33 with Herbalism 201 in the Wetlands: the card put Artisan Herbalism
+  -- from Telurinon Moonshadow under "Available now", and the game asks level 35 for it
+  ZONES[1437] = "Wetlands"
+  UnitLevel = function() return 33 end
+  profs = { Herbalism = { rank = 201, max = 225 } }
+  local function ArtisanRow()
+    MAPID, PX, PY = 1437, 0.10, 0.56
+    local found
+    for _, x in ipairs(ns.Errands(1437, "Wetlands", 0.10, 0.56)) do
+      if x.recipe == "Artisan Herbalism" then assert(not found, "one Artisan row"); found = x end
+    end
+    return found
+  end
+  e = ArtisanRow()
+  assert(e and e.who == "Telurinon Moonshadow", "Artisan Herbalism here: " .. tostring(e and e.who))
+  assert(not e.ready, "level 33: not ready, so not under Available now")
+  sub = ns._SubLine(e)
+  assert(sub:find("level 35", 1, true), "the row says the level: " .. sub)
+  UnitLevel = function() return 35 end
+  e = ArtisanRow()
+  assert(e and e.ready, "level 35: ready")
+  -- further off, the cap row still says it: Herbalism 225 of 225 at level 30, anywhere
+  UnitLevel = function() return 30 end
+  profs = { Herbalism = { rank = 225, max = 225 } }
+  local n
+  for _, x in ipairs(ns.NextRanks()) do if x.prof == "Herbalism" then n = x end end
+  assert(n and n.recipe == "Artisan Herbalism" and n.needsLevel == 35, "capped at 225, level 30: needs level 35: " .. tostring(n and n.needsLevel))
+  -- every rank above Apprentice asks a level, gathering or crafting
+  for id, lvl in pairs({ [2373] = 10, [3571] = 20, [11994] = 35, [2582] = 10, [10249] = 35, [11612] = 35, [3412] = 10 }) do
+    assert(ns.RankLevel(id) == lvl, "rank level for " .. ns.SEED.spells[id][1] .. ": " .. ns.RankLevel(id))
+  end
   ns.Professions, UnitLevel, UnitFactionGroup, C_Map.GetMapInfo, MAPID, PX, PY, ns.me.knownProf = unpack(saved, 1, 8)
   -- the price comes before an auction note, so a long row cuts the note, not the price
   -- (Paula, Dec 20: Filet of Redgill at Kelsey Yance, 1g 60s, showed only "listed at about 2g 40s, no sal…")

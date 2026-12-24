@@ -242,6 +242,15 @@ ns.SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
 
 -- "Journeyman Herbalist" -> the skill cap it gives (150), or nil for an ordinary recipe
 local RANK_CAP = { Apprentice = 75, Journeyman = 150, Expert = 225, Artisan = 300 }
+-- The level each rank asks in Forever, by the cap it gives, for gathering too (Paula, Dec 23:
+-- Artisan Herbalism asks level 35, and the card called it "Available now" at 33; the Classic data
+-- says gathering ranks ask none)
+local RANK_LEVEL = { [150] = 10, [225] = 20, [300] = 35 }
+function ns.RankLevel(spellID)
+    local sp = ns.SEED and ns.SEED.spells[spellID]
+    if not sp then return 0 end
+    return math.max(sp[5] or 0, RANK_LEVEL[sp[9]] or 0)
+end
 local RANK_NOUN = { Alchemist = "Alchemy", Blacksmith = "Blacksmithing", Cook = "Cooking", Enchanting = "Enchanting",
     Engineer = "Engineering", ["First Aid"] = "First Aid", Fishing = "Fishing", Herbalist = "Herbalism",
     Leatherworking = "Leatherworking", Miner = "Mining", Skinning = "Skinning", Tailor = "Tailoring",
@@ -1788,8 +1797,10 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             end
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = req,
-                                cost = Money(spell[4]), level = spell[5], learnID = spell[6],
-                                levelSure = S.levelSure and S.levelSure[spellID] == 1 or nil,
+                                -- a rank asks Forever's level for it (Paula, Dec 23: Artisan Herbalism, 35)
+                                cost = Money(spell[4]), level = (spell[9] or 0) > 0 and ns.RankLevel(spellID) or spell[5],
+                                learnID = spell[6],
+                                levelSure = (spell[9] or 0) > 0 or (S.levelSure and S.levelSure[spellID] == 1) or nil,
                                 yellowAt = spell[7], grayAt = spell[8],
                                 cap = (spell[9] or 0) > 0 and spell[9] or nil,
                                 reqSure = spell[10] == 1 or nil,      -- two sources agree, or a player saw it
@@ -2182,12 +2193,15 @@ local function NextRankFor(name, p)
         if FactionOK(t[2]) then
             for _, spellID in ipairs(t[4]) do
                 local sp = S.spells[spellID]
-                if sp and S.profs[sp[2]] == name and sp[9] == p.max + 75 and (sp[5] or 0) <= level
-                    and ns.SpellFactionOK(spellID) then
+                if sp and S.profs[sp[2]] == name and sp[9] == p.max + 75 and ns.SpellFactionOK(spellID) then
+                    -- a level it asks is said, not hidden, the same as a book's
+                    local minLevel = ns.RankLevel(spellID)
+                    local needsLevel = minLevel > level and minLevel or nil
+                    local needSkill = (sp[3] or 0) > p.rank and sp[3] or nil
                     Offer(t[3], function()
                         return { kind = "trainer", recipe = sp[1], who = t[1], copper = sp[4],
-                            needSkill = (sp[3] or 0) > p.rank and sp[3] or nil }
-                    end, (sp[3] or 0) <= p.rank)
+                            needSkill = needSkill, needsLevel = needsLevel }
+                    end, not (needSkill or needsLevel))
                 end
             end
         end
@@ -2211,7 +2225,9 @@ local function NextRankFor(name, p)
             end
         end
     end
-    if best and not soonWindow and not (bestScore and bestScore >= 13) then best = nil end
+    -- (and here, when all it lacks is your level: say so, so you know why you can't train it yet)
+    local onlyLevel = best and bestScore == 3 and best.needsLevel and not best.needSkill
+    if best and not soonWindow and not (bestScore and bestScore >= 13) and not onlyLevel then best = nil end
     if best then
         best.prof, best.cap, best.soon = name, p.max, p.rank < p.max or nil
         best.zone = ZoneName(best.mapID)
