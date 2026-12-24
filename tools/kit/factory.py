@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
-from . import stats
+from . import observe, stats
 
 from . import issues as _issues
 
@@ -438,7 +438,9 @@ def uptime(log: list, s: dict, now: datetime, most: int | None = None) -> dict:
         if not rs:
             return "none"
         bad = sum(1 for o in rs if o.get("ok") is False)
-        return "ok" if not bad else "down" if bad == len(rs) else "degraded"
+        if not bad:
+            return "degraded" if any(o.get("level") == "warn" for o in rs) else "ok"   # a run that worked around a problem
+        return "down" if bad == len(rs) else "degraded"
 
     jobs = {}
     for o in runs:
@@ -763,7 +765,9 @@ def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> d
             else:
                 experiments.append(dict(o))
     tests = _tests_by_day(repo_dir, s, now)
-    return {"uptime": uptime(log, s, now), "spend": spend(log, s, now), "dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
+    return {"log_tail": observe.log_tail(log), "guardrails": observe.guardrails(log, now),
+            "states": observe.state_machine(data, s, claims, releases, now),
+            "uptime": uptime(log, s, now), "spend": spend(log, s, now), "dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
             "slowest_stage": slowest, "failures": failures[: int(s.get("failure_rows", 12))], "rules": rules,
             "tests": tests, "bugs_with_tests": None, "experiments": experiments[-9:]}
 
@@ -779,7 +783,7 @@ def _page(a: dict, title: str, here: str, body: str) -> str:
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{e(a["title"])}: {e(title)}</title>'
             '<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">'
-            f'<style>{_CSS}{stats.CSS}{stats.SPEND_CSS}{stats.UPTIME_CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
+            f'<style>{_CSS}{stats.CSS}{stats.SPEND_CSS}{stats.UPTIME_CSS}{observe.CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
             '.tab.on{border-color:#f5a742;color:#f5a742}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}'
             '.scroll{overflow-x:auto}.tbl{width:100%;border-collapse:collapse;min-width:560px}'
             '.tbl th,.tbl td{text-align:left;padding:7px 8px;border-bottom:1px solid #303135;font-size:15px}'
@@ -788,7 +792,7 @@ def _page(a: dict, title: str, here: str, body: str) -> str:
             f'<footer class="muted" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px">'
             f'<span>Built daily from public GitHub data and the run log. Cost figures are estimates. '
             f'<a href="data.json">Download the data</a>.</span>'
-            f'<a href="https://github.com/{e(a["repo"])}">github.com/{e(a["repo"])}</a></footer></main></body></html>')
+            f'<a href="https://github.com/{e(a["repo"])}">github.com/{e(a["repo"])}</a></footer></main>' + observe.JS + '</body></html>')
 
 
 def _tiles(items, big_color="#e8e4dc"):
@@ -934,6 +938,13 @@ def render_engine(a: dict, d: dict) -> str:
                  ("Per shipped change (API)", f'${c["per_change_api"]:,.2f}' if c["per_change_api"] else "n/a"),
                  ("Cache reads, share of tokens", f'{round(c["cache_share"] * 100)}%' if c["cache_share"] is not None else "n/a")]
     cost_rows += [(f"Job: {k}", f'{v["runs"]} runs, ${v["usd"]:,.2f}') for k, v in sorted(c["by_job"].items())]
+    body += observe.render_trace(d.get("journeys", []), _dur)
+    if d.get("states"):
+        body += observe.render_state_machine(d["states"])
+    if d.get("guardrails") is not None:
+        body += observe.render_guardrails(d["guardrails"])
+    if d.get("log_tail"):
+        body += observe.render_log_tail(d["log_tail"])
     if d.get("spend"):
         body += _spend_section(d["spend"])
     body += ('<div class="two"><section class="panel"><h2>Run timeline</h2><p class="muted">From the run log, newest first</p>'
