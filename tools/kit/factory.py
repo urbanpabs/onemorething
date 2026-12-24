@@ -414,6 +414,64 @@ def render(a: dict) -> str:
 # ------------------------------------------------- the executive view and the engine room
 
 RATES = {"input": 4.0, "cache_read": 0.20, "cache_write": 5.0, "output": 20.0}   # Opus 5.5, $ per million
+DEFAULT_MODEL = "Claude Opus 5.5"
+KINDS = [("input", "Input"), ("cache_read", "Cached input"), ("cache_write", "Cache write"), ("output", "Output")]
+
+
+def spend(log: list, s: dict, now: datetime, days: int = 14) -> dict:
+    """Token spend from the run log: by day and model (the last `days` against the ones before), by
+    kind of token, which share of runs logged tokens at all, and how runs flow from job to model to
+    outcome. A line's `model` is optional: settings default_model, else Opus 5.5. Prices are the
+    public API's ($ per million), settings `rates` by model where it has them: an estimate."""
+    rates = dict(s.get("rates", {}))
+    model_of = lambda o: o.get("model") or s.get("default_model", DEFAULT_MODEL)
+
+    def usd(o):
+        t, r = o.get("tokens"), rates.get(model_of(o), RATES)
+        if not isinstance(t, dict):
+            return 0.0
+        return sum((t.get(k, 0) if isinstance(t.get(k, 0), (int, float)) else 0) * r.get(k, RATES[k]) / 1e6 for k in RATES)
+
+    runs = [o for o in log if o.get("job") and not o.get("kind") and o.get("at")]
+    start = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    before = start - timedelta(days=days)
+    day_keys = [(start + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)]
+    labels = [(start + timedelta(days=i)).strftime("%b ") + str((start + timedelta(days=i)).day) for i in range(days)]
+    now_runs = [o for o in runs if start <= _t(o["at"]) <= now]
+    old_runs = [o for o in runs if before <= _t(o["at"]) < start]
+    models = sorted({model_of(o) for o in now_runs + old_runs})
+    by_model = {m: [0.0] * days for m in models}
+    kinds = {k: [0] * days for k, _ in KINDS}
+    for o in now_runs:
+        i = day_keys.index(o["at"][:10]) if o["at"][:10] in day_keys else None
+        if i is None:
+            continue
+        by_model[model_of(o)][i] += usd(o)
+        t = o.get("tokens")
+        if isinstance(t, dict):
+            for k, _ in KINDS:
+                kinds[k][i] += t.get(k, 0) if isinstance(t.get(k, 0), (int, float)) else 0
+    total, prior = sum(usd(o) for o in now_runs), sum(usd(o) for o in old_runs)
+    rows = []
+    for m in models:
+        mine = sum(by_model[m])
+        old = sum(usd(o) for o in old_runs if model_of(o) == m)
+        rows.append({"name": m, "usd": round(mine, 2), "share": (mine / total) if total else 0,
+                     "change": ((mine - old) / old) if old else None, "runs": sum(1 for o in now_runs if model_of(o) == m)})
+    rows.sort(key=lambda r: -r["usd"])
+    logged = [o for o in now_runs if isinstance(o.get("tokens"), dict)]
+    tok_total = {k: sum(kinds[k]) for k, _ in KINDS}
+    flows, seen = {}, {}
+    for o in now_runs:
+        job, m, out = o["job"], model_of(o), ("Done" if o.get("ok", True) else "Failed")
+        flows[(job, m)] = flows.get((job, m), 0) + 1
+        flows[(m, out)] = flows.get((m, out), 0) + 1
+        seen[job] = seen.get(job, 0) + 1
+    return {"labels": labels, "days": day_keys, "by_model": by_model, "models": rows, "total": round(total, 2),
+            "prior": round(prior, 2), "delta": ((total - prior) / prior) if prior else None, "kinds": kinds,
+            "tokens": tok_total, "cached_share": (tok_total["cache_read"] / sum(tok_total.values())) if sum(tok_total.values()) else None,
+            "runs": len(now_runs), "logged": len(logged), "jobs": sorted(seen, key=lambda j: -seen[j]),
+            "flows": [[a, b, v] for (a, b), v in flows.items()], "budget_daily": s.get("budget_daily_usd")}
 
 
 def _tests_by_day(repo_dir, s: dict, now: datetime, days: int = 14) -> list[dict]:
@@ -648,7 +706,7 @@ def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> d
             else:
                 experiments.append(dict(o))
     tests = _tests_by_day(repo_dir, s, now)
-    return {"dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
+    return {"spend": spend(log, s, now), "dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
             "slowest_stage": slowest, "failures": failures[: int(s.get("failure_rows", 12))], "rules": rules,
             "tests": tests, "bugs_with_tests": None, "experiments": experiments[-9:]}
 
@@ -664,7 +722,7 @@ def _page(a: dict, title: str, here: str, body: str) -> str:
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{e(a["title"])}: {e(title)}</title>'
             '<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">'
-            f'<style>{_CSS}{stats.CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
+            f'<style>{_CSS}{stats.CSS}{stats.SPEND_CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
             '.tab.on{border-color:#f5a742;color:#f5a742}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}'
             '.scroll{overflow-x:auto}.tbl{width:100%;border-collapse:collapse;min-width:560px}'
             '.tbl th,.tbl td{text-align:left;padding:7px 8px;border-bottom:1px solid #303135;font-size:15px}'
@@ -719,6 +777,44 @@ def render_exec(a: dict, d: dict) -> str:
     return _page(a, "executive view", "index.html", body)
 
 
+def _spend_section(sp: dict) -> str:
+    """Token spend: by day and model with the budget, the models as a table, tokens by kind, and how runs
+    flow from job to model to outcome. Says plainly how many runs logged tokens at all."""
+    e = html.escape
+    colors = {m["name"]: stats.SERIES[i % 6] for i, m in enumerate(sp["models"])}
+    cover = f'{sp["logged"]} of {sp["runs"]} runs logged their tokens'
+    head = ('<section class="panel"><h2>Token spend, last 14 days</h2>'
+            + stats.stat_card("At public API rates", f'${sp["total"]:,.2f}', delta=sp["delta"], delta_label="vs the 14 days before",
+                              good="down", hint=cover + ". Runs without tokens count as $0, so this is a floor.", size="lg"))
+    series = [{"name": m["name"], "color": colors[m["name"]], "values": [round(v, 2) for v in sp["by_model"][m["name"]]]} for m in sp["models"]]
+    bars = stats.stacked_bars(sp["labels"], series, title="Spend by day", money=True, budget=sp["budget_daily"],
+                              budget_label=f'Budget ${sp["budget_daily"]:,.0f}/day' if sp["budget_daily"] else "")
+    head += stats.legend([(m["name"], colors[m["name"]], f'${m["usd"]:,.2f}') for m in sp["models"]]) + bars
+    head += stats.model_table([dict(m, color=colors[m["name"]]) for m in sp["models"]]) + "</section>"
+    kc = dict(zip([k for k, _ in KINDS], [stats.SERIES[0], stats.SERIES[2], stats.SERIES[5], stats.SERIES[1]]))
+    total_tok = sum(sp["tokens"].values())
+    kinds = ('<section class="panel"><h2>Tokens by kind</h2>'
+             f'<div class="sc-v"><span class="sc-n">{e(stats.compact(total_tok))}</span><span class="sc-u">tokens</span>'
+             + (f'<span class="chip" style="color:#7bc85a;background:#7bc85a22">{round(sp["cached_share"] * 100)}% cached</span>' if sp["cached_share"] is not None else "")
+             + f'<span class="sc-u">{e(sp["labels"][0])} to {e(sp["labels"][-1])}</span></div>'
+             + stats.legend([(n, kc[k], stats.compact(sp["tokens"][k])) for k, n in KINDS])
+             + stats.split_bar([(n, kc[k], sp["tokens"][k]) for k, n in KINDS], says=f"{stats.compact(total_tok)} tokens by kind")
+             + stats.stacked_bars(sp["labels"], [{"name": n, "color": kc[k], "values": sp["kinds"][k]} for k, n in KINDS], title="Tokens by day", height=260)
+             + '<p class="muted">Cache reads cost a twentieth of fresh input: a high cached share is the cheap way to run.</p></section>')
+    jobs = sp["jobs"]
+    outs = [o for o in ("Done", "Failed") if any(l[1] == o for l in sp["flows"])]
+    jc = {j: stats.SERIES[i % 6] for i, j in enumerate(jobs)}
+    fails = sum(l[2] for l in sp["flows"] if l[1] == "Failed")
+    flows = ('<section class="panel"><h2>Runs by job, model and outcome</h2>'
+             f'<div class="sc-v"><span class="sc-n">{sp["runs"]:,}</span><span class="sc-u">runs</span>'
+             + (f'<span class="chip" style="color:#e0685a;background:#e0685a22">{fails} failed</span>' if fails else '<span class="chip" style="color:#7bc85a;background:#7bc85a22">none failed</span>')
+             + "</div>" + stats.legend([(j, jc[j], "") for j in jobs])
+             + stats.sankey([("Job", jobs), ("Model", [m["name"] for m in sp["models"]]), ("Outcome", outs)], sp["flows"],
+                            dict(jc, **colors, Done="#7bc85a", Failed="#e0685a"), width=1200, height=max(280, 40 * len(jobs) + 60))
+             + '<p class="muted">One model for every job today. The next step is the right model for each job: the cheap ones for triage and checks.</p></section>')
+    return head + kinds + flows
+
+
 def render_engine(a: dict, d: dict) -> str:
     e = html.escape
     body = ('<header><p class="k" style="color:#f5a742;margin:0">The engine room</p><h1>How the factory actually runs</h1>'
@@ -757,6 +853,8 @@ def render_engine(a: dict, d: dict) -> str:
                  ("Per shipped change (API)", f'${c["per_change_api"]:,.2f}' if c["per_change_api"] else "n/a"),
                  ("Cache reads, share of tokens", f'{round(c["cache_share"] * 100)}%' if c["cache_share"] is not None else "n/a")]
     cost_rows += [(f"Job: {k}", f'{v["runs"]} runs, ${v["usd"]:,.2f}') for k, v in sorted(c["by_job"].items())]
+    if d.get("spend"):
+        body += _spend_section(d["spend"])
     body += ('<div class="two"><section class="panel"><h2>Run timeline</h2><p class="muted">From the run log, newest first</p>'
              f'<div class="scroll"><table class="tbl"><tr><th>When UTC</th><th>Job</th><th>Result</th><th>Min</th><th>Tokens</th><th>Did</th></tr>{rows}</table></div></section>'
              '<section class="panel"><h2>Cost and efficiency</h2>' + "".join(
