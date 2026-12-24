@@ -481,3 +481,32 @@ def sankey(columns: list, links: list, colors: dict, width: int = 720, height: i
     says = "Flows: " + "; ".join(f"{a} to {b}, {v:,}" for a, b, v in links[:12])
     height = max([height] + [p[1] + p[2] + 8 for p in pos.values()])   # small nodes keep a size of their own
     return f'<svg class="sankey" viewBox="0 0 {width} {height:.0f}" role="img" aria-label="{e(says)}">{heads}{bands}{nodes}</svg>'
+
+
+# ------------------------------------------------------------------ uptime: a strip of days
+
+STATUS = {"ok": ("#4CAF6A", "Operational"), "degraded": ("#E0A24A", "Degraded"), "down": ("#E0685A", "Outage"), "none": ("#34353a", "No runs")}
+
+UPTIME_CSS = """
+.strip{display:flex;gap:3px;align-items:stretch;height:40px}.strip span{flex:1 1 0;border-radius:3px;min-width:2px}
+.strip.sm{height:26px;gap:2px}
+.uprow{display:grid;grid-template-columns:minmax(120px,200px) 1fr 80px;gap:16px;align-items:center;padding:12px 0;border-top:1px solid #303135}
+.uprow b{font-variant-numeric:tabular-nums;text-align:right}
+.incident{display:grid;grid-template-columns:110px 70px 1fr;gap:14px;align-items:baseline;padding:7px 0;font-size:15px}
+@media(max-width:720px){.uprow{grid-template-columns:1fr 70px}.uprow .strip{grid-column:1 / -1;order:3}.incident{grid-template-columns:100px 1fr}.incident .muted{display:none}}
+"""
+
+
+def status_chip(status: str) -> str:
+    c, word = STATUS.get(status, STATUS["none"])
+    return f'<span class="chip" style="color:{c};background:{c}22"><span aria-hidden="true">\u25cf</span>{html.escape(word)}</span>'
+
+
+def strip(days: list, small: bool = False) -> str:
+    """One bar a day, oldest first: [{label, status, note}]. Each bar says its day and state as a tooltip."""
+    e = html.escape
+    bars = "".join(f'<span style="background:{STATUS.get(d["status"], STATUS["none"])[0]}" title="{e(d["label"])}: {e(STATUS.get(d["status"], STATUS["none"])[1])}'
+                   + (f' ({e(d["note"])})' if d.get("note") else "") + '"></span>' for d in days)
+    bad = [d for d in days if d["status"] in ("degraded", "down")]
+    says = f"{len(days)} days, " + (", ".join(f'{d["label"]} {STATUS[d["status"]][1].lower()}' for d in bad[-6:]) if bad else "all operational or quiet")
+    return f'<div class="strip{" sm" if small else ""}" role="img" aria-label="{e(says)}">{bars}</div>'
