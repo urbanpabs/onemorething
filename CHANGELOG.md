@@ -1,6 +1,6 @@
 # One More Thing
 
-## Unreleased
+## v0.10.29
 
 - A rank that asks a higher level than yours no longer shows as available now. In Forever, Journeyman asks level 10, Expert 20 and Artisan 35, gathering included. The row now says the level instead, like Artisan Herbalism at level 33.
 
