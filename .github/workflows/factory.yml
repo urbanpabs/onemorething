@@ -2,7 +2,7 @@
 # page from this repository's GitHub data and the scheduled jobs' run log, and publishes it to
 # GitHub Pages. Read only, apart from the Pages deploy.
 #
-# Needs: the kit's tools/kit folder (at least __init__.py, __main__.py, issues.py, factory.py, stats.py)
+# Needs: the kit's tools/kit folder (at least __init__.py, __main__.py, issues.py, factory.py, stats.py, observe.py)
 # copied into this repository, and .github/factory-settings.json (copy
 # examples/factory/settings.json from the kit and set the repo, owners, labels and workflow names).
 # Turn on Pages with "GitHub Actions" as the source. On a private repository, Pages needs a paid
