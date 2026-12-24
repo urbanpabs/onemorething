@@ -418,6 +418,63 @@ DEFAULT_MODEL = "Claude Opus 5.5"
 KINDS = [("input", "Input"), ("cache_read", "Cached input"), ("cache_write", "Cache write"), ("output", "Output")]
 
 
+def uptime(log: list, s: dict, now: datetime, most: int | None = None) -> dict:
+    """A status strip from the run log: for each job and each day, ok (every run worked), degraded (some
+    failed), down (all failed) or none (no runs). The whole factory takes the worst job of the day, and an
+    incident line marks its day too: P1 down, any other level degraded. Uptime is runs that worked over all
+    runs. The strip always shows settings uptime_days (30 by default): days before the first run are gray.
+    The factory's day is down only when every run failed or a P1 was written up."""
+    runs = [o for o in log if o.get("job") and not o.get("kind") and o.get("at")]
+    incidents = [o for o in log if o.get("kind") == "incident" and o.get("at")]
+    if not runs:
+        return {}
+    n = int(most or s.get("uptime_days", 30))
+    start = (now - timedelta(days=n - 1)).date()
+    keys = [(start + timedelta(days=i)).isoformat() for i in range(n)]
+    label = lambda k: datetime.strptime(k, "%Y-%m-%d").strftime("%b ") + str(int(k[8:]))
+    rank = {"none": 0, "ok": 1, "degraded": 2, "down": 3}
+
+    def day_status(rs):
+        if not rs:
+            return "none"
+        bad = sum(1 for o in rs if o.get("ok") is False)
+        return "ok" if not bad else "down" if bad == len(rs) else "degraded"
+
+    jobs = {}
+    for o in runs:
+        if o["at"][:10] in keys:
+            jobs.setdefault(o["job"], {k: [] for k in keys})[o["at"][:10]].append(o)
+    rows = []
+    for job, per in sorted(jobs.items(), key=lambda kv: -sum(len(v) for v in kv[1].values())):
+        allr = [o for v in per.values() for o in v]
+        ok = sum(1 for o in allr if o.get("ok") is not False)
+        days = [{"label": label(k), "status": day_status(per[k]), "note": f"{len(per[k])} runs" if per[k] else ""} for k in keys]
+        rows.append({"job": job, "days": days, "uptime": ok / len(allr), "runs": len(allr),
+                     "today": next((d["status"] for d in reversed(days) if d["status"] != "none"), "none")})
+    overall = []
+    inc_rows = []
+    for i, k in enumerate(keys):
+        st = day_status([o for o in runs if o["at"][:10] == k])
+        note = ""
+        for o in incidents:
+            if o["at"][:10] == k:
+                lv = "down" if str(o.get("level", "")).upper() == "P1" else "degraded"
+                if rank[lv] > rank[st]:
+                    st = lv
+                note = str(o.get("title", ""))
+        overall.append({"label": label(k), "status": st, "note": note})
+    allruns = [o for o in runs if o["at"][:10] in keys]
+    for o in sorted(incidents, key=lambda o: o["at"], reverse=True):
+        if o["at"][:10] in keys:
+            day = [x for x in allruns if x["at"][:10] == o["at"][:10]]
+            inc_rows.append({"status": "down" if str(o.get("level", "")).upper() == "P1" else "degraded", "level": str(o.get("level", "")),
+                             "label": label(o["at"][:10]), "title": str(o.get("title", "")),
+                             "day_uptime": (sum(1 for x in day if x.get("ok") is not False) / len(day)) if day else None})
+    up = sum(1 for o in allruns if o.get("ok") is not False) / len(allruns) if allruns else None
+    today = next((d["status"] for d in reversed(overall) if d["status"] != "none"), "none")
+    return {"days": overall, "rows": rows, "incidents": inc_rows[:5], "incident_count": len(inc_rows), "uptime": up, "today": today, "first": label(keys[0]), "n": n}
+
+
 def spend(log: list, s: dict, now: datetime, days: int = 14) -> dict:
     """Token spend from the run log: by day and model (the last `days` against the ones before), by
     kind of token, which share of runs logged tokens at all, and how runs flow from job to model to
@@ -706,7 +763,7 @@ def deeper(data: dict, a: dict, now: datetime | None = None, repo_dir=None) -> d
             else:
                 experiments.append(dict(o))
     tests = _tests_by_day(repo_dir, s, now)
-    return {"spend": spend(log, s, now), "dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
+    return {"uptime": uptime(log, s, now), "spend": spend(log, s, now), "dora": dora, "business": business, "cost": cost, "journeys": journeys, "stage_medians": stage_medians,
             "slowest_stage": slowest, "failures": failures[: int(s.get("failure_rows", 12))], "rules": rules,
             "tests": tests, "bugs_with_tests": None, "experiments": experiments[-9:]}
 
@@ -722,7 +779,7 @@ def _page(a: dict, title: str, here: str, body: str) -> str:
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{e(a["title"])}: {e(title)}</title>'
             '<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">'
-            f'<style>{_CSS}{stats.CSS}{stats.SPEND_CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
+            f'<style>{_CSS}{stats.CSS}{stats.SPEND_CSS}{stats.UPTIME_CSS}.tab{{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}}'
             '.tab.on{border-color:#f5a742;color:#f5a742}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}'
             '.scroll{overflow-x:auto}.tbl{width:100%;border-collapse:collapse;min-width:560px}'
             '.tbl th,.tbl td{text-align:left;padding:7px 8px;border-bottom:1px solid #303135;font-size:15px}'
@@ -752,6 +809,29 @@ def _stats(items) -> str:
         for m in items])
 
 
+def _uptime_section(u: dict, title: str) -> str:
+    """The status strip: the whole factory, its incidents, then a row for each job."""
+    e = html.escape
+    if not u:
+        return ""
+    pct = lambda v: "n/a" if v is None else f"{v * 100:.2f}%"
+    out = (f'<section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+           f'<h2 style="display:flex;align-items:center;gap:10px">{e(title)} {stats.status_chip(u["today"])}</h2>'
+           f'<span><b>{pct(u["uptime"])}</b> <span class="muted">of runs worked, {u["incident_count"]} incident{"" if u["incident_count"] == 1 else "s"}</span></span></div>'
+           + stats.strip(u["days"])
+           + f'<div style="display:flex;justify-content:space-between" class="muted"><span>{e(u["first"])}</span><span>Today</span></div>')
+    if u["incidents"]:
+        out += '<div style="border-top:1px solid #3a3b3f;padding-top:6px">' + "".join(
+            f'<div class="incident">{stats.status_chip(i["status"])}<span class="muted">{e(i["label"])}</span><span>{e(i["title"])}'
+            + (f' <span class="muted">· that day {pct(i["day_uptime"])}</span>' if i["day_uptime"] is not None else "") + "</span></div>"
+            for i in u["incidents"]) + "</div>"
+    out += "".join(f'<div class="uprow"><span style="display:flex;align-items:center;gap:8px">'
+                   f'<i style="width:10px;height:10px;border-radius:50%;background:{stats.STATUS[r["today"]][0]};display:inline-block"></i>'
+                   f'<strong>{e(r["job"])}</strong> <span class="muted">{r["runs"]} run{"" if r["runs"] == 1 else "s"}</span></span>{stats.strip(r["days"], True)}<b>{pct(r["uptime"])}</b></div>'
+                   for r in u["rows"])
+    return out + "</section>"
+
+
 def render_exec(a: dict, d: dict) -> str:
     e = html.escape
     s_exec = a.get("exec", {})
@@ -760,7 +840,8 @@ def render_exec(a: dict, d: dict) -> str:
             f'<p style="margin:0;font-size:19px;line-height:1.5;color:#d4cfc5;max-width:940px">{e(s_exec.get("summary", a["tagline"]))}</p>'
             f'<p class="muted">Status: <strong style="color:#e8e4dc">{e(a["status"])}</strong></p></header>'
             '<section class="panel"><h2>Delivery performance: the four DORA measures</h2>' + _stats(d["dora"]) + "</section>"
-            '<section class="panel"><h2>The business case</h2>' + stats.stat_group([
+            + _uptime_section(d.get("uptime", {}), "The factory's jobs")
+            + '<section class="panel"><h2>The business case</h2>' + stats.stat_group([
                 stats.stat_card(b["name"], b["value"], trend=b.get("trend"), trend_unit=b.get("trend_unit", ""),
                                 good=b.get("good", "up"), hint=b["detail"], target=b.get("target"))
                 for b in d["business"]]) + "</section>")
