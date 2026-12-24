@@ -452,6 +452,12 @@ local function Posting(ns)
         Vendor(11536, 19446, { rank = 295, demoCollection = { 142, 189 } }),
         Vendor(11536, 19447, { rank = 295, reqSure = true, only = "Quartermaster Miranda Breechlock", demoCollection = { 142, 189 } }),
       }) end },
+    { key = "rank-level", file = "new-rank-level", width = 420, zone = "Wetlands", hover = "Artisan Herbalism",
+      caption = "Herbalism 201 at level 33: Artisan Herbalism is here, and the card says it needs level 35 instead of calling it ready.",
+      match = { "level 35", "asks a higher level" }, whatsNew = true,
+      list = function() return Ready({
+        Trainer(1458, 11994, { rank = 201, ready = false, levelAhead = 35, demoCollection = { 40, 118 } }),
+      }) end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
       caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
       match = { "capped", "raise it" }, whatsNew = true,
