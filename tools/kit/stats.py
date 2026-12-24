@@ -317,3 +317,167 @@ def chart(labels: list, values: list, kind: str = "area", title: str = "", headl
     return (f'<figure class="chart" style="margin:0">{head}'
             f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{e(sentence)}" height="{H}">{grid}{marks}{axis}</svg>'
             f'<details><summary>Show the data</summary><table><tr><th>Day</th><th>{e(unit or "Value")}</th></tr>{rows}</table></details></figure>')
+
+
+# ------------------------------------------------------------------ spend: stacks, splits, flows
+
+SERIES = ["#5B8FD8", "#E0A24A", "#3FA58A", "#C9609A", "#E07A4A", "#9A7AD0"]   # blue, amber, teal, magenta, orange, violet
+
+SPEND_CSS = """
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#b9b3a8;margin:0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:6px}.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.legend b{color:#e8e4dc;font-weight:700;font-variant-numeric:tabular-nums}
+.split{display:flex;gap:3px;height:34px;align-items:stretch}.split span{border-radius:6px;min-width:3px}
+.split .rest{background:repeating-linear-gradient(135deg,#2b2c30 0 6px,#34353a 6px 9px);border-radius:6px}
+.mtable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mtable th{font-size:13px;color:#b9b3a8;text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid #3a3b3f}
+.mtable td{padding:10px;border-bottom:1px solid #303135;font-size:15px}.mtable td.n,.mtable th.n{text-align:right}
+.mtable .bar{display:inline-block;width:80px;height:6px;background:#34353a;border-radius:99px;vertical-align:middle;margin-right:10px;overflow:hidden}
+.mtable .bar span{display:block;height:100%;border-radius:99px}
+.sankey text{font-size:13px;fill:#e8e4dc}.sankey .q{fill:#b9b3a8}.sankey path{opacity:.42}.sankey path:hover{opacity:.75}
+"""
+
+
+def legend(items, pal: dict | None = None) -> str:
+    """[(name, color, value text or "")] as one row of dots."""
+    e = html.escape
+    return '<ul class="legend">' + "".join(
+        f'<li><i style="background:{c}"></i>{e(n)}' + (f' <b>{e(v)}</b>' if v else "") + "</li>" for n, c, v in items) + "</ul>"
+
+
+def stacked_bars(labels: list, series: list, title: str = "", unit: str = "", budget: float | None = None,
+                 budget_label: str = "", money: bool = False, height: int = 300, width: int = 1200,
+                 pal: dict | None = None) -> str:
+    """Bars of several parts, one a period, the parts in order from the base. series: [{name, color, values}].
+    budget: a dashed line with its label. Each bar has its total as a tooltip, and the data is a table."""
+    e = html.escape
+    pal = pal or PALETTE
+    n = len(labels)
+    if not n or not series:
+        return '<p class="sc-h">No data yet.</p>'
+    tots = [sum((s["values"][i] or 0) for s in series) for i in range(n)]
+    hi = max(tots + ([budget] if budget else []) + [1e-9])
+    raw = hi / 3
+    mag = 10 ** (len(str(int(raw))) - 1) if raw >= 1 else (0.1 if raw >= 0.1 else 0.01)
+    stepv = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    top_v = stepv * 3 if stepv * 3 >= hi else stepv * 4
+    W, H, left, bottom, top = width, height, 48, 22, 10
+    pw, ph = W - left - 8, H - bottom - top
+    fmt = (lambda v: "$0" if v == 0 else "$" + (f"{v:,.2f}" if v < 10 else f"{v:,.0f}")) if money else (lambda v: compact(v))
+    yof = lambda v: top + (top_v - v) / top_v * ph
+    grid = "".join(f'<line x1="{left}" x2="{left + pw}" y1="{yof(t):.1f}" y2="{yof(t):.1f}" stroke="{pal["hair"]}" stroke-dasharray="2 4"/>'
+                   f'<text x="{left - 8}" y="{yof(t) + 4:.1f}" text-anchor="end" font-size="11" fill="{pal["muted"]}">{e(fmt(t))}</text>'
+                   for t in [stepv * k for k in range(int(round(top_v / stepv)) + 1)])
+    gap = max(4, pw / n * 0.28)
+    bw = (pw - gap * (n - 1)) / n
+    bars = ""
+    for i in range(n):
+        x, base = left + i * (bw + gap), 0.0
+        parts = ""
+        for s in series:
+            v = s["values"][i] or 0
+            if v <= 0:
+                continue
+            y0, y1 = yof(base + v), yof(base)
+            parts += f'<rect x="{x:.1f}" y="{y0:.1f}" width="{bw:.1f}" height="{max(1.5, y1 - y0 - 1.5):.1f}" rx="{min(4, bw / 2):.1f}" fill="{s["color"]}"/>'
+            base += v
+        bars += (f'<g class="bar" style="animation-delay:{i * 30}ms"><title>{e(str(labels[i]))}: {e(fmt(tots[i]))}{(" " + e(unit)) if unit else ""}</title>'
+                 + (parts or f'<rect x="{x:.1f}" y="{top + ph - 2:.1f}" width="{bw:.1f}" height="2" rx="1" fill="{pal["hair"]}"/>') + "</g>")
+    line = ""
+    if budget:
+        y = yof(budget)
+        line = (f'<line x1="{left}" x2="{left + pw}" y1="{y:.1f}" y2="{y:.1f}" stroke="{pal["text"]}" stroke-dasharray="6 5" opacity=".7"/>'
+                f'<rect x="{left + 6}" y="{y - 11:.1f}" width="{len(budget_label) * 6.6 + 18:.0f}" height="22" rx="11" fill="#17181a" stroke="{pal["hair"]}"/>'
+                f'<text x="{left + 15}" y="{y + 4:.1f}" font-size="12" fill="{pal["text"]}">{e(budget_label)}</text>')
+    step = max(1, n // 8)
+    axis = "".join(f'<text x="{left + i * (bw + gap) + bw / 2:.1f}" y="{H - 4}" text-anchor="middle" font-size="11" fill="{pal["muted"]}">{e(str(labels[i]))}</text>'
+                   for i in range(n) if i % step == 0 or i == n - 1)
+    head = "".join(f"<th>{e(s['name'])}</th>" for s in series)
+    rows = "".join(f"<tr><td>{e(str(labels[i]))}</td>" + "".join(f"<td>{e(fmt(s['values'][i] or 0))}</td>" for s in series) + f"<td>{e(fmt(tots[i]))}</td></tr>" for i in range(n))
+    peak = max(range(n), key=lambda i: tots[i])
+    sentence = f"{title or 'Bars'}: {labels[0]} to {labels[-1]}, highest {fmt(tots[peak])} on {labels[peak]}."
+    return (f'<figure class="chart" style="margin:0"><svg viewBox="0 0 {W} {H}" role="img" aria-label="{e(sentence)}">{grid}{line}{bars}{axis}</svg>'
+            f'<details><summary>Show the data</summary><table><tr><th>Day</th>{head}<th>Total</th></tr>{rows}</table></details></figure>')
+
+
+def compact(v: float) -> str:
+    """1,234 as 1.2K, 5,100,000 as 5.1M."""
+    a = abs(v)
+    if a >= 1e9:
+        return f"{v / 1e9:.1f}B"
+    if a >= 1e6:
+        return f"{v / 1e6:.1f}M"
+    if a >= 1e3:
+        return f"{v / 1e3:.1f}K"
+    return _num(v)
+
+
+def split_bar(parts: list, total: float | None = None, says: str = "") -> str:
+    """One bar cut into its parts, [(name, color, value)], with the rest of a total hatched."""
+    e = html.escape
+    whole = total or sum(v for _, _, v in parts) or 1
+    cells = "".join(f'<span title="{e(n)}: {e(compact(v))}" style="flex:{v / whole:.4f} 1 0;background:{c}"></span>' for n, c, v in parts if v > 0)
+    rest = whole - sum(v for _, _, v in parts)
+    if total and rest > 0:
+        cells += f'<span class="rest" style="flex:{rest / whole:.4f} 1 0"></span>'
+    return f'<div class="split" role="img" aria-label="{e(says)}">{cells}</div>'
+
+
+def model_table(rows: list, pal: dict | None = None) -> str:
+    """rows: {name, color, usd, share, change (or None for new), runs}. Spend going up is red."""
+    e = html.escape
+    body = ""
+    for r in rows:
+        ch = r.get("change")
+        chip = ('<span class="chip" style="color:#8CC8F0;background:#8CC8F022">New</span>' if ch is None
+                else delta_chip(ch, "down", "", pal=pal))
+        body += (f'<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{r["color"]};margin-right:10px"></i>{e(r["name"])}</td>'
+                 f'<td class="n"><b>${r["usd"]:,.2f}</b></td><td class="n"><span class="bar"><span style="width:{r["share"] * 100:.0f}%;background:{r["color"]}"></span></span>{r["share"] * 100:.1f}%</td>'
+                 f'<td class="n">{chip}</td><td class="n">{r["runs"]:,}</td></tr>')
+    return ('<div class="scroll"><table class="mtable"><tr><th>Model</th><th class="n">Spend</th><th class="n">Share</th>'
+            f'<th class="n">Change</th><th class="n">Runs</th></tr>{body}</table></div>')
+
+
+def sankey(columns: list, links: list, colors: dict, width: int = 720, height: int = 300, pal: dict | None = None) -> str:
+    """Flows through 2 or 3 columns of nodes. columns: [(title, [node names])]; links: [(from, to, value)].
+    A node is as tall as the flow through it; each band takes the color of where it starts."""
+    e = html.escape
+    pal = pal or PALETTE
+    size = {}
+    for a, b, v in links:
+        size.setdefault(a, [0, 0]); size.setdefault(b, [0, 0])
+        size[a][1] += v; size[b][0] += v
+    node_v = {k: max(i, o) for k, (i, o) in size.items()}
+    gap, nw, top, left_pad, right_pad = 12, 10, 28, 130, 150
+    cols = len(columns)
+    xs = [left_pad + k * (width - left_pad - right_pad - nw) / max(1, cols - 1) for k in range(cols)]
+    scale = min((height - top - gap * (len(c[1]) - 1)) / max(1, sum(node_v.get(n, 0) for n in c[1])) for c in columns)
+    pos = {}
+    for k, (_, names) in enumerate(columns):
+        y = top
+        for n in names:
+            h = max(6.0, node_v.get(n, 0) * scale)
+            pos[n] = [xs[k], y, h, y, y]   # x, y, height, next out y, next in y
+            y += h + gap
+    bands = ""
+    for a, b, v in sorted(links, key=lambda l: (pos[l[0]][1], pos[l[1]][1])):
+        h = v * scale
+        xa, ya = pos[a][0] + nw, pos[a][3]
+        xb, yb = pos[b][0], pos[b][4]
+        pos[a][3] += h; pos[b][4] += h
+        mx = (xa + xb) / 2
+        bands += (f'<path d="M{xa:.1f},{ya:.1f} C{mx:.1f},{ya:.1f} {mx:.1f},{yb:.1f} {xb:.1f},{yb:.1f} L{xb:.1f},{yb + h:.1f} '
+                  f'C{mx:.1f},{yb + h:.1f} {mx:.1f},{ya + h:.1f} {xa:.1f},{ya + h:.1f} Z" fill="{colors.get(a, pal["line"])}"><title>{e(a)} to {e(b)}: {v:,}</title></path>')
+    nodes, heads = "", ""
+    for k, (title, names) in enumerate(columns):
+        anchor = "end" if k == 0 else "start"
+        tx = (lambda x: x - 10) if k == 0 else (lambda x: x + nw + 10)
+        heads += f'<text class="q" x="{xs[k] + nw / 2:.1f}" y="12" text-anchor="middle" font-size="12" letter-spacing="1">{e(title.upper())}</text>'
+        for n in names:
+            x, y, h = pos[n][0], pos[n][1], pos[n][2]
+            nodes += (f'<rect x="{x:.1f}" y="{y:.1f}" width="{nw}" height="{max(2, h):.1f}" rx="3" fill="{colors.get(n, pal["line"])}"/>'
+                      f'<text x="{tx(x):.1f}" y="{y + max(2, h) / 2 + 4:.1f}" text-anchor="{anchor}"><tspan font-weight="700">{e(n)}</tspan>'
+                      f'<tspan class="q" dx="6">{node_v.get(n, 0):,}</tspan></text>')
+    says = "Flows: " + "; ".join(f"{a} to {b}, {v:,}" for a, b, v in links[:12])
+    height = max([height] + [p[1] + p[2] + 8 for p in pos.values()])   # small nodes keep a size of their own
+    return f'<svg class="sankey" viewBox="0 0 {width} {height:.0f}" role="img" aria-label="{e(says)}">{heads}{bands}{nodes}</svg>'
