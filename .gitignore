@@ -4,3 +4,8 @@
 .DS_Store
 Thumbs.db
 __pycache__/
+
+# PO kit files One More Thing does not use (the kit is private): copy only factory, stats, observe, issues
+tools/kit/costs.py
+tools/kit/deck.py
+tools/kit/diagram.py
