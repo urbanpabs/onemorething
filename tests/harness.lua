@@ -6256,6 +6256,35 @@ do
   print("PRIVATE KIT FILES PASSED")
 end
 
+-- ISSUE 138: THE RUN LOG'S KINDS ARE DOCUMENTED (Dec 29). Every kind of line a job writes on #98
+-- (toil, guardrail, decision, override) is described in AGENTS.md with its fields, and the
+-- factory goal that counts decisions and overrides is in docs/goals.md, so no job has to guess.
+do
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local agents, goals = read("AGENTS.md"), read("docs/goals.md")
+  local kinds = {
+    toil = {},
+    guardrail = { "action", "rule", "stage", "ref", "what" },
+    decision = { "ref", "choice", "principle" },
+    override = { "ref", "of", "why" },
+  }
+  for kind, fields in pairs(kinds) do
+    assert(agents:find('"kind"%s*:%s*"' .. kind .. '"'), "AGENTS.md documents the run log's " .. kind .. " line")
+    for _, field in ipairs(fields) do
+      assert(agents:find('"' .. field .. '"') or agents:find("`" .. field .. "`"),
+        "AGENTS.md names the " .. kind .. " line's field " .. field)
+    end
+  end
+  assert(goals:find("Calls Paula would make", 1, true) and goals:find('"kind":"decision"', 1, true)
+    and goals:find('"kind":"override"', 1, true), "docs/goals.md measures decisions kept over decisions made")
+  print("ISSUE 138 RUN LOG KINDS PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
