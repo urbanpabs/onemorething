@@ -194,6 +194,54 @@ function L.RowIsNew(e)
 end
 
 ---------------------------------------------------------------------------
+-- Vendor looks in town (issue #125): vendors where you stand selling gear with a look you haven't
+-- collected that this character can collect, with the price, as card rows under a Looks tab.
+-- Stock is what players saw for sale in Forever (S.stock); a vendor the data doesn't know shows
+-- nothing. Off by default (setting lookVendor). They never pop the card up on their own.
+---------------------------------------------------------------------------
+L.ICON = "Interface\\Icons\\INV_Chest_Cloth_21"
+
+-- here(mapID, x, y), factionOK(faction) and seedSpot(spots, mapID) are the card's own rules for
+-- where you stand (Core.lua's ns.Errands)
+function L.VendorRows(mapID, here, factionOK, seedSpot)
+    local out = {}
+    local db, S = ns.db, ns.SEED
+    if not (db and db.lookVendor and S and S.stock and S.gear and mapID) then return out end
+    local best = {}   -- one row per look: the cheapest vendor here
+    for npcID, v in pairs(S.stock) do
+        if factionOK(v[2]) then
+            local x, y = seedSpot(v[3], mapID)
+            if x and here(mapID, x, y) then
+                for _, row in ipairs(v[4]) do
+                    local id, copper = row[1], row[2]
+                    local g = S.gear[id]
+                    local key = "g" .. id
+                    if g and not (db.ignored and db.ignored[key]) and L.IsNew(id) and L.CanCollect(id) == true then
+                        local was = best[id]
+                        if not was or copper < was.copper then
+                            best[id] = {
+                                kind = "vendor", look = true, itemID = id, recipe = g[1], name = g[1], prof = "Looks",
+                                profIcon = L.ICON, icon = (g[3] or 0) ~= 0 and g[3] or nil, quality = g[2],
+                                who = v[1], mapID = mapID, x = x, y = y, npcKey = "npc" .. npcID, builtIn = true,
+                                cost = ns.Money and ns.Money(copper) or nil, copper = copper, exactPrice = true,
+                                limited = row[3] == 1 or nil, ready = true, reqSure = true, ignoreKey = key,
+                                pinned = db.pins and db.pins[key] or nil,
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for _, e in pairs(best) do out[#out + 1] = e end
+    table.sort(out, function(a, b)
+        if a.who ~= b.who then return a.who < b.who end
+        return a.itemID < b.itemID
+    end)
+    return out
+end
+
+---------------------------------------------------------------------------
 -- Before you sell (issue #124): at a vendor, a mailbox or with Disenchant ready, gear in your
 -- bags with a look you haven't collected, that this character can wear, gets one calm chat line:
 -- equip it once to keep the look. Once per item per session. We only read the bags: no equipping,

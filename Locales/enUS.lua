@@ -218,4 +218,10 @@ ns.Locale.Register("enUS", {
     ["Keep looks before I sell"] = true,
     ["At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes."] = true,
     ["Transmog: before selling"] = true,
+    ["Vendor looks in town"] = true,
+    ["Vendors where you are that sell gear with a look you haven't collected and can wear, with the price, on the card's Looks tab. Click one for a waypoint. Only what players have seen for sale in Forever."] = true,
+    ["Transmog: vendor looks"] = true,
+    ["Looks"] = true,
+    ["1 look you haven't collected, sold here"] = true,
+    ["%d looks you haven't collected, sold here"] = true,
 })

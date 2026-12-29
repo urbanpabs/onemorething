@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "uncollected", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "uncollected", "lookVendor", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -560,6 +560,10 @@ local function BuildPanel()
         function() return db.showUncollected and not ns.Collections.SteppedAside() end,
         function(v) db.showUncollected = v; ns.Guard("collections setting", ns.Collections.SettingChanged) end), "showUncollected")
     ns.SettingsLayout.uncollected = controls.uncollected
+    -- (issue #125) vendors where you stand selling gear with a look you haven't collected
+    controls.lookVendor = Saves(Checkbox(panel, "Vendor looks in town",
+        "Vendors where you are that sell gear with a look you haven't collected and can wear, with the price, on the card's Looks tab. Click one for a waypoint. Only what players have seen for sale in Forever.",
+        function() return db.lookVendor end, function(v) db.lookVendor = v; if ns.RefreshCard then ns.RefreshCard() end end), "lookVendor")
     -- Our own words in English on a translated client (issue #43): shown only when there is a
     -- translation, at the end of its section, so English clients see no gap
     controls.english = Saves(Checkbox(panel, "Show it in English",
@@ -627,6 +631,7 @@ local function BuildPanel()
         { "makes", "Crafted item", "INV_Misc_Food_15" },
         { "compare", "Compare gear", "INV_Chest_Cloth_17" },
         { "uncollected", "Unlearned", "INV_Misc_Book_11" },
+        { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
         { "english", "English", "INV_Letter_01" },
         { "sound", "Sound", "INV_Misc_Bell_01" },
         { "soundPinned", "Favorites only", "Spell_ChargePositive" },

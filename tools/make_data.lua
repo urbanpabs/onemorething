@@ -1209,5 +1209,53 @@ do
   w("}")
   print("recipe items with what they make", n, "of", #keys)
 end
+-- Vendor gear (issue #125: vendor looks in town; shared with vendor treasures, #90): weapons and
+-- armor in a slot whose look the game collects, only where players saw them for sale in Forever
+-- (ForeverDB's vendor recordings, with the price they saw). Nothing from older games' lists
+-- alone: a gap means a vendor shows less, never a guess. Holiday vendors are left out.
+do
+  local LOOK_SLOT = { [1] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true, [9] = true,
+    [10] = true, [13] = true, [14] = true, [15] = true, [16] = true, [17] = true, [19] = true, [20] = true,
+    [21] = true, [22] = true, [23] = true, [26] = true }
+  local stock, gear, nRows, nNpc, skipped = {}, {}, 0, 0, 0
+  for npc, rows in pairs(D.vp or {}) do
+    local n = D.npc[npc]
+    local holiday = (D.nevent and D.nevent[npc]) or ATT_HOLIDAY_NPC[npc]
+    local list = {}
+    for it, seen in pairs(rows) do
+      local r = D.item[it]
+      if r and (r[5] == 2 or r[5] == 4) and LOOK_SLOT[r[7]] and (r[2] or 0) >= 1 then
+        local price = type(seen) == "table" and tonumber(seen[1]) or nil
+        if price and price > 0 then
+          list[#list + 1] = { it, price, (D.vlim[npc] and D.vlim[npc][it]) and 1 or 0 }
+          gear[it] = { r[1], r[2] or 1, r[8] or 0 }
+        end
+      end
+    end
+    if #list > 0 then
+      local sp = n and Spots(npc) or {}
+      if n and #sp > 0 and not holiday then
+        table.sort(list, function(a, b) return a[1] < b[1] end)
+        stock[npc] = { n[1], D.nfac[npc] or "", sp, list }
+        nRows, nNpc = nRows + #list, nNpc + 1
+      else skipped = skipped + 1 end
+    end
+  end
+  w("-- [itemID] = { name, quality, icon }: gear vendors sell")
+  w("S.gear = {")
+  keys = {} for k in pairs(gear) do keys[#keys+1] = k end table.sort(keys)
+  for _, k in ipairs(keys) do local g = gear[k] w("[" .. k .. "]={" .. q(g[1]) .. "," .. g[2] .. "," .. g[3] .. "},") end
+  w("}")
+  w("-- [npcID] = { name, faction, spots, gear { {itemID, copper seen in Forever, limited} } }")
+  w("S.stock = {")
+  keys = {} for k in pairs(stock) do keys[#keys+1] = k end table.sort(keys)
+  for _, k in ipairs(keys) do
+    local v = stock[k]
+    local rows = {} for _, r in ipairs(v[4]) do rows[#rows+1] = "{" .. table.concat(r, ",") .. "}" end
+    w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}},")
+  end
+  w("}")
+  print("vendor gear seen in Forever", nRows, "at", nNpc, "vendors; left out (holiday or no spot)", skipped)
+end
 local f = assert(io.open((arg and arg[1]) or "Data.lua", "w")) f:write(table.concat(out, "\n"), "\n") f:close()
 print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt + extraTrainers, "trainer rows", nts + extraRows, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())

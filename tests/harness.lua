@@ -4471,6 +4471,27 @@ function RowSweep(S)
     end
     if Spot(q[5]) then Try("quest", "q" .. qid, q[3], q[4], Spot(q[5]), want) end
   end
+  -- every vendor of looks (issue #125): each look it sells is a row here, from someone, and fits
+  for id in pairs(S.gear or {}) do looks[id] = { loc = "INVTYPE_CHEST", app = id } end
+  db.lookVendor = true
+  for _, npc in ipairs(Sorted(S.stock or {})) do
+    local v = S.stock[npc]
+    local spot = Spot(v[3])
+    if spot then
+      UnitFactionGroup = function() return v[2] == "H" and "Horde" or "Alliance" end
+      local list = ns.Errands(spot[1], "Sweep", spot[2] / 10000, spot[3] / 10000)
+      local here = {}
+      for _, e in ipairs(list) do if e.look then here[e.itemID] = e end end
+      for _, r in ipairs(v[4]) do
+        entries = entries + 1
+        if not here[r[1]] then Problem("look vendor " .. v[1] .. " (" .. npc .. "): no row for " .. r[1]) end
+      end
+      ns.ShowCard(list, "Sweep")
+      ns._ShowAll(true)
+      for _, p in ipairs(FontMeasure.CardProblems(ns._CardFrame())) do Problem(v[1] .. " looks: " .. p) end
+    end
+  end
+  db.lookVendor = false
   ns._ShowAll(false)
   RestoreLooks()
   ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
@@ -5182,10 +5203,10 @@ do
   end
   assert(total == #list, string.format("every row is under a tab: %d of %d", total, #list))
   -- the order: you, the 3 alts with the most here, everyone else, a new character, the mail,
-  -- resale, later, Collections, Settings
+  -- resale, later, vendor looks (issue #125, shown only when it has some), Collections, Settings
   local order = {}
   for _, t in ipairs(model) do order[#order + 1] = t.key end
-  assert(table.concat(order, " ") == "me alt:Rime-Test75 alt:Nyx-Test75 alt:Bram-Test75 others new mail sale later collections settings",
+  assert(table.concat(order, " ") == "me alt:Rime-Test75 alt:Nyx-Test75 alt:Bram-Test75 others new mail sale later looks collections settings",
     "tab order: " .. table.concat(order, " "))
   local others
   for _, t in ipairs(model) do if t.key == "others" then others = t end end
@@ -5197,7 +5218,10 @@ do
   local tabs = ns._CardTabs()
   local keys = {}
   for _, t in ipairs(tabs) do keys[#keys + 1] = t.key end
-  assert(table.concat(keys, " ") == table.concat(order, " "), "every tab with something is shown: " .. table.concat(keys, " "))
+  local shownOrder = {}
+  for _, t in ipairs(model) do if t.shown then shownOrder[#shownOrder + 1] = t.key end end
+  assert(not model[10].shown and model[10].key == "looks", "no vendor looks here: no Looks tab")
+  assert(table.concat(keys, " ") == table.concat(shownOrder, " "), "every tab with something is shown: " .. table.concat(keys, " "))
   assert(tabs[1].open and not tabs[2].open, "yours opens by default")
   local function DrawnIds()
     local out = {}
@@ -6018,6 +6042,130 @@ do
   Fresh()
   Restore()
   print("ISSUE 124 PASSED")
+end
+
+-- ISSUE 125 (Paula, Dec 29, transmog looks part 3): arriving where vendors sell gear with a look
+-- you haven't collected and can collect, the card's Looks tab lists them with the price; a
+-- click sets a waypoint. Off by default; quiet where there's nothing; never pops the card on its
+-- own; limited stock says so; a data gap shows less, never an error. The stock is what players
+-- saw for sale in Forever (S.stock), and the data audit checks it.
+do
+  local S, db = ns.SEED, ns.db
+  assert(db.lookVendor == false, "Transmog: vendor looks starts off, until players have tried it")
+  -- the stock data: every row is gear we know, at a price players saw, at a vendor with a spot
+  local function AuditStock()
+    local bad, rows, vendors = {}, 0, 0
+    for npc, v in pairs(S.stock) do
+      vendors = vendors + 1
+      if type(v[1]) ~= "string" or v[1] == "" then bad[#bad + 1] = npc .. ": no name" end
+      if not (v[2] == "" or v[2] == "A" or v[2] == "H" or v[2] == "AH") then bad[#bad + 1] = npc .. ": faction " .. tostring(v[2]) end
+      if not (v[3] and v[3][1] and v[3][1][1] and v[3][1][2] >= 0 and v[3][1][2] <= 10000) then bad[#bad + 1] = npc .. ": no spot" end
+      for _, r in ipairs(v[4]) do
+        rows = rows + 1
+        if not S.gear[r[1]] then bad[#bad + 1] = npc .. ": item " .. r[1] .. " not in S.gear" end
+        if not (r[2] and r[2] > 0) then bad[#bad + 1] = npc .. ": item " .. r[1] .. " has no price" end
+        if S.items[r[1]] then bad[#bad + 1] = npc .. ": item " .. r[1] .. " is a recipe, not gear" end
+      end
+    end
+    return bad, rows, vendors
+  end
+  local bad, rows, vendors = AuditStock()
+  assert(#bad == 0, "vendor stock audit:\n" .. table.concat(bad, "\n", 1, math.min(#bad, 20)))
+  assert(rows > 1000 and vendors > 100, "vendor gear seen in Forever: " .. rows .. " rows at " .. vendors .. " vendors")
+  -- a real vendor of the data, and where it stands
+  local npc
+  for id, v in pairs(S.stock) do if #v[4] >= 3 and v[2] ~= "H" and (not npc or id < npc) then npc = id end end
+  local v = S.stock[npc]
+  local spot = v[3][1]
+  local a, b, c = v[4][1][1], v[4][2][1], v[4][3][1]
+  local items = { [a] = { loc = "INVTYPE_CHEST", app = 8101 }, [b] = { loc = "INVTYPE_LEGS", app = 8102 },
+    [c] = { loc = "INVTYPE_FEET", app = 8103, canCollect = false } }
+  local known = {}
+  local Restore = FakeLooks(items, known)
+  local savedFaction = UnitFactionGroup
+  UnitFactionGroup = function() return "Alliance" end
+  local function Looks()
+    local out = {}
+    for _, e in ipairs(ns.Errands(spot[1], "Looks town", spot[2] / 10000, spot[3] / 10000)) do
+      if e.look then out[e.itemID] = e end
+    end
+    return out
+  end
+  -- off: nothing
+  assert(next(Looks()) == nil, "Transmog: vendor looks off: no rows")
+  db.lookVendor = true
+  local got = Looks()
+  assert(got[a] and got[b], "uncollected, wearable looks here: rows for " .. a .. " and " .. b)
+  assert(not got[c], "a look this character can't collect: no row")
+  local e = got[a]
+  assert(e.who and e.mapID == spot[1] and e.x and e.y and e.cost and e.prof == "Looks", "who, where and the price")
+  assert(not ns.WorthPopping(e), "vendor looks never pop the card up on their own")
+  -- collected: gone
+  known[8101] = true
+  assert(not Looks()[a], "a collected look: no row")
+  known[8101] = nil
+  -- limited stock says so
+  local savedRow = v[4][1][3]
+  v[4][1][3] = 1
+  assert(ns._SubLine(Looks()[a]):find("limited", 1, true), "limited stock says so")
+  v[4][1][3] = savedRow
+  -- a data gap: an item we don't know, or the game can't answer: no row, no error
+  local g = S.gear[b]
+  S.gear[b] = nil
+  assert(not Looks()[b] and Looks()[a], "an item missing from the data: no row for it, the rest still show")
+  S.gear[b] = g
+  items[b].uncached = true
+  assert(not Looks()[b], "the game hasn't loaded it: no row")
+  items[b].uncached = nil
+  local tc = C_TransmogCollection
+  C_TransmogCollection = nil
+  assert(next(Looks()) == nil, "no transmog API: nothing")
+  C_TransmogCollection = tc
+  -- a town with nothing new: nothing at all
+  known[8101], known[8102] = true, true
+  assert(next(Looks()) == nil, "nothing new here: no rows")
+  known[8101], known[8102] = nil, nil
+  -- far from any vendor of looks: nothing
+  local far = {}
+  for _, x in ipairs(ns.Errands(1429, "Elwynn Forest", 0.01, 0.99)) do if x.look then far[#far + 1] = x end end
+  assert(#far == 0 or spot[1] == 1429, "away from the vendor: no looks")
+  -- hiding a row: it stays hidden
+  db.ignored["g" .. b] = true
+  assert(not Looks()[b], "a hidden look stays hidden")
+  db.ignored["g" .. b] = nil
+  -- on the card: a Looks tab with the rows, they fit, and a click is a waypoint
+  local list = ns.Errands(spot[1], "Looks town", spot[2] / 10000, spot[3] / 10000)
+  local savedTabs = db.cardTabs
+  db.cardTabs = true
+  ns.ShowCard(list, "Looks town")
+  local tab
+  for _, t in ipairs(ns._CardTabs()) do if t.key == "looks" then tab = t end end
+  assert(tab and #tab.entries >= 2, "a Looks tab with the looks here")
+  tab.button:GetScript("OnClick")(tab.button)
+  local drawn = {}
+  for _, r in ipairs(ns._Rows()) do if r.errand.look then drawn[r.errand.itemID] = r end end
+  assert(drawn[a] and drawn[b], "the Looks tab shows them")
+  local problems = FontMeasure.CardProblems(ns._CardFrame())
+  assert(#problems == 0, "the Looks tab fits:\n" .. table.concat(problems, "\n"))
+  local way
+  local savedTom = TomTom
+  TomTom = { AddWaypoint = function(_, m, x, y, opts) way = { m, x, y, opts.title } end }
+  drawn[a]:GetScript("OnClick")(drawn[a])
+  TomTom = savedTom
+  assert(way and way[1] == spot[1], "a click on a look sets a waypoint to its vendor")
+  assert(ns.TabSection("looks") == "look", "right-clicking the Looks tab opens Interface")
+  -- no looks here: no tab
+  db.lookVendor = false
+  ns.ShowCard(ns.Errands(spot[1], "Looks town", spot[2] / 10000, spot[3] / 10000), "Looks town")
+  for _, t in ipairs(ns._CardTabs()) do assert(t.key ~= "looks", "setting off: no Looks tab") end
+  db.cardTabs = savedTabs
+  -- the switch: under Interface
+  local where
+  for _, sec in ipairs(ns.SETTINGS_SECTIONS) do for _, k in ipairs(sec.controls) do if k == "lookVendor" then where = sec.key end end end
+  assert(where == "look", "Transmog: vendor looks lives under Interface")
+  UnitFactionGroup = savedFaction
+  Restore()
+  print("ISSUE 125 PASSED (" .. rows .. " vendor gear rows at " .. vendors .. " vendors)")
 end
 
 -- LOST SECOND VALUES (luacheck, Dec 21): "UnitClass and UnitClass(...)" keeps only the first value,
