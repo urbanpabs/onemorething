@@ -832,7 +832,12 @@ def unreleased(changelog):
         return []
     text = open(changelog, encoding="utf-8").read()
     m = re.search(r"^## Unreleased\s*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-    return [l[2:].strip() for l in (m.group(1).splitlines() if m else []) if l.startswith("- ")]
+    lines = [l[2:].strip() for l in (m.group(1).splitlines() if m else []) if l.startswith("- ")]
+    if not lines:
+        # just released: Unreleased is empty, so picture the newest release instead
+        m = re.search(r"^## v[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+        lines = [l[2:].strip() for l in (m.group(1).splitlines() if m else []) if l.startswith("- ")]
+    return lines
 
 
 def post_all(dumps, out, changelog=None):

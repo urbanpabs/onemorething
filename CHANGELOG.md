@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Vendor looks: the card's top line now says how many looks a vendor sells that you haven't collected, the title counts them, and the Looks heading no longer shows a skill number.
+
 ## v0.10.30
 
 - Recipes now say "new look" when the item they make has an appearance you haven't collected yet, from any item. Rings, necks, trinkets and bags never do, and when the game can't tell yet, nothing shows. Uses Can I Mog It's answer when you have it installed. Turn it off with Transmog: new looks, in Alerts (thanks, Paula).

@@ -1461,6 +1461,10 @@ function ns.TopAction(tabs)
     elseif tab.kind == "sale" then
         if n == 1 then return T("%s has 1 %s recipe to resell", who, prof), top end
         return T("%s has %d %s recipes to resell", who, n, prof), top
+    elseif tab.kind == "looks" then
+        -- vendor looks (issue #125) are gear, not recipes
+        if n == 1 then return T("%s sells 1 look you haven't collected", who), top end
+        return T("%s sells %d looks you haven't collected", who, n), top
     end
     if n == 1 then return T("%s has 1 %s recipe for later", who, prof), top end
     return T("%s has %d %s recipes for later", who, n, prof), top
@@ -1592,6 +1596,8 @@ function Layout()  -- (the local declared at the top)
     if tabbed then
         cardTabs = ns.CardTabs(currentList)
         local mine = cardTabs[1].count
+        -- vendor looks are for you too: count them in the title
+        for _, t in ipairs(cardTabs) do if t.kind == "looks" then mine = mine + (t.count or 0) end end
         local name = MyName()
         local title = (mine == 0 and T("%s: nothing for you here", name)) or (mine == 1 and T("%s: 1 thing here", name))
             or T("%s: %d things here", name, mine)
@@ -1804,7 +1810,7 @@ function Layout()  -- (the local declared at the top)
             groupIndex = groupIndex + 1
             drawn[#drawn + 1] = item
             local group = GetGroup(groupIndex)
-            local label = (e.forAlt or e.learnProf) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0)
+            local label = (e.forAlt or e.learnProf or e.look) and e.prof or string.format("%s  |cff9d9d9d%d|r", e.prof, e.rank or 0)
             if item.folded then label = label .. string.format("  |cff9d9d9d(%d)|r", #item.members) end
             group:SetText(label)
             group:Place(10, y - 2, ns.ProfIcon(e), item.foldKey, item.folded)
@@ -1820,6 +1826,7 @@ function Layout()  -- (the local declared at the top)
             local known, total
             if char and ns.Collection and ns.db.showCollection ~= false then known, total = ns.Collection(e.prof, char) end
             if e.demoCollection and ns.db.showCollection ~= false then known, total = e.demoCollection[1], e.demoCollection[2] end
+            if e.look then known, total = nil, nil end   -- vendor looks: no profession to count
             group:ShowCount(known, total, y - 2)
             if group.button.collection then group.button.collection.who, group.button.collection.prof = who, e.prof end
             if not item.noWay then

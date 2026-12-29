@@ -190,6 +190,7 @@ end
 function L.RowIsNew(e)
     if not (ns.db and ns.db.lookNew) then return false end
     if type(e) ~= "table" or e.kind == "mail" or e.capped or e.rankUp or e.learnProf then return false end
+    if e.demoNewLook ~= nil then return e.demoNewLook end   -- preview and posting pictures only
     return L.IsNew(L.MadeItem(e))
 end
 
