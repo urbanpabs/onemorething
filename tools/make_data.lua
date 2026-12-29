@@ -1189,5 +1189,25 @@ for _, k in ipairs(keys) do
 end
 w("}")
 print("mobs with recipe drops", nd, "drop rows", ndi, "of them in dungeons (at the entrance)", ndungeon)
+-- What each recipe item makes (issue #123: the card's "new look" note), by the recipe spell it
+-- teaches: ForeverDB's own spell table, then RecipeFinder's product. Trainer recipes are in S.makes.
+do
+  local learnSpells = {}
+  for _, v in pairs(vendors) do for _, r in ipairs(v[4]) do if r[7] and r[7] ~= 0 then learnSpells[r[7]] = true end end end
+  for _, v in pairs(drops) do for _, r in ipairs(v[4]) do if r[5] and r[5] ~= 0 then learnSpells[r[5]] = true end end end
+  for _, v in pairs(quests) do for _, r in ipairs(v[6]) do if r[4] and r[4] ~= 0 then learnSpells[r[4]] = true end end end
+  local trainerLearn = {}
+  for k, sp in pairs(spells) do trainerLearn[k] = true; trainerLearn[sp[6]] = true end
+  w("-- [recipe spellID a recipe item or quest teaches] = item it makes")
+  w("S.crafts = {")
+  keys = {} for k in pairs(learnSpells) do if not trainerLearn[k] then keys[#keys+1] = k end end table.sort(keys)
+  local n = 0
+  for _, k in ipairs(keys) do
+    local product = (F.smake and F.smake[k]) or (D.smake and D.smake[k]) or rfProduct[k]
+    if type(product) == "number" and product > 0 then w("[" .. k .. "]=" .. product .. ","); n = n + 1 end
+  end
+  w("}")
+  print("recipe items with what they make", n, "of", #keys)
+end
 local f = assert(io.open((arg and arg[1]) or "Data.lua", "w")) f:write(table.concat(out, "\n"), "\n") f:close()
 print("vendors", nv, "recipes sold", nvi, "skipped (no spot)", nospot, "trainers", nt + extraTrainers, "trainer rows", nts + extraRows, "spells", (function() local c=0 for _ in pairs(spells) do c=c+1 end return c end)())

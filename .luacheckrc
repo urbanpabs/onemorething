@@ -38,6 +38,7 @@ read_globals = {
     "C_QuestLog",
     "C_Reputation",
     "C_SettingsUtil",
+    "C_TransmogCollection",
     "C_SuperTrack",
     "C_Timer",
     "C_TooltipInfo",

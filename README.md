@@ -32,6 +32,7 @@ Polestar Guides or TomTom are used if installed, otherwise the game's own map pi
   only on a recent price, never when your own last auctions of it expired unsold, and never
   "buy more" when you already have some.
 - **A small gem** on recipes only one vendor on your side sells, in limited stock.
+- **New looks:** a "new look" note on recipes whose item has an appearance you haven't collected.
 - **How much of each profession you've collected**, on each heading ("42 of 118").
 - **Holiday vendors and quests** only while the holiday is on (Winter Veil, the Darkmoon Faire,
   the Lunar Festival and the rest, by the game's calendar).
@@ -132,7 +133,7 @@ ForeverDB's sources and their licenses. `tools/make_data.lua` rebuilds Data.lua 
 ForeverDB download, plus (optionally) Forever's new trainer recipes from RecipeFinder's data.
 
 ## Credits
-Optional, never bundled: Polestar Guides by 0xFitz, TomTom, Auctionator and BlizzMove.
+Optional, never bundled: Polestar Guides by 0xFitz, TomTom, Auctionator, BlizzMove and Can I Mog It.
 Minimap button through LibDataBroker-1.1, LibDBIcon-1.0, CallbackHandler-1.0 and LibStub
 (embedded libraries keep their own licenses). Built-in vendor and trainer data from the
 ForeverDB addon by Fatedfr (GPL-3.0). Trainer skills and Forever's new trainer recipes: [Data from

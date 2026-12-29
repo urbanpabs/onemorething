@@ -221,7 +221,7 @@ local SECTIONS = {
     { key = "popups", name = "Alerts", line = "When it pops up", icon = "Interface\\Icons\\INV_Misc_Horn_01",
         tip = "When the card pops up by itself.",
         controls = { "autoShow", "hideInCombat", "autoShowSoon", "autoShowGray",
-            "keepPill", "collapse", "key", "keyClear", "minimap", "chatNotes" } },
+            "keepPill", "collapse", "key", "keyClear", "minimap", "chatNotes", "lookNew" } },
     { key = "recipes", name = "Recipes", line = "What it tracks", icon = "Interface\\Icons\\INV_Scroll_03",
         tip = "Which recipes and trainers make it onto the card.",
         controls = { "vendors", "trainers", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
@@ -389,6 +389,10 @@ local function BuildPanel()
     controls.chatNotes = Saves(Checkbox(panel, "Notes in the chat",
         "Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer.",
         function() return db.chatNotes ~= false end, function(v) db.chatNotes = v end), "chatNotes")
+    -- (issue #123) a note on recipe rows whose item has a look you haven't collected
+    controls.lookNew = Saves(Checkbox(panel, "New looks on recipes",
+        "A \"new look\" note on a recipe whose item has an appearance you haven't collected yet, from any item. Uses Can I Mog It when it's installed.",
+        function() return db.lookNew end, function(v) db.lookNew = v end), "lookNew")
 
     ---------------------------------------------------------------------------
     -- Recipes: what counts as something for you
@@ -595,6 +599,7 @@ local function BuildPanel()
         { "keepPill", "Minimize on close", "INV_Misc_Note_02" },
         { "minimap", "Minimap button", "INV_Misc_Spyglass_01" },
         { "chatNotes", "Chat notes", "INV_Letter_15" },
+        { "lookNew", "Transmog: new looks", "INV_Chest_Cloth_21" },
         { "openAll", "Show all", "INV_Scroll_02" },
         { "vendors", "Vendors", "INV_Misc_Coin_01" },
         { "trainers", "Trainers", "INV_Misc_Book_09" },

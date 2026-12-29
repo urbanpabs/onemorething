@@ -39,6 +39,7 @@ local DEFAULTS = {
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     autoShowGray = false,   -- ...even when only recipes with no skill-up are there
     keepPill = true,        -- leave the small reminder after the card closes
+    lookNew = true,         -- a "new look" note on recipe rows whose item has a look you haven't collected (issue #123)
     chatNotes = true,       -- short notes in the chat on their own (Kal66, Dec 20); commands always answer
     openAll = false,        -- the card opens on its whole list, scrolling (CookieCurse, Dec 20)
     hideInCombat = true,

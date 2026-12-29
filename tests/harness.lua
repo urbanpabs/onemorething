@@ -4245,6 +4245,52 @@ end
 --    and every row keeps the same rules: it's on the card, under its own profession, with an icon
 --    by one rule per source, and a tooltip with real content. #20 (no tooltip) and #21 (trainer
 --    rows with only our lines) were misses of this kind.
+-- A fake wardrobe (issues #123, #124, #125). items[id] = { loc = "INVTYPE_CHEST", class = 4,
+-- app = appearance, src = source, level = level it needs, canCollect = false for gear this
+-- character can't collect, uncached = true while the game hasn't loaded it }; known[app] = true
+-- when the account has that look from any item. Only what the real API returns: an item the
+-- wardrobe doesn't know returns nothing. Returns a function that puts the game back.
+function FakeLooks(items, known)
+  local saved = { C_Item, C_TransmogCollection }
+  local base = type(C_Item) == "table" and C_Item or {}
+  local function ID(item) return type(item) == "number" and item or (type(item) == "string" and tonumber(item:match("item:(%d+)"))) end
+  C_Item = setmetatable({
+    GetItemInfoInstant = function(item)
+      local id = ID(item); local it = id and items[id]
+      if it then return id, "Armor", "Cloth", it.loc, 0, it.class or 4, 1 end
+      if base.GetItemInfoInstant then return base.GetItemInfoInstant(item) end
+    end,
+    GetItemInfo = function(item)
+      local id = ID(item); local it = id and items[id]
+      if it then
+        if it.uncached then return nil end
+        return "Item " .. id, "|cffffffff|Hitem:" .. id .. "::::::::|h[Item " .. id .. "]|h|r", 2, 20, it.level or 1
+      end
+      if base.GetItemInfo then return base.GetItemInfo(item) end
+    end,
+  }, { __index = base })
+  C_TransmogCollection = {
+    GetItemInfo = function(item)
+      local id = ID(item); local it = id and items[id]
+      if it and it.app and not it.uncached then return it.app, it.src or (it.app * 10) end
+    end,
+    GetAppearanceInfoBySource = function(src)
+      for _, it in pairs(items) do
+        if (it.src or (it.app or 0) * 10) == src then
+          return { appearanceID = it.app, appearanceIsCollected = known[it.app] and true or false, sourceIsCollected = false }
+        end
+      end
+    end,
+    PlayerCanCollectSource = function(src)
+      for _, it in pairs(items) do
+        if (it.src or (it.app or 0) * 10) == src then return true, it.canCollect ~= false end
+      end
+      return false, false
+    end,
+  }
+  return function() C_Item, C_TransmogCollection = saved[1], saved[2] end
+end
+
 function RowSweep(S)
   local db = ns.db
   local saved = { ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
@@ -4268,6 +4314,12 @@ function RowSweep(S)
   for _, sp in pairs(S.spells) do tipKnown.spells[sp[6]] = { sp[1], "Reagents: something" } end
   for _, q in pairs(S.quests) do for _, r in ipairs(q[6]) do tipKnown.spells[r[4]] = { r[7], "Reagents: something" } end end
   local tt = FakeTooltip(tipKnown); tt.Restore()
+  -- every item a recipe makes is a chest piece with a look nobody has (issue #123): each row that
+  -- makes one carries the "new look" note, and it still fits
+  local looks, newLooks = {}, 0
+  for _, mk in pairs(S.makes or {}) do looks[mk[1]] = { loc = "INVTYPE_CHEST", app = mk[1] } end
+  for _, item in pairs(S.crafts or {}) do looks[item] = { loc = "INVTYPE_CHEST", app = item } end
+  local RestoreLooks = FakeLooks(looks, {})
   local SOURCE = { trainer = "Taught by ", vendor = "Sold by ", drop = "Dropped by ", quest = "Quest: " }
   local problems, rowsSeen, entries, beside, books = {}, 0, 0, 0, 0
   local function Problem(s) if #problems < 25 then problems[#problems + 1] = s end end
@@ -4275,7 +4327,17 @@ function RowSweep(S)
     UnitFactionGroup = function() return faction == "H" and "Horde" or "Alliance" end
     local list = ns.Errands(spot[1], "Sweep", spot[2] / 10000, spot[3] / 10000)
     local got = {}
-    for _, e in ipairs(list) do got[(e.prof or "?") .. ":" .. (e.recipe or "?")] = e end
+    for _, e in ipairs(list) do
+      got[(e.prof or "?") .. ":" .. (e.recipe or "?")] = e
+      -- a row that makes something has the note; a rank or a book never does
+      local made = ns.Looks.MadeItem(e)
+      local plain = e.capped or e.rankUp or e.learnProf
+      local noted = ns._SubLine(e):find(ns.NEW_LOOK, 1, true) ~= nil
+      if noted then newLooks = newLooks + 1 end
+      if noted ~= (made ~= nil and not plain) then
+        Problem(kind .. " row " .. tostring(e.recipe) .. ": new look note " .. tostring(noted) .. ", makes " .. tostring(made))
+      end
+    end
     for _, w in ipairs(want) do
       entries = entries + 1
       local e = got[w.prof .. ":" .. w.recipe]
@@ -4410,12 +4472,14 @@ function RowSweep(S)
     if Spot(q[5]) then Try("quest", "q" .. qid, q[3], q[4], Spot(q[5]), want) end
   end
   ns._ShowAll(false)
+  RestoreLooks()
   ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
     db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes, db.ignored, db.pins, db.profOff, ns.IsKnown = unpack(saved, 1, 17)
-  return problems, entries, rowsSeen, beside, books
+  return problems, entries, rowsSeen, beside, books, newLooks
 end
 do
-  local problems, entries, rowsSeen, beside, books = RowSweep(ns.SEED)
+  local problems, entries, rowsSeen, beside, books, newLooks = RowSweep(ns.SEED)
+  assert(newLooks > 3000, "rows that make an uncollected look say so: " .. tostring(newLooks))
   assert(books >= 5, "the every-row sweep tries each book that raises a cap: " .. books)
   assert(#problems == 0, #problems .. "+ rows break the row contract:\n" .. table.concat(problems, "\n"))
   assert(beside > 1000, "trainer rows show what they make beside them: " .. beside)
@@ -5736,6 +5800,104 @@ do
   print(string.format("GAME API CHECK PASSED: %d names, %d events and %d widget methods are in Forever's client; " ..
     "%d guarded, and %d events kept for older clients", n, events, #methods, #guarded, #legacy))
   print("ISSUE 41 PASSED")
+end
+
+-- ISSUE 123 (Paula, Dec 29, transmog looks part 1): a recipe row says "new look" when the item
+-- it makes has an appearance the account hasn't collected from any item. A note only: never a
+-- new row, never a new order. Only gear whose look can be collected; nothing when the game can't
+-- say; off with "Transmog: new looks"; Can I Mog It's answer wins when it's installed.
+do
+  local S, db = ns.SEED, ns.db
+  assert(db.lookNew == true, "Transmog: new looks is on by default")
+  -- a vendor recipe the data knows the product of, by the recipe spell it teaches
+  local learn, made
+  for spell, item in pairs(S.crafts) do if not learn or spell < learn then learn, made = spell, item end end
+  assert(learn and made, "the data knows what recipe items make (S.crafts)")
+  local trainerID, trainerMade
+  for id, mk in pairs(S.makes) do if not trainerID or id < trainerID then trainerID, trainerMade = id, mk[1] end end
+  local function Row(extra)
+    local e = { kind = "vendor", who = "Sweet Seller", learnID = learn, prof = "Tailoring", recipe = "Shiny Shoulders",
+      cost = ns.Money(1200), exactPrice = true, req = 50, rank = 100, ready = true }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local function Noted(e) return ns._SubLine(e):find(ns.NEW_LOOK, 1, true) ~= nil end
+  local items = { [made] = { loc = "INVTYPE_SHOULDER", app = 7001 }, [trainerMade] = { loc = "INVTYPE_CHEST", app = 7002 } }
+  local known = {}
+  local Restore = FakeLooks(items, known)
+  -- uncollected: the note, right after the price; collected: none
+  local sub = ns._SubLine(Row())
+  assert(Noted(Row()), "an uncollected look: new look: " .. sub)
+  assert(sub:find(ns.Money(1200), 1, true) < sub:find(ns.NEW_LOOK, 1, true), "the note comes after the price: " .. sub)
+  known[7001] = true
+  assert(not Noted(Row()), "a collected look: no note")
+  -- known from a different item counts as collected: the wardrobe answers by appearance, and
+  -- without GetAppearanceInfoBySource we ask every source of that appearance
+  local bySource = C_TransmogCollection.GetAppearanceInfoBySource
+  C_TransmogCollection.GetAppearanceInfoBySource = nil
+  C_TransmogCollection.GetAppearanceSources = function(app)
+    if app == 7001 then return { { sourceID = 70010, isCollected = false }, { sourceID = 99999, isCollected = true } } end
+  end
+  assert(ns.Looks.Known(made) == true and not Noted(Row()), "this item not collected, another with its look is: collected")
+  C_TransmogCollection.GetAppearanceSources = function() return { { sourceID = 70010, isCollected = false } } end
+  assert(Noted(Row()), "no source collected: new look")
+  C_TransmogCollection.GetAppearanceSources = nil
+  assert(ns.Looks.Known(made) == nil and not Noted(Row()), "neither question there: can't say, no note")
+  C_TransmogCollection.GetAppearanceInfoBySource = bySource
+  known[7001] = nil
+  -- a trainer row too, by what it makes
+  assert(Noted({ kind = "trainer", who = "Tailor", product = trainerMade, recipe = "x", prof = "Tailoring", ready = true }), "trainer rows by what they make")
+  assert(Noted({ kind = "trainer", who = "Tailor", learnID = S.spells[trainerID] and S.spells[trainerID][6] or trainerID, recipe = "x", prof = "Tailoring", ready = true }),
+    "trainer rows by the spell they teach, with Recipes: show what they make off")
+  -- never on gear whose look can't be collected: rings, necks, trinkets, bags, consumables
+  for _, kind in ipairs({ { "INVTYPE_FINGER", 4 }, { "INVTYPE_NECK", 4 }, { "INVTYPE_TRINKET", 4 }, { "INVTYPE_BAG", 1 }, { "", 0 } }) do
+    items[made] = { loc = kind[1], class = kind[2], app = 7001 }
+    assert(not Noted(Row()), "no note on " .. (kind[1] ~= "" and kind[1] or "a consumable"))
+  end
+  items[made] = { loc = "INVTYPE_SHOULDER", app = 7001 }
+  -- the game can't answer yet: not cached, or no API at all: no note, no error
+  items[made].uncached = true
+  assert(not Noted(Row()), "not cached yet: no note")
+  items[made].uncached = nil
+  local tc = C_TransmogCollection
+  C_TransmogCollection = nil
+  assert(not Noted(Row()), "no transmog API: no note")
+  C_TransmogCollection = { GetItemInfo = function() error("broken") end }
+  assert(not Noted(Row()), "a broken API: no note, no error")
+  C_TransmogCollection = tc
+  -- nothing known it makes: nothing to say
+  assert(not Noted(Row({ learnID = 1 })), "unknown recipe: no note")
+  -- ranks, mail and books never
+  assert(not Noted(Row({ kind = "mail" })), "mail rows: no note")
+  -- the setting: off means no notes anywhere
+  db.lookNew = false
+  assert(not Noted(Row()), "Transmog: new looks off: no note")
+  db.lookNew = true
+  -- Can I Mog It: its answer wins, either way
+  _G.CanIMogIt = { PlayerKnowsTransmog = function(self, link) return link:find("item:" .. made .. ":", 1, true) ~= nil end }
+  assert(not Noted(Row()), "Can I Mog It says known: no note, though the wardrobe says new")
+  known[7001] = true
+  _G.CanIMogIt.PlayerKnowsTransmog = function() return false end
+  assert(Noted(Row()), "Can I Mog It says new: the note, though the wardrobe says known")
+  known[7001] = nil
+  _G.CanIMogIt.PlayerKnowsTransmog = function() error("broken") end
+  assert(Noted(Row()), "Can I Mog It errors: the wardrobe's answer (new)")
+  _G.CanIMogIt = nil
+  -- the switch is on the Alerts page and flips it
+  local alerts
+  for _, sec in ipairs(ns.SETTINGS_SECTIONS) do
+    for _, c in ipairs(sec.controls) do if c == "lookNew" then alerts = sec.key end end
+  end
+  assert(alerts == "popups", "Transmog: new looks lives under Alerts: " .. tostring(alerts))
+  -- collecting a look takes the note off an open card at once
+  local refreshed = 0
+  local savedRefresh = ns.RefreshCard
+  ns.RefreshCard = function() refreshed = refreshed + 1 end
+  ns.Looks.frame._scripts.OnEvent(ns.Looks.frame, "TRANSMOG_COLLECTION_UPDATED")
+  ns.RefreshCard = savedRefresh
+  assert(refreshed == 1, "a new look collected: the card redraws")
+  Restore()
+  print("ISSUE 123 PASSED")
 end
 
 -- LOST SECOND VALUES (luacheck, Dec 21): "UnitClass and UnitClass(...)" keeps only the first value,

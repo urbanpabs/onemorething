@@ -33,3 +33,4 @@ Report.lua
 Options.lua
 Welcome.lua
 Collections.lua
+Looks.lua
