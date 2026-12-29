@@ -30,4 +30,5 @@ The daily factory review judges every recommendation against these goals: which 
 - **Paula answers fewer questions.** Toil lines: questions she had to answer, each with its fix (factory page, Toil panel).
 - **Guardrails hold.** Guardrail lines: what a rule blocked, changed or flagged (factory page, from #98).
 - **Agents carry the work.** Share of closed issues the agents handled, and spend per job (factory page, business case and engine room).
+- **Calls Paula would make.** Of the calls jobs make for her (`"kind":"decision"` lines on #98), the share she keeps: (decisions minus overrides) over decisions, from the `"kind":"override"` lines. Read on the factory page once the kit shows it; until then, count the lines on #98.
 - **Issues move fast.** Time from issue to merged (factory page journeys and stage medians). A fix or small feature takes 10 to 15 minutes.
