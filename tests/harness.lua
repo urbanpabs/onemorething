@@ -6200,6 +6200,29 @@ do
   print("LOST SECOND VALUES PASSED")
 end
 
+-- EVERY ACTION IS PINNED TO A COMMIT (Dec 29): a version label like @v2 can be moved by its owner, and
+-- the release step holds the CurseForge and Wago keys. Pin to the full commit, with the version as a comment.
+do
+  local p = io.popen("ls '" .. (ROOT ~= "" and ROOT or ".") .. "'/.github/workflows/*.yml 2>/dev/null")
+  local loose, files = {}, 0
+  for path in p:lines() do
+    files = files + 1
+    local f = assert(io.open(path))
+    local n = 0
+    for line in f:lines() do
+      n = n + 1
+      local ref = line:match("uses:%s*([^%s#]+)")
+      if ref and not ref:match("^%./") and not ref:match("@%x+$") then loose[#loose + 1] = path:match("[^/]+$") .. ":" .. n .. " " .. ref
+      elseif ref and not ref:match("^%./") and #ref:match("@(%x+)$") ~= 40 then loose[#loose + 1] = path:match("[^/]+$") .. ":" .. n .. " " .. ref end
+    end
+    f:close()
+  end
+  p:close()
+  assert(files > 0, "found the workflows")
+  assert(#loose == 0, "pin these actions to a full commit: " .. table.concat(loose, ", "))
+  print("PINNED ACTIONS PASSED (" .. files .. " workflows)")
+end
+
 -- THE TOC VERSION IS A BARE NUMBER (Dec 29): "v0.10.30" made the release look for "## vv0.10.30".
 do
   local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/OneMoreThing.toc"))
