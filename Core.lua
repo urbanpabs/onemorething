@@ -42,6 +42,7 @@ local DEFAULTS = {
     lookNew = true,         -- a "new look" note on recipe rows whose item has a look you haven't collected (issue #123)
     lookSell = true,        -- ...and before you sell, mail or disenchant gear with one: equip it once (issue #124)
     lookVendor = false,     -- ...and vendors here selling gear with one, on the card (issue #125; off until players have tried it)
+    calmCount = true,       -- count pop-ups, quick closes and row clicks on this computer, for the bug report (issue #137)
     chatNotes = true,       -- short notes in the chat on their own (Kal66, Dec 20); commands always answer
     openAll = false,        -- the card opens on its whole list, scrolling (CookieCurse, Dec 20)
     hideInCombat = true,
@@ -2374,6 +2375,7 @@ function ns.Check(force)
         shownBy = shownBy or {}
         for key in pairs(newly) do shownBy[key] = true end
         ns.ShowCard(list, zone)
+        if ns.Calm then ns.Calm.Popped() end
         PlayAlertSound(pinnedHere)
     elseif shownBy and ns.UpdateCard then
         -- The card is already up: fold the new NPCs' recipes in quietly, no second pop-up

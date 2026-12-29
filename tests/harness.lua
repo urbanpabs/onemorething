@@ -6315,6 +6315,139 @@ do
   print("LOST SECOND VALUES PASSED")
 end
 
+-- ISSUE 137 (Paula, Dec 29): CALM GETS A NUMBER. On the player's own computer only, per
+-- character, over the last 7 days: how often the card pops up on its own, how often it's closed
+-- within 2 seconds of that, and how often a row is clicked. Shown only in /omt bug, under "Calm".
+-- Never sent anywhere. Setting calmCount (Interface), on to start: nothing leaves the computer.
+do
+  local savedClock, savedTime, savedOn = GetTime, time, ns.db.calmCount
+  local savedCalm = ns.me.calm
+  local clock, now = 5000, 20000 * 86400 + 3600
+  GetTime = function() return clock end
+  time = function() return now end
+  -- every way the game sends something leaves, spied on: any call fails the test
+  local sent = {}
+  local spied = {}
+  local function Spy(tbl, name, label)
+    if type(tbl) == "table" then
+      spied[#spied + 1] = { tbl, name, tbl[name] }
+      tbl[name] = function() sent[#sent + 1] = label end
+    end
+  end
+  for _, name in ipairs({ "SendChatMessage", "SendAddonMessage", "SendAddonMessageLogged", "BNSendWhisper", "BNSendGameData" }) do Spy(_G, name, name) end
+  C_ChatInfo = C_ChatInfo or {}
+  for _, name in ipairs({ "SendAddonMessage", "SendAddonMessageLogged", "SendChatMessage" }) do Spy(C_ChatInfo, name, "C_ChatInfo." .. name) end
+  local c = _G.OneMoreThingCard
+  -- (this load's own check, not the ticker: later loads of the addon replace TICK)
+  local function Away() MAPID, ZONE = 1429, "Elwynn Forest"; PX, PY = 0.10, 0.10; ns.Check() end
+  local function Arrive() MAPID, ZONE = 1453, "Stormwind City"; PX, PY = nil, nil; ns.Check() end
+  local function Pop() ns.HideAll(); Away(); Arrive(); c = ns._CardFrame(); assert(c:IsShown(), "the card popped up on its own") end
+  local function Report() return ns.BugReport() end
+  local function CalmLine() return Report():match("\nCalm[^\n]*") end
+  local function Counts() local p, q, k = ns.Calm.Counts(); return p .. "/" .. q .. "/" .. k end
+  ns.db.calmCount = true
+  ns.me.calm = nil
+  assert(Counts() == "0/0/0", "nothing yet: " .. Counts())
+  -- 1. the card pops up on its own: one pop-up. Closed after 2 seconds: not a quick close
+  Pop()
+  assert(Counts() == "1/0/0", "a pop-up counts: " .. Counts())
+  clock = clock + 2.5
+  c.close:GetScript("OnClick")(c.close)
+  assert(Counts() == "1/0/0", "closed after 2.5 seconds: not quick: " .. Counts())
+  -- 2. popped up and closed at once (the close button, then Escape): quick closes
+  Pop()
+  clock = clock + 1
+  c.close:GetScript("OnClick")(c.close)
+  assert(Counts() == "2/1/0", "closed within 2 seconds: a quick close: " .. Counts())
+  Pop()
+  clock = clock + 0.5
+  c:Hide(); c._scripts.OnHide(c)   -- (Escape; the fake game fires OnHide by hand, as above)
+  assert(Counts() == "3/2/0", "Escape at once is a quick close too: " .. Counts())
+  -- closing twice, or the card shrinking by itself, counts nothing more
+  c.close:GetScript("OnClick")(c.close)
+  ns.Collapse()
+  assert(Counts() == "3/2/0", "one close per pop-up: " .. Counts())
+  -- 3. a row click counts, on the row and on its waypoint button
+  Pop()
+  clock = clock + 10
+  local row = ns._Rows()[1]
+  assert(row and row.errand, "a row on the card")
+  row:GetScript("OnClick")(row)
+  row.way:GetScript("OnClick")({ GetParent = function() return row end })   -- (fake buttons have no parent)
+  assert(Counts() == "4/2/2", "row clicks count: " .. Counts())
+  -- 4. opened by hand (a command, the preview, the small reminder): never a pop-up, never a quick close
+  -- (right after a pop-up, too: opening it again by hand starts over)
+  Pop()
+  ns.Check(true)
+  clock = clock + 0.5
+  c.close:GetScript("OnClick")(c.close)
+  ns.ShowDemo()
+  clock = clock + 0.5
+  c.close:GetScript("OnClick")(c.close)
+  ns.Expand()
+  clock = clock + 0.5
+  c.close:GetScript("OnClick")(c.close)
+  assert(Counts() == "5/2/2", "manual opens count as nothing: " .. Counts())
+  ns.HideAll()
+  -- 5. the report: one Calm line with the three numbers
+  local line = CalmLine()
+  assert(line and line:find("5 pop-ups", 1, true) and line:find("2 closed within 2 seconds", 1, true) and line:find("2 row clicks", 1, true),
+    "the report's Calm line: " .. tostring(line))
+  -- per character: another character's counts are its own
+  local mine = ns.me
+  ns.me = { known = {}, knownIDs = {}, knownProf = {} }
+  assert(Counts() == "0/0/0", "another character starts at nothing: " .. Counts())
+  ns.me = mine
+  -- 6. rolling 7 days: counts from 7 days ago roll off; 6 days ago stay
+  now = now + 6 * 86400
+  ns.Calm.Note("pop")
+  assert(Counts() == "6/2/2", "6 days later the old ones are still in: " .. Counts())
+  now = now + 86400
+  assert(Counts() == "1/0/0", "7 days later the first day's roll off: " .. Counts())
+  local days = 0
+  ns.Calm.Note("click")
+  for _ in pairs(ns.me.calm) do days = days + 1 end
+  assert(days == 2, "old days are dropped from saved variables, not kept: " .. days)
+  -- 7. turned off: nothing counted, nothing in the report, and what was counted is gone
+  ns.db.calmCount = false
+  if ns.Calm.SettingChanged then ns.Calm.SettingChanged() end
+  Pop()
+  clock = clock + 0.5
+  c.close:GetScript("OnClick")(c.close)
+  Pop()
+  ns._Rows()[1]:GetScript("OnClick")(ns._Rows()[1])
+  ns.HideAll()
+  ns.db.calmCount = true
+  assert(Counts() == "0/0/0", "off: nothing counted, and nothing kept: " .. Counts())
+  ns.db.calmCount = false
+  assert(not CalmLine(), "off: no Calm line in the report")
+  -- old saved data with no counts at all, or junk in them: no error, zeros
+  ns.db.calmCount = true
+  ns.me.calm = "junk"
+  assert(Counts() == "0/0/0", "junk saved: zeros")
+  ns.me.calm = { [now / 86400] = "junk", x = { pop = 1 } }
+  ns.Calm.Note("pop")
+  assert(Counts() == "1/0/0", "junk days: dropped: " .. Counts())
+  -- 8. the setting: one checkbox under Interface that saves calmCount, on by default
+  local where
+  for _, sec in ipairs(ns.SETTINGS_SECTIONS) do for _, k in ipairs(sec.controls) do if k == "calmCount" then where = sec.key end end end
+  assert(where == "look", "Count for bug reports lives under Interface")
+  local cf = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/Core.lua"))
+  assert(cf:read("*a"):find("\n    calmCount = true,", 1, true), "on by default: nothing leaves the computer")
+  cf:close()
+  -- 9. nothing is sent: no call to any way out, and Calm.lua names none
+  assert(#sent == 0, "Calm sent something: " .. table.concat(sent, ", "))
+  local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/Calm.lua"))
+  local src = f:read("*a")
+  f:close()
+  for _, word in ipairs({ "Send", "C_ChatInfo", "C_Club", "BN", "Channel", "http", "RegisterAddonMessagePrefix" }) do
+    assert(not src:find(word, 1, true), "Calm.lua names a way out: " .. word)
+  end
+  for _, s in ipairs(spied) do s[1][s[2]] = s[3] end
+  GetTime, time, ns.db.calmCount, ns.me.calm = savedClock, savedTime, savedOn, savedCalm
+  print("ISSUE 137 PASSED")
+end
+
 -- EVERY ACTION IS PINNED TO A COMMIT (Dec 29): a version label like @v2 can be moved by its owner, and
 -- the release step holds the CurseForge and Wago keys. Pin to the full commit, with the version as a comment.
 do

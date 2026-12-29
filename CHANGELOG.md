@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New switch in Interface, on to start: Calm counts. On your own computer only, One More Thing counts how often the card pops up on its own, how often you close it within 2 seconds, and how often you click a row, per character, over the last 7 days. The numbers show only in Report a bug, under "Calm", so reports tell us whether the card is calm or noisy. Nothing is ever sent anywhere, and turning it off forgets the counts (thanks, Paula).
 - The card's top line for Other characters now counts only the recipes for the character it names. Before, it could say "2 Enchanting recipes for Ash" when one of them was for Cole (thanks, Paula).
 
 ## v0.10.31

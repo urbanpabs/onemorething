@@ -563,6 +563,7 @@ local function GetRow(index)
     end)
     row:SetScript("OnLeave", function(self) self.omtLines = nil; HideMakes(); GameTooltip_Hide() end)
     row:SetScript("OnClick", function(self)
+        if ns.Calm then ns.Calm.Clicked() end
         if self.variants then
             local key = self.variants.key
             openGroups[key] = not openGroups[key] or nil
@@ -571,7 +572,10 @@ local function GetRow(index)
             ns.Waypoint(self.errand)
         end
     end)
-    row.way:SetScript("OnClick", function(self) ns.Waypoint(self:GetParent().errand) end)
+    row.way:SetScript("OnClick", function(self)
+        if ns.Calm then ns.Calm.Clicked() end
+        ns.Waypoint(self:GetParent().errand)
+    end)
     row.hide:SetScript("OnClick", function(self)
         local parent = self:GetParent()
         for _, m in ipairs(parent.variants and parent.variants.members or { parent.errand }) do ns.Ignore(m) end
@@ -906,6 +910,7 @@ local function Build()
     card:SetScript("OnHide", function()
         if card.quietHide then return end
         if card:IsShown() then return end   -- the whole interface hid (Alt+Z), not the card
+        if ns.Calm then ns.Calm.Closed() end   -- (Escape)
         if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
         if #currentList > 0 and ns.db.keepPill and pill then PlacePill(); pill:Show() end
     end)
@@ -985,7 +990,10 @@ local function Build()
     -- X, Escape and Later all do the same thing: shrink to the small reminder if you keep one,
     -- else close. "Done for this visit" is a right-click on the reminder (Paula, Dec 21: X made
     -- everything vanish while Later kept the reminder, and that felt inconsistent)
-    card.close:SetScript("OnClick", function() ns.Collapse() end)
+    card.close:SetScript("OnClick", function()
+        if ns.Calm then ns.Calm.Closed() end
+        ns.Collapse()
+    end)
 
     -- the tabbed card's banner: a waypoint to its top thing to do (#75)
     card.bannerWay = CreateFrame("Button", nil, card)
@@ -2022,6 +2030,7 @@ end
 
 function ns.ShowCard(list, zone, opened)
     Build()
+    if ns.Calm then ns.Calm.Shown() end   -- (a pop-up marks itself after this, in ns.Check)
     if opened and ns.Gamepad then ns.Gamepad.WantFocus(card) end
     currentList, currentZone = list or {}, zone
     expanded, offset = StartOpen(), 0      -- a new arrival starts short and sweet
@@ -2046,6 +2055,7 @@ end
 
 function ns.Expand()
     if not card then return end
+    if ns.Calm then ns.Calm.Shown() end
     if ns.Gamepad then ns.Gamepad.WantFocus(card) end
     pill:Hide()
     ns.RefreshCard(true)
