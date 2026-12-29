@@ -2,6 +2,8 @@
 
 **Why it exists (Paula, Dec 14):** we turn information into action. Less friction, less toil, less backtracking, so players spend their time, in game and out, on the parts they enjoy. Judge every change by that: does it save the player a step, a trip or a lookup? Data is the input, not the product.
 
+**Decide from three files (Dec 29, issue #132).** Before deciding anything, read `docs/principles.md` (the why: durable principles, each with its source), `docs/goals.md` (how we measure success, and where each measure is read) and `docs/research.md` (how to check a new ask before building it). This file keeps the how-to. Every job decides from them: the hourly job, the daily factory review (which judges each recommendation against `docs/goals.md`: the goal it moves and how we'd see it), the news and API watches, and live sessions. A new durable rule goes in `docs/principles.md` with its source; a new measure goes in `docs/goals.md`.
+
 One More Thing is a World of Warcraft: Forever addon (client 1.60.1, Interface 16001) by urbanpabs.
 When a player arrives near a vendor or trainer with recipes for them (any way of arriving, no resting), it shows a small card of profession recipes they can pick up there. A once-a-second distance check in `ns.Check` drives it.
 
@@ -42,7 +44,7 @@ Paula owns the product and decides what ships. Everything else is ours.
 - **Fix the class, not just the case (Dec 14).** Players shouldn't be our QA. For every report, ask what kind of miss it is and add the check that would have caught every case of it (a data audit against Forever's own client data, a sweep over every row), then fix the report.
 - **Timing in one plain line (Dec 14).** Give Paula one estimate, based on how long similar work really took (a fix or small feature: 10 to 15 minutes from issue to merged), not on the hourly schedule. Don't explain the job's mechanics unless she asks.
 - **Be rational, not absolute (Paula, Dec 14).** One More Thing is free, built at Paula's own cost, and openly credits its sources. Judge gray areas by what the addon community actually does and by real risk, not the strictest reading. Flag a real concern once, in one line, then follow her call.
-- **Learning from other addons.** Read anything public for ideas. Copy code only from open-licensed addons, write our own otherwise, and credit the author and addon in CHANGELOG.md and the README. Respect an explicit "no" in a license. Step aside if that addon is installed.
+- **Learning from other addons.** Read anything public for ideas. Take ideas only from open-licensed addons and write our own code, never pasting theirs (the hourly job's rule; `docs/principles.md` 11), and credit the author and addon in CHANGELOG.md and the README. Respect an explicit "no" in a license. Step aside if that addon is installed.
 - **Iterate forward.** Describe what the code does now; never frame a change as reverting.
 - **Nothing lives only in a chat.** Chats don't see each other. Decisions go in this file, CHANGELOG.md, or the project docs (the capability map and framework doc), so any session starts from them. One live chat works on One More Thing at a time.
 - **Learn from friction, in the same session.** When something caused toil, a mistake, or a question she shouldn't have had to answer, add or fix the rule here before moving on, as a short dated line. The next session must not repeat it.
