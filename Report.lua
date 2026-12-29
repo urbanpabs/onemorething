@@ -83,6 +83,9 @@ function ns.BugReport()
     for _ in pairs(db.vendors or {}) do vendors = vendors + 1 end
     for _ in pairs(db.trainers or {}) do trainers = trainers + 1 end
     Add(string.format("Opened yourself: %d vendors, %d trainers", vendors, trainers))
+    -- how calm the card is here (issue #137): counted on this computer only, never sent
+    local calm = ns.Calm and ns.Calm.ReportLine()
+    if calm then Add(calm) end
 
     local scan = ns.lastScan or db.lastScan
     if scan then

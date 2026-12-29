@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "uncollected", "lookVendor", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "uncollected", "lookVendor", "calmCount", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -570,6 +570,11 @@ local function BuildPanel()
         "One More Thing's own words in English. Names from the game, like recipes and places, stay in your game's language.",
         function() return db.english end, function(v) db.english = v; if ns.RefreshCard then ns.RefreshCard() end end), "english")
     ns.SettingsLayout.english = controls.english
+    -- (issue #137) how calm the card is, counted on this computer, for the bug report
+    controls.calmCount = Saves(Checkbox(panel, "Count pop-ups for bug reports",
+        "On this computer only: how often the card pops up on its own, how often you close it within 2 seconds, and how often you click a row, over the last 7 days. Shown only in Report a bug. Never sent anywhere. Turning it off forgets the counts.",
+        function() return db.calmCount end,
+        function(v) db.calmCount = v; if ns.Calm then ns.Calm.SettingChanged() end end), "calmCount")
     controls.openAll = Saves(Checkbox(panel, "Always show the full list",
         "The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter.",
         function() return db.openAll end, function(v) db.openAll = v; if ns.RefreshCard then ns.RefreshCard() end end), "openAll")
@@ -632,6 +637,7 @@ local function BuildPanel()
         { "compare", "Compare gear", "INV_Chest_Cloth_17" },
         { "uncollected", "Unlearned", "INV_Misc_Book_11" },
         { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
+        { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },
         { "english", "English", "INV_Letter_01" },
         { "sound", "Sound", "INV_Misc_Bell_01" },
         { "soundPinned", "Favorites only", "Spell_ChargePositive" },
