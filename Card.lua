@@ -763,6 +763,10 @@ function ns.ResaleWhy(e)
     if e.noBuy == "unsold" then return "no sales seen yet" end
 end
 
+-- The "new look" note on a row (issue #123), in the game's appearance-collection pink
+local NEW_LOOK = "|cffff80ffnew look|r"
+ns.NEW_LOOK = NEW_LOOK
+
 local function SubLine(e)
     -- in the mail, away from any vendor: just that
     if e.kind == "mail" then return ns.MailedLine(e) end
@@ -787,6 +791,7 @@ local function SubLine(e)
         if e.tryOne and not why then parts[#parts + 1] = "|cffffb347try one first|r" end
         if e.margin and ns.Money and not why then parts[#parts + 1] = "|cff80ff80make " .. ns.MarginText(e) .. " on the AH|r" end
         if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
+        if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = NEW_LOOK end
         if e.limited then parts[#parts + 1] = "limited" end
         return table.concat(parts, "  ·  ")
     end
@@ -816,6 +821,8 @@ local function SubLine(e)
     -- short with "…" (Paula, Dec 20: Filet of Redgill showed "listed at about 2g 40s, no sal…"
     -- and never its 1g 60s price)
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
+    -- what it makes has a look you haven't collected (issue #123): a note, never a new row
+    if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = NEW_LOOK end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
     -- (Paula, Dec 14: "13s is nothing ... it would be meaningless in 5 min")
     if ns.WorthNoting(e.margin) and ns.Money and e.noBuy ~= "expired" then

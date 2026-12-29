@@ -1,5 +1,9 @@
 # One More Thing
 
+## Unreleased
+
+- Recipes now say "new look" when the item they make has an appearance you haven't collected yet, from any item. Rings, necks, trinkets and bags never do, and when the game can't tell yet, nothing shows. Uses Can I Mog It's answer when you have it installed. Turn it off with Transmog: new looks, in Alerts (thanks, Paula).
+
 ## v0.10.29
 
 - A rank that asks a higher level than yours no longer shows as available now. In Forever, Journeyman asks level 10, Expert 20 and Artisan 35, gathering included. The row now says the level instead, like Artisan Herbalism at level 33.

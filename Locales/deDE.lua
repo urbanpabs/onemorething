@@ -212,4 +212,7 @@ ns.Locale.Register("deDE", {
     ["Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer."] = "Kurze Notizen im Chatfenster, etwa ein Rezept, das dein Twink lernen kann, oder eines, das per Post unterwegs ist. Befehle, die du eingibst, antworten immer.",
     ["Always show the full list"] = "Immer die ganze Liste zeigen",
     ["The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter."] = "Die Karte öffnet sich mit der ganzen Liste und scrollt mit dem Mausrad. Zieh an ihrer Ecke, um sie höher oder niedriger zu machen.",
+    ["New looks on recipes"] = "Neue Looks bei Rezepten",
+    ["A \"new look\" note on a recipe whose item has an appearance you haven't collected yet, from any item. Uses Can I Mog It when it's installed."] = "Ein Hinweis \"new look\" bei einem Rezept, dessen Gegenstand ein Aussehen hat, das du noch mit keinem Gegenstand gesammelt hast. Nutzt Can I Mog It, wenn es installiert ist.",
+    ["Transmog: new looks"] = "Transmog: neue Looks",
 })

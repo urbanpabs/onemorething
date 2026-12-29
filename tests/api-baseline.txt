@@ -1,6 +1,7 @@
 # Game API One More Thing uses, and what Blizzard limits on each (issue #71).
 # Client build: 1.60.1 build 71427. Written by OMT_API_BASELINE=write lua tests/harness.lua
 C_AddOns.GetAddOnMetadata	SecretArguments=AllowedWhenUntainted
+C_AddOns.IsAddOnLoaded	SecretArguments=AllowedWhenUntainted
 C_AddOns.LoadAddOn	SecretArguments=AllowedWhenUntainted
 C_AuctionHouse.GetNumOwnedAuctions	none
 C_AuctionHouse.GetOwnedAuctionInfo	SecretArguments=AllowedWhenUntainted
@@ -40,6 +41,11 @@ C_Timer.NewTimer	SecretArguments=AllowedWhenUntainted
 C_TooltipInfo.GetItemByID	SecretArguments=AllowedWhenUntainted
 C_TooltipInfo.GetMerchantItem	SecretArguments=AllowedWhenUntainted
 C_TradeSkillUI.GetRecipeInfo	SecretArguments=AllowedWhenUntainted
+C_TransmogCollection.GetAppearanceInfoBySource	SecretArguments=AllowedWhenUntainted
+C_TransmogCollection.GetAppearanceSources	SecretArguments=AllowedWhenUntainted
+C_TransmogCollection.GetItemInfo	SecretArguments=AllowedWhenUntainted
+C_TransmogCollection.PlayerCanCollectSource	SecretArguments=AllowedWhenUntainted
+C_TransmogCollection.PlayerHasTransmog	SecretArguments=AllowedWhenUntainted
 GetBuildInfo	none
 GetLocale	none
 GetNormalizedRealmName	none
@@ -79,6 +85,7 @@ event:TRADE_SKILL_LIST_UPDATE	none
 event:TRADE_SKILL_SHOW	none
 event:TRAINER_SHOW	none
 event:TRAINER_UPDATE	none
+event:TRANSMOG_COLLECTION_UPDATED	none
 event:ZONE_CHANGED	none
 event:ZONE_CHANGED_INDOORS	none
 event:ZONE_CHANGED_NEW_AREA	none

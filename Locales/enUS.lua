@@ -212,4 +212,7 @@ ns.Locale.Register("enUS", {
     ["Short notes in your chat window, like a recipe your alt can learn or one on its way by mail. Commands you type always answer."] = true,
     ["Always show the full list"] = true,
     ["The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter."] = true,
+    ["New looks on recipes"] = true,
+    ["A \"new look\" note on a recipe whose item has an appearance you haven't collected yet, from any item. Uses Can I Mog It when it's installed."] = true,
+    ["Transmog: new looks"] = true,
 })
