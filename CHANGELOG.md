@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.10.31
+
 - Vendor looks: the card's top line now says how many looks a vendor sells that you haven't collected, the title counts them, and the Looks heading no longer shows a skill number.
 
 ## v0.10.30
