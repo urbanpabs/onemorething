@@ -1441,8 +1441,13 @@ function ns.TopAction(tabs)
     if tab.kind == "mail" or top.kind == "mail" then
         return N(tab.count, "1 recipe in the mail, waiting to be learned", "%d recipes in the mail, waiting to be learned"), top
     end
+    -- the line counts only what it names: the same vendor, profession and (under "Other
+    -- characters") the same character (issue #136: "2 Enchanting recipes for Ash", one Ash's)
+    local function For(e) local a = e.alts and e.alts[1] return (a and a.name) or e.forAlt end
     local n = 0
-    for _, e in ipairs(tab.entries) do if e.who == top.who and e.prof == top.prof then n = n + 1 end end
+    for _, e in ipairs(tab.entries) do
+        if e.who == top.who and e.prof == top.prof and (tab.kind ~= "others" or For(e) == For(top)) then n = n + 1 end
+    end
     local who, prof = top.who or "?", top.prof or ""
     if tab.kind == "me" then
         if n == 1 then return T("%s has 1 %s recipe for you", who, prof), top end
@@ -1451,8 +1456,7 @@ function ns.TopAction(tabs)
         if n == 1 then return T("%s has 1 %s recipe for %s", who, prof, tab.name), top end
         return T("%s has %d %s recipes for %s", who, n, prof, tab.name), top
     elseif tab.kind == "others" then
-        local a = top.alts and top.alts[1]
-        local name = (a and a.name) or top.forAlt or ""
+        local name = For(top) or ""
         if n == 1 then return T("%s has 1 %s recipe for %s", who, prof, name), top end
         return T("%s has %d %s recipes for %s", who, n, prof, name), top
     elseif tab.kind == "new" then
@@ -1465,9 +1469,13 @@ function ns.TopAction(tabs)
         -- vendor looks (issue #125) are gear, not recipes
         if n == 1 then return T("%s sells 1 look you haven't collected", who), top end
         return T("%s sells %d looks you haven't collected", who, n), top
+    elseif tab.kind == "later" then
+        if n == 1 then return T("%s has 1 %s recipe for later", who, prof), top end
+        return T("%s has %d %s recipes for later", who, n, prof), top
     end
-    if n == 1 then return T("%s has 1 %s recipe for later", who, prof), top end
-    return T("%s has %d %s recipes for later", who, n, prof), top
+    -- a kind with no line of its own gets none, never another kind's words (issue #136); the
+    -- harness's top line sweep fails on it
+    return nil, top
 end
 
 -- The Collections journal, from its tab: the game's own toggle, guarded (it isn't in every client)

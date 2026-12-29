@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The card's top line for Other characters now counts only the recipes for the character it names. Before, it could say "2 Enchanting recipes for Ash" when one of them was for Cole (thanks, Paula).
+
 ## v0.10.31
 
 - Vendor looks: the card's top line now says how many looks a vendor sells that you haven't collected, the title counts them, and the Looks heading no longer shows a skill number.

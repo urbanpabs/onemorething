@@ -6183,6 +6183,121 @@ do
   print("ISSUE 125 PASSED (" .. rows .. " vendor gear rows at " .. vendors .. " vendors)")
 end
 
+-- ISSUE 136 (Paula, Dec 29): EVERY CARD TAB HAS THE RIGHT TOP LINE. v0.10.30 shipped a Looks tab
+-- whose top line said "4 Looks recipes for later": the line fell through to the "later" wording
+-- for a kind it didn't name. The sweep builds a card with one kind of tab at a time, for every
+-- kind ns.CardTabs makes (a new kind with no sample here fails), with one row and with several,
+-- and checks the banner: a top line that names the right thing (looks are never recipes), counts
+-- only what it names, and a title that never says "nothing for you here" over rows for you.
+do
+  local savedTabs, savedCompact, savedName = ns.db.cardTabs, ns.db.compactCard, ns.me.name
+  ns.db.cardTabs, ns.db.compactCard = true, false
+  ns.me.name = "Kaldares"
+  local n = 0
+  local function R(extra)
+    n = n + 1
+    local e = { kind = "vendor", recipe = "Recipe 136-" .. n, prof = "Cooking", rank = 80, req = 75, ready = true, who = "Kendor Kabonka",
+      mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "t136:" .. n, quality = 1 }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local function Alt(name, extra)
+    local e = R(extra)
+    e.forAlt, e.alts = name, { { name = name, key = name .. "-Test136", rank = 100 } }
+    return e
+  end
+  -- one sample per kind: how to make a row of it, the words its top line must have, and whether
+  -- its rows are for the character you're on (they count in the title)
+  local SAMPLES = {
+    me = { make = function() return R() end, says = { "recipe", "for you" }, mine = true },
+    alt = { make = function() return Alt("Rime", { prof = "Enchanting", who = "Mythrin'dir" }) end, says = { "recipe", "for Rime" } },
+    others = { make = function(i) return Alt(({ "Ash", "Cole", "Dax", "Eve" })[(i - 1) % 4 + 1], { prof = "Enchanting", who = "Mythrin'dir" }) end,
+      says = { "recipe" } },
+    new = { make = function() return R({ forAlt = "new", newChar = true, alts = {}, prof = "Leatherworking", who = "Telonis" }) end,
+      says = { "recipe", "new character" } },
+    mail = { make = function() return Alt("Rime", { mailed = "Rime" }) end, says = { "recipe", "in the mail" } },
+    sale = { make = function() return R({ forAlt = "sale", sale = true, alts = {}, prof = "Tailoring", who = "Elynna", margin = 9000 }) end,
+      says = { "recipe", "resell" } },
+    later = { make = function() return Alt("Rime", { later = true, req = 200 }) end, says = { "recipe", "for later" } },
+    looks = { make = function(i) return R({ look = true, prof = "Looks", recipe = "Look 136-" .. i, name = "Look 136-" .. i, who = "Gearsmith", itemID = 8100 + i, price = 500 }) end,
+      says = { "look" }, never = { "recipe" }, mine = true },
+  }
+  -- every kind the card has: a tab kind with rows and no sample fails here, so a new kind can't slip by
+  local kinds = {}
+  for _, t in ipairs(ns.CardTabs({})) do
+    if t.entries then
+      kinds[#kinds + 1] = t.kind
+      assert(SAMPLES[t.kind] or t.kind == "alt", "tab kind '" .. t.kind .. "' has no sample in the ISSUE 136 top line sweep: add one")
+    end
+  end
+  kinds[#kinds + 1] = "alt"   -- (alt tabs only appear with an alt's rows)
+  local checked = 0
+  for _, kind in ipairs(kinds) do
+    local s = SAMPLES[kind]
+    for _, count in ipairs({ 1, 3 }) do
+      -- "Other characters" only appears past three alts: those come first, then the kind's rows
+      local list, own = {}, {}
+      if kind == "others" then
+        for _, a in ipairs({ "Rime", "Nyx", "Bram" }) do for _ = 1, 5 do list[#list + 1] = Alt(a) end end
+        count = count + 1   -- (at least two alts past the limit, so they can differ)
+      end
+      for i = 1, count do local e = s.make(i); list[#list + 1] = e; own[e] = true end
+      local tabs = ns.CardTabs(list)
+      local tab
+      for _, t in ipairs(tabs) do
+        local ok = true
+        for _, e in ipairs(t.entries or {}) do if not own[e] then ok = false end end
+        if t.kind == kind and ok and (t.count or 0) > 0 then tab = t end
+      end
+      assert(tab and tab.count == count, kind .. ": its rows land under its own tab (" .. tostring(tab and tab.count) .. " of " .. count .. ")")
+      local where = kind .. " (" .. count .. ")"
+      -- the top line for that tab alone
+      local line = ns.TopAction({ tab })
+      assert(type(line) == "string" and line ~= "", where .. ": no top line")
+      for _, w in ipairs(s.says) do assert(line:find(w, 1, true), where .. ": the top line must say '" .. w .. "': " .. line) end
+      for _, w in ipairs(s.never or {}) do assert(not line:find(w, 1, true), where .. ": the top line must never say '" .. w .. "': " .. line) end
+      assert(not line:find("Looks recipe", 1, true), where .. ": " .. line)
+      -- it counts only what it names: the number in the line is the rows for that one person
+      local said = tonumber((" " .. line):match(" (%d+) "))
+      local top = tab.entries[1]
+      local same = 0
+      for _, e in ipairs(tab.entries) do
+        local ta, ea = top.alts and top.alts[1], e.alts and e.alts[1]
+        if e.who == top.who and e.prof == top.prof and (ta and ta.name) == (ea and ea.name) then same = same + 1 end
+      end
+      assert(said == same, where .. ": the line counts " .. tostring(said) .. " but " .. same .. " are what it names: " .. line)
+      if kind == "others" then
+        local name = top.alts[1].name
+        assert(line:find("for " .. name, 1, true), where .. ": names the character: " .. line)
+      end
+      -- on the card, when this kind is the only one there: the banner
+      if kind ~= "others" then
+        ns.ShowCard(list, "Stormwind City")
+        local c = ns._CardFrame()
+        local title, sub = c.title:GetText() or "", c.subtitle:GetText() or ""
+        assert(title:find("^Kaldares: "), where .. ": the title names you: " .. title)
+        assert(sub == line, where .. ": the banner shows the tab's top line: " .. sub)
+        if s.mine then
+          assert(not title:find("nothing for you", 1, true), where .. ": rows for you, and the title says nothing: " .. title)
+          local want = count == 1 and "Kaldares: 1 thing here" or ("Kaldares: " .. count .. " things here")
+          assert(title == want, where .. ": the title counts them: " .. title)
+        else
+          -- (rows for another character, a new one, resale or later: the line says who they're for)
+          assert(title == "Kaldares: nothing for you here", where .. ": " .. title)
+        end
+        local problems = FontMeasure.CardProblems(c)
+        assert(#problems == 0, where .. ": the banner fits:\n" .. table.concat(problems, "\n"))
+      end
+      checked = checked + 1
+    end
+  end
+  -- a kind TopAction doesn't know gets no line at all, never another kind's words
+  assert(ns.TopAction({ { kind = "unknown136", count = 1, entries = { R() } } }) == nil, "an unknown tab kind gets no top line")
+  ns.ShowCard({}, "Stormwind City")
+  ns.db.cardTabs, ns.db.compactCard, ns.me.name = savedTabs, savedCompact, savedName
+  print("ISSUE 136 PASSED (" .. #kinds .. " tab kinds, " .. checked .. " top lines)")
+end
+
 -- LOST SECOND VALUES (luacheck, Dec 21): "UnitClass and UnitClass(...)" keeps only the first value,
 -- so the class never reached the snapshot and the bug report showed no build or class
 do
