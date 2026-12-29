@@ -6145,6 +6145,21 @@ do
   local drawn = {}
   for _, r in ipairs(ns._Rows()) do if r.errand.look then drawn[r.errand.itemID] = r end end
   assert(drawn[a] and drawn[b], "the Looks tab shows them")
+  -- the banner speaks of looks, never recipes (Dec 29, from the posting picture: "4 Looks recipes
+  -- for later"), and the Looks header shows no skill number ("Looks 0")
+  local lookTab
+  for _, t in ipairs(ns.CardTabs(list)) do if t.kind == "looks" then lookTab = t end end
+  local line = ns.TopAction({ lookTab })
+  assert(line and line:find("look", 1, true) and not line:find("recipe", 1, true), "the banner line is about looks: " .. tostring(line))
+  local onlyLooks = {}
+  for _, x in ipairs(lookTab.entries) do onlyLooks[#onlyLooks + 1] = x end
+  ns.ShowCard(onlyLooks, "Looks town")
+  local cf = ns._CardFrame()
+  assert(not (cf.title._text or ""):find("nothing for you", 1, true), "looks here count in the title: " .. tostring(cf.title._text))
+  for _, r in ipairs(ns._Rows()) do if r.errand.look then drawn[r.errand.itemID] = r end end
+  ns.ShowCard(list, "Looks town")
+  for _, t in ipairs(ns._CardTabs()) do if t.key == "looks" then tab = t end end
+  tab.button:GetScript("OnClick")(tab.button)
   local problems = FontMeasure.CardProblems(ns._CardFrame())
   assert(#problems == 0, "the Looks tab fits:\n" .. table.concat(problems, "\n"))
   local way
@@ -6183,6 +6198,15 @@ do
   UnitClass, GetBuildInfo = saved[1], saved[2]
   ns.me.class = saved[3]
   print("LOST SECOND VALUES PASSED")
+end
+
+-- THE TOC VERSION IS A BARE NUMBER (Dec 29): "v0.10.30" made the release look for "## vv0.10.30".
+do
+  local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/OneMoreThing.toc"))
+  local v = f:read("*a"):match("## Version: ([^\r\n]*)")
+  f:close()
+  assert(v and v:match("^%d+%.%d+%.%d+$"), "## Version in OneMoreThing.toc must be a bare number like 0.10.30, not " .. tostring(v))
+  print("TOC VERSION PASSED (" .. v .. ")")
 end
 
 -- PRIVATE KIT FILES STAY PRIVATE (P2, Dec 24): a wildcard copy put three private PO kit files

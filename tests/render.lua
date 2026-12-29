@@ -458,6 +458,28 @@ local function Posting(ns)
       list = function() return Ready({
         Trainer(1458, 11994, { rank = 201, ready = false, levelAhead = 35, demoCollection = { 40, 118 } }),
       }) end },
+    { key = "new-look", file = "new-look-recipes", width = 420, zone = "Darnassus", hover = "Blue Linen Robe",
+      caption = "At the tailoring vendor: two patterns make robes with looks you haven't collected, and the card says new look.",
+      match = { "new look" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(4168, 6272, { rank = 95, demoNewLook = true, demoCollection = { 31, 118 } }),
+        Vendor(4168, 6275, { rank = 95, demoNewLook = true }),
+        Vendor(4168, 10311, { rank = 95, demoNewLook = false, demoCollection = { 31, 118 } }),
+      }) end },
+    { key = "vendor-looks", file = "new-vendor-looks", width = 420, zone = "Dun Morogh", tab = "looks", hover = "Tanned Leather Boots",
+      caption = "Kaldares in Kharanos with vendor looks on: leather she can wear with looks she hasn't collected, with the price. Click one for a waypoint.",
+      match = { "vendor looks", "Vendor looks", "Looks tab" }, whatsNew = true,
+      list = function()
+        local out = {}
+        for _, g in ipairs({ { 843, "Tanned Leather Boots", 970, 132592 }, { 844, "Tanned Leather Gloves", 648, 132939 },
+            { 845, "Tanned Leather Pants", 1303, 134706 }, { 846, "Tanned Leather Jerkin", 1307, 132760 } }) do
+          out[#out + 1] = Base({ kind = "vendor", look = true, itemID = g[1], recipe = g[2], name = g[2], prof = "Looks",
+            profIcon = "Interface\\Icons\\INV_Chest_Cloth_21", icon = g[4], quality = 1, who = "Raena Flinthammer",
+            mapID = 1426, x = 0.5633, y = 0.3030, cost = ns.Money(g[3]), copper = g[3], exactPrice = true,
+            ready = true, reqSure = true, builtIn = true, ignoreKey = "g" .. g[1] })
+        end
+        return out
+      end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
       caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
       match = { "capped", "raise it" }, whatsNew = true,

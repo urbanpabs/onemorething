@@ -139,6 +139,8 @@ ns.Locale.Register("enUS", {
     ["%s has %d %s recipes to resell"] = true,
     ["%s has 1 %s recipe for later"] = true,
     ["%s has %d %s recipes for later"] = true,
+    ["%s sells 1 look you haven't collected"] = true,
+    ["%s sells %d looks you haven't collected"] = true,
     ["Waypoint to %s"] = true,
     ["the Collections journal opens after the fight."] = true,
     ["the Collections journal isn't available here."] = true,

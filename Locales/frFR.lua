@@ -139,6 +139,8 @@ ns.Locale.Register("frFR", {
     ["%s has %d %s recipes to resell"] = "%s a %d recettes de %s à revendre",
     ["%s has 1 %s recipe for later"] = "%s a 1 recette de %s pour plus tard",
     ["%s has %d %s recipes for later"] = "%s a %d recettes de %s pour plus tard",
+    ["%s sells 1 look you haven't collected"] = "%s vend 1 apparence que vous n'avez pas encore",
+    ["%s sells %d looks you haven't collected"] = "%s vend %d apparences que vous n'avez pas encore",
     ["Waypoint to %s"] = "Point de passage vers %s",
     ["the Collections journal opens after the fight."] = "le journal des collections s'ouvrira après le combat.",
     ["the Collections journal isn't available here."] = "le journal des collections n'est pas disponible ici.",
