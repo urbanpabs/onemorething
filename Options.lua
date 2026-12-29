@@ -221,7 +221,7 @@ local SECTIONS = {
     { key = "popups", name = "Alerts", line = "When it pops up", icon = "Interface\\Icons\\INV_Misc_Horn_01",
         tip = "When the card pops up by itself.",
         controls = { "autoShow", "hideInCombat", "autoShowSoon", "autoShowGray",
-            "keepPill", "collapse", "key", "keyClear", "minimap", "chatNotes", "lookNew" } },
+            "keepPill", "collapse", "key", "keyClear", "minimap", "chatNotes", "lookNew", "lookSell" } },
     { key = "recipes", name = "Recipes", line = "What it tracks", icon = "Interface\\Icons\\INV_Scroll_03",
         tip = "Which recipes and trainers make it onto the card.",
         controls = { "vendors", "trainers", "drops", "zoneDrops", "ranks", "only", "showSoon", "soon", "soonSuffix", "showLow", "low",
@@ -393,6 +393,10 @@ local function BuildPanel()
     controls.lookNew = Saves(Checkbox(panel, "New looks on recipes",
         "A \"new look\" note on a recipe whose item has an appearance you haven't collected yet, from any item. Uses Can I Mog It when it's installed.",
         function() return db.lookNew end, function(v) db.lookNew = v end), "lookNew")
+    -- (issue #124) before you vendor, mail or disenchant gear with a look you haven't collected
+    controls.lookSell = Saves(Checkbox(panel, "Keep looks before I sell",
+        "At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes.",
+        function() return db.lookSell end, function(v) db.lookSell = v end), "lookSell")
 
     ---------------------------------------------------------------------------
     -- Recipes: what counts as something for you
@@ -600,6 +604,7 @@ local function BuildPanel()
         { "minimap", "Minimap button", "INV_Misc_Spyglass_01" },
         { "chatNotes", "Chat notes", "INV_Letter_15" },
         { "lookNew", "Transmog: new looks", "INV_Chest_Cloth_21" },
+        { "lookSell", "Transmog: before selling", "INV_Misc_Coin_03" },
         { "openAll", "Show all", "INV_Scroll_02" },
         { "vendors", "Vendors", "INV_Misc_Coin_01" },
         { "trainers", "Trainers", "INV_Misc_Book_09" },

@@ -8,6 +8,8 @@ C_AuctionHouse.GetOwnedAuctionInfo	SecretArguments=AllowedWhenUntainted
 C_Calendar.GetDayEvent	SecretArguments=AllowedWhenUntainted,SecretInChatMessagingLockdown=true
 C_Calendar.GetNumDayEvents	SecretArguments=AllowedWhenUntainted
 C_Calendar.OpenCalendar	none
+C_Container.GetContainerItemInfo	SecretArguments=AllowedWhenUntainted
+C_Container.GetContainerNumSlots	SecretArguments=AllowedWhenUntainted
 C_CurrencyInfo.GetCoinTextureString	SecretArguments=AllowedWhenUntainted
 C_CurrencyInfo.GetCurrencyInfo	SecretArguments=AllowedWhenUntainted
 C_DateAndTime.GetCurrentCalendarTime	none
@@ -34,6 +36,7 @@ C_MerchantFrame.GetItemInfo	SecretArguments=AllowedWhenUntainted
 C_QuestLog.IsQuestFlaggedCompleted	SecretArguments=AllowedWhenUntainted
 C_Reputation.GetFactionDataByID	SecretArguments=AllowedWhenUntainted
 C_SettingsUtil.OpenSettingsPanel	HasRestrictions=true,SecretArguments=AllowedWhenUntainted
+C_Spell.IsCurrentSpell	SecretArguments=AllowedWhenTainted
 C_SuperTrack.SetSuperTrackedUserWaypoint	SecretArguments=AllowedWhenUntainted
 C_Timer.After	SecretArguments=AllowedWhenUntainted
 C_Timer.NewTicker	SecretArguments=AllowedWhenUntainted
@@ -68,11 +71,13 @@ event:BAG_UPDATE_DELAYED	none
 event:BANKFRAME_OPENED	none
 event:CHAT_MSG_LOOT	none
 event:CHAT_MSG_SYSTEM	SecretInChatMessagingLockdown=true
+event:CURRENT_SPELL_CAST_CHANGED	none
 event:GET_ITEM_INFO_RECEIVED	none
 event:LEARNED_SPELL_IN_SKILL_LINE	none
 event:MAIL_FAILED	none
 event:MAIL_INBOX_UPDATE	none
 event:MAIL_SEND_SUCCESS	none
+event:MAIL_SHOW	none
 event:MERCHANT_SHOW	none
 event:MERCHANT_UPDATE	none
 event:OWNED_AUCTIONS_UPDATED	none

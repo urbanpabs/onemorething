@@ -215,4 +215,7 @@ ns.Locale.Register("enUS", {
     ["New looks on recipes"] = true,
     ["A \"new look\" note on a recipe whose item has an appearance you haven't collected yet, from any item. Uses Can I Mog It when it's installed."] = true,
     ["Transmog: new looks"] = true,
+    ["Keep looks before I sell"] = true,
+    ["At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes."] = true,
+    ["Transmog: before selling"] = true,
 })

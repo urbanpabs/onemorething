@@ -215,4 +215,7 @@ ns.Locale.Register("esES", {
     ["New looks on recipes"] = "Apariencias nuevas en recetas",
     ["A \"new look\" note on a recipe whose item has an appearance you haven't collected yet, from any item. Uses Can I Mog It when it's installed."] = "Una nota \"new look\" en una receta cuyo objeto tiene una apariencia que aún no has conseguido con ningún objeto. Usa Can I Mog It si está instalado.",
     ["Transmog: new looks"] = "Transfiguración: nuevas",
+    ["Keep looks before I sell"] = "Guardar apariencias antes de vender",
+    ["At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes."] = "En un vendedor, un buzón o con Desencantar listo: una línea en el chat con el equipo de tus bolsas cuya apariencia aún no tienes y que este personaje puede llevar. Equípalo una vez para conservar la apariencia. Necesita Notas en el chat.",
+    ["Transmog: before selling"] = "Transfig.: antes de vender",
 })
