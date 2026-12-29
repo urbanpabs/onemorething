@@ -194,14 +194,108 @@ function L.RowIsNew(e)
 end
 
 ---------------------------------------------------------------------------
+-- Before you sell (issue #124): at a vendor, a mailbox or with Disenchant ready, gear in your
+-- bags with a look you haven't collected, that this character can wear, gets one calm chat line:
+-- equip it once to keep the look. Once per item per session. We only read the bags: no equipping,
+-- selling or moving anything, ever, and nothing is drawn on bag buttons.
+---------------------------------------------------------------------------
+L.DISENCHANT = 13262
+local reminded = {}   -- [itemID] = true: told you this session
+L._reminded = reminded
+
+-- Can I Mog It marks these in your bags already, unless its bag icons are off; Better
+-- Appearance Forever always does. Then we say nothing.
+function L.BagsMarkedBy()
+    if CIMI() or Loaded("CanIMogIt") then
+        local opts = _G.CanIMogItOptions
+        local off = type(opts) == "table" and opts.showItemIconOverlay == false
+        if not off then return "Can I Mog It" end
+    end
+    for _, name in ipairs(L.BAG_MARKERS) do if Loaded(name) then return name end end
+end
+
+local function PlayerLevel()
+    local lvl = UnitLevel and Clean(UnitLevel("player"))
+    return type(lvl) == "number" and lvl or nil
+end
+
+-- Gear in the bags worth equipping once: { { id, link } }, each item once
+function L.BagLooks()
+    local out, seen = {}, {}
+    local numSlots = C_Container and C_Container.GetContainerNumSlots
+    local itemInfo = C_Container and C_Container.GetContainerItemInfo
+    if type(numSlots) ~= "function" or type(itemInfo) ~= "function" then return out end
+    local level = PlayerLevel()
+    for bag = 0, (Clean(_G.NUM_BAG_SLOTS) or 4) do
+        local ok, n = pcall(numSlots, bag)
+        n = ok and Clean(n)
+        for slot = 1, (type(n) == "number" and n or 0) do
+            local okInfo, info = pcall(itemInfo, bag, slot)
+            info = okInfo and Clean(info)
+            local id = type(info) == "table" and Clean(info.itemID)
+            local link = type(info) == "table" and Clean(info.hyperlink)
+            if type(id) == "number" and not seen[id] then
+                seen[id] = true
+                local item = type(link) == "string" and link or id
+                local need = L.LevelOf(item)
+                if L.IsNew(item) and L.CanCollect(item) == true and not (need and level and need > level) then
+                    out[#out + 1] = { id = id, link = type(link) == "string" and link or nil }
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- The reminder: one line, only for items not mentioned this session. Returns the line, or nil.
+function L.RemindBeforeSelling()
+    local db = ns.db
+    if not (db and db.lookSell) or db.chatNotes == false then return nil end
+    if L.BagsMarkedBy() then return nil end
+    local fresh = {}
+    for _, it in ipairs(L.BagLooks()) do
+        if not reminded[it.id] then reminded[it.id] = true; fresh[#fresh + 1] = it end
+    end
+    if #fresh == 0 then return nil end
+    local function Name(it) return it.link or ("item " .. it.id) end
+    local line
+    if #fresh == 1 then
+        line = Name(fresh[1]) .. ": equip it once to keep the look."
+    else
+        local names = {}
+        for i = 1, math.min(#fresh, 2) do names[#names + 1] = Name(fresh[i]) end
+        local more = #fresh - #names
+        line = table.concat(names, more > 0 and ", " or " and ")
+            .. (more > 0 and string.format(" and %d more", more) or "")
+            .. ": equip each once to keep its look."
+    end
+    if ns.Note then ns.Note(line) end
+    return line
+end
+
+local function Disenchanting()
+    local fn = C_Spell and C_Spell.IsCurrentSpell
+    if type(fn) ~= "function" then return false end
+    local ok, on = pcall(fn, L.DISENCHANT)
+    return ok and Clean(on) == true
+end
+
+---------------------------------------------------------------------------
 -- Events: a look you just collected comes off the card at once
 ---------------------------------------------------------------------------
 local frame = CreateFrame("Frame")
 L.frame = frame
-for _, e in ipairs({ "TRANSMOG_COLLECTION_UPDATED" }) do pcall(frame.RegisterEvent, frame, e) end
+for _, e in ipairs({ "TRANSMOG_COLLECTION_UPDATED", "MERCHANT_SHOW", "MAIL_SHOW", "CURRENT_SPELL_CAST_CHANGED" }) do
+    pcall(frame.RegisterEvent, frame, e)
+end
 L.handlers = {}
 function L.handlers.TRANSMOG_COLLECTION_UPDATED()
     if ns.RefreshCard then ns.RefreshCard() end
+end
+function L.handlers.MERCHANT_SHOW() L.RemindBeforeSelling() end
+function L.handlers.MAIL_SHOW() L.RemindBeforeSelling() end
+function L.handlers.CURRENT_SPELL_CAST_CHANGED()
+    if Disenchanting() then L.RemindBeforeSelling() end
 end
 frame:SetScript("OnEvent", function(_, event, ...)
     local fn = L.handlers[event]

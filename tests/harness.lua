@@ -5900,6 +5900,126 @@ do
   print("ISSUE 123 PASSED")
 end
 
+-- ISSUE 124 (Paula, Dec 29, transmog looks part 2): before you vendor, mail or disenchant gear
+-- whose look you haven't collected, one calm chat line: equip it once to keep the look. Only
+-- gear this character can wear, once per item per session, off with its switch or Chat notes,
+-- quiet when Can I Mog It (bag icons on) or Better Appearance Forever already marks the bags.
+-- Nothing protected: we only read the bags.
+do
+  local db, Lk = ns.db, ns.Looks
+  assert(db.lookSell == true, "Transmog: before you sell is on by default")
+  local items = {
+    [9001] = { loc = "INVTYPE_CHEST", app = 901, level = 20 },                     -- new, wearable
+    [9002] = { loc = "INVTYPE_LEGS", app = 902, level = 20 },                      -- collected
+    [9003] = { loc = "INVTYPE_HEAD", app = 903, level = 20, canCollect = false },  -- plate on a mage
+    [9004] = { loc = "INVTYPE_FEET", app = 904, level = 55 },                      -- level 55, you're 40
+    [9005] = { loc = "INVTYPE_FINGER", app = 905, level = 1 },                     -- a ring: no look
+  }
+  local known = { [902] = true }
+  local Restore = FakeLooks(items, known)
+  local bags = { [0] = { 9001, 9002, 9003 }, [1] = { 9004, 9005, 9001 } }
+  local savedContainer, savedSpell = C_Container, C_Spell
+  C_Container = {
+    GetContainerNumSlots = function(bag) return bags[bag] and #bags[bag] or 0 end,
+    GetContainerItemInfo = function(bag, slot)
+      local id = bags[bag] and bags[bag][slot]
+      if id then return { itemID = id, hyperlink = "|cffffffff|Hitem:" .. id .. "::::::::|h[Item " .. id .. "]|h|r" } end
+    end,
+  }
+  -- nothing protected anywhere in the path: these fail loudly if called
+  local guarded = {}
+  for _, name in ipairs({ "UseContainerItem", "PickupContainerItem", "EquipItemByName" }) do
+    guarded[name] = _G[name]
+    _G[name] = function() error(name .. " must never be called") end
+  end
+  local guardedC = {}
+  for _, name in ipairs({ "UseContainerItem", "PickupContainerItem" }) do C_Container[name] = function() error(name .. " must never be called") end; guardedC[#guardedC + 1] = name end
+  local said = {}
+  local savedAdd = DEFAULT_CHAT_FRAME.AddMessage
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  local function Fire(event) said = {}; Lk.frame._scripts.OnEvent(Lk.frame, event); return said end
+  local function Fresh() wipe(Lk._reminded) end
+  -- at a vendor: one line, for the new wearable look only (each item once, though it's in two bags)
+  Fresh()
+  local got = Fire("MERCHANT_SHOW")
+  assert(#got == 1, "one reminder at a vendor: " .. #got)
+  assert(got[1]:find("item:9001:", 1, true) and got[1]:find("equip it once to keep the look", 1, true), "names the item: " .. got[1])
+  for _, id in ipairs({ 9002, 9003, 9004, 9005 }) do assert(not got[1]:find("item:" .. id .. ":", 1, true), "not item " .. id .. ": " .. got[1]) end
+  -- the same item again this session: quiet, at a vendor or a mailbox
+  assert(#Fire("MERCHANT_SHOW") == 0 and #Fire("MAIL_SHOW") == 0, "same item twice in a session: one reminder")
+  -- a mailbox, fresh session
+  Fresh(); assert(#Fire("MAIL_SHOW") == 1, "a mailbox reminds too")
+  -- Disenchant ready: only when it's the current spell
+  C_Spell = { IsCurrentSpell = function(id) return id == Lk.DISENCHANT end }
+  Fresh(); assert(#Fire("CURRENT_SPELL_CAST_CHANGED") == 1, "Disenchant ready: the reminder")
+  C_Spell = { IsCurrentSpell = function() return false end }
+  Fresh(); assert(#Fire("CURRENT_SPELL_CAST_CHANGED") == 0, "another spell: nothing")
+  C_Spell = nil
+  Fresh(); assert(#Fire("CURRENT_SPELL_CAST_CHANGED") == 0, "no spell API: nothing, no error")
+  -- collected: none; can't wear, too high a level: none
+  known[901] = true
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "everything collected: nothing")
+  known[901] = nil
+  items[9001].canCollect = false
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "can't wear it: nothing")
+  items[9001].canCollect = nil
+  items[9001].level = 41
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "a level above yours: nothing")
+  items[9001].level = 20
+  -- two new looks: still one line
+  items[9002].app, known[902] = 906, nil
+  Fresh(); got = Fire("MERCHANT_SHOW")
+  assert(#got == 1 and got[1]:find("item:9001:", 1, true) and got[1]:find("item:9002:", 1, true) and got[1]:find("equip each once", 1, true),
+    "two new looks: one line naming both: " .. tostring(got[1]))
+  items[9002].app, known[902] = 902, true
+  -- the switches: its own, and Chat notes
+  db.lookSell = false
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "Transmog: before you sell off: nothing")
+  db.lookSell = true
+  db.chatNotes = false
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "Chat notes off: nothing")
+  db.chatNotes = true
+  -- Can I Mog It marks bags: we step aside; its bag icons off: we remind, with its answer
+  _G.CanIMogIt = { PlayerKnowsTransmog = function() return false end }
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "Can I Mog It's bag icons on: nothing from us")
+  _G.CanIMogItOptions = { showItemIconOverlay = false }
+  Fresh(); got = Fire("MERCHANT_SHOW")
+  assert(#got == 1 and got[1]:find("item:9002:", 1, true), "icons off: we remind, and Can I Mog It's answer wins (9002 new to it): " .. tostring(got[1]))
+  _G.CanIMogIt, _G.CanIMogItOptions = nil, nil
+  -- Better Appearance Forever marks bags: step aside
+  local savedAddOns = C_AddOns
+  C_AddOns = setmetatable({ IsAddOnLoaded = function(n) return n == Lk.BAG_MARKERS[1] end }, { __index = savedAddOns })
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "Better Appearance Forever installed: nothing from us")
+  C_AddOns = savedAddOns
+  -- the game can't answer: no bag API, no transmog API, broken bags: nothing, no error
+  local cc = C_Container
+  C_Container = nil
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "no bag API: nothing")
+  C_Container = { GetContainerNumSlots = function() error("broken") end, GetContainerItemInfo = cc.GetContainerItemInfo }
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "broken bag API: nothing")
+  C_Container = cc
+  local tc = C_TransmogCollection
+  C_TransmogCollection = nil
+  Fresh(); assert(#Fire("MERCHANT_SHOW") == 0, "no transmog API: nothing")
+  C_TransmogCollection = tc
+  -- the feature's code never names a call that equips, sells or moves an item
+  local src = io.open(ROOT .. "Looks.lua"):read("*a")
+  for _, name in ipairs({ "UseContainerItem", "PickupContainerItem", "EquipItemByName", "EquipItem", "PickupItem", "SellCursorItem" }) do
+    assert(not src:find(name, 1, true), "Looks.lua never calls " .. name)
+  end
+  assert(Lk.SLOTS and not src:find("ContainerFrame", 1, true), "never touches bag buttons or container frames")
+  -- under Alerts
+  local where
+  for _, sec in ipairs(ns.SETTINGS_SECTIONS) do for _, c in ipairs(sec.controls) do if c == "lookSell" then where = sec.key end end end
+  assert(where == "popups", "Transmog: before you sell lives under Alerts")
+  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
+  for name, fn in pairs(guarded) do _G[name] = fn end
+  C_Container, C_Spell = savedContainer, savedSpell
+  Fresh()
+  Restore()
+  print("ISSUE 124 PASSED")
+end
+
 -- LOST SECOND VALUES (luacheck, Dec 21): "UnitClass and UnitClass(...)" keeps only the first value,
 -- so the class never reached the snapshot and the bug report showed no build or class
 do

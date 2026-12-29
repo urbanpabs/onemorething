@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Recipes now say "new look" when the item they make has an appearance you haven't collected yet, from any item. Rings, necks, trinkets and bags never do, and when the game can't tell yet, nothing shows. Uses Can I Mog It's answer when you have it installed. Turn it off with Transmog: new looks, in Alerts (thanks, Paula).
+- At a vendor, a mailbox or with Disenchant ready, one chat line names gear in your bags with a look you haven't collected that this character can wear: equip it once to keep the look. Once per item each session, and nothing is equipped, sold or moved for you. Quiet when Can I Mog It or Better Appearance Forever already marks your bags. Turn it off with Transmog: before selling, in Alerts, or with Chat notes (thanks, Paula).
 
 ## v0.10.29
 

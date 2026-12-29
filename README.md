@@ -32,7 +32,8 @@ Polestar Guides or TomTom are used if installed, otherwise the game's own map pi
   only on a recent price, never when your own last auctions of it expired unsold, and never
   "buy more" when you already have some.
 - **A small gem** on recipes only one vendor on your side sells, in limited stock.
-- **New looks:** a "new look" note on recipes whose item has an appearance you haven't collected.
+- **New looks:** a "new look" note on recipes whose item has an appearance you haven't collected,
+  and a reminder before you sell, mail or disenchant gear with one: equip it once to keep the look.
 - **How much of each profession you've collected**, on each heading ("42 of 118").
 - **Holiday vendors and quests** only while the holiday is on (Winter Veil, the Darkmoon Faire,
   the Lunar Festival and the rest, by the game's calendar).
