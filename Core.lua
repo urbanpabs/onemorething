@@ -41,6 +41,7 @@ local DEFAULTS = {
     keepPill = true,        -- leave the small reminder after the card closes
     lookNew = true,         -- a "new look" note on recipe rows whose item has a look you haven't collected (issue #123)
     lookSell = true,        -- ...and before you sell, mail or disenchant gear with one: equip it once (issue #124)
+    lookVendor = false,     -- ...and vendors here selling gear with one, on the card (issue #125; off until players have tried it)
     chatNotes = true,       -- short notes in the chat on their own (Kal66, Dec 20); commands always answer
     openAll = false,        -- the card opens on its whole list, scrolling (CookieCurse, Dec 20)
     hideInCombat = true,
@@ -1955,6 +1956,10 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if (a.req or 0) ~= (b.req or 0) then return (a.req or 0) > (b.req or 0) end
         return (a.name or "") < (b.name or "")
     end)
+    -- vendor gear here with a look you haven't collected (issue #125): after every recipe
+    if ns.Looks and ns.Looks.VendorRows then
+        for _, e in ipairs(ns.Looks.VendorRows(mapID, Here, FactionOK, SeedSpot)) do list[#list + 1] = e end
+    end
     return list
 end
 
@@ -2284,7 +2289,7 @@ end
 
 -- Does this row deserve popping the card up by itself? (Mailed ones are waiting on your alt.)
 function ns.WorthPopping(errand)
-    if errand.mailed or errand.later or errand.zoneDrop then return false end
+    if errand.mailed or errand.later or errand.zoneDrop or errand.look then return false end
     local skillUp = db.autoShowGray or errand.pinned or ns.SkillColor(errand) ~= "gray"
     return skillUp and (errand.ready or (errand.forAlt and not errand.blockedBy) or db.autoShowSoon) and true or false
 end

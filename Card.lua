@@ -1258,6 +1258,7 @@ local TAB_ICON = {
     mail = "Interface\\Icons\\INV_Letter_15",
     sale = "Interface\\Icons\\INV_Misc_Coin_02",
     later = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    looks = "Interface\\Icons\\INV_Chest_Cloth_21",   -- vendor looks in town (issue #125)
     collections = "Interface\\Icons\\INV_Misc_Book_09",
     settings = "Interface\\Icons\\INV_Misc_Gear_01",
 }
@@ -1266,7 +1267,7 @@ ns.TAB_ICON = TAB_ICON   -- (the settings page's Selling section wears the same 
 -- Which settings section a card tab's right-click opens (issue #85, Paula: "consistent as users
 -- navigate"): your and your characters' tabs open Characters, the coins open Selling.
 local TAB_SECTION = { me = "characters", alt = "characters", others = "characters", new = "characters",
-    later = "characters", sale = "selling", mail = "recipes", collections = "look" }
+    later = "characters", sale = "selling", mail = "recipes", collections = "look", looks = "look" }
 function ns.TabSection(kind) return TAB_SECTION[kind] end
 
 -- One row of icons, built once and used in both places (issue #85): the card's tabs and the settings
@@ -1331,6 +1332,7 @@ end
 -- Which tab a row belongs to: "me", "alt" (with the character's key and name), "new", "mail",
 -- "sale" or "later". The same order the card's sections use, with the mail first.
 function ns.TabOf(e)
+    if e.look then return "looks" end
     if e.mailed or e.kind == "mail" then return "mail" end
     if e.later then return "later" end
     if e.sale then return "sale" end
@@ -1362,6 +1364,7 @@ function ns.CardTabs(list)
         mail = { key = "mail", kind = "mail", name = T("In the mail"), icon = TAB_ICON.mail, entries = {} },
         sale = { key = "sale", kind = "sale", name = T("Auctions"), icon = TAB_ICON.sale, entries = {} },
         later = { key = "later", kind = "later", name = T("Later"), icon = TAB_ICON.later, entries = {} },
+        looks = { key = "looks", kind = "looks", name = T("Looks"), icon = TAB_ICON.looks, entries = {} },
     }
     for _, e in ipairs(list or {}) do
         local kind, charKey, name = ns.TabOf(e)
@@ -1397,7 +1400,7 @@ function ns.CardTabs(list)
     tabs[1] = me
     for i = 1, math.min(#alts, MAX_ALT_TABS) do tabs[#tabs + 1] = alts[i] end
     tabs[#tabs + 1] = others
-    for _, k in ipairs({ "new", "mail", "sale", "later" }) do tabs[#tabs + 1] = bucket[k] end
+    for _, k in ipairs({ "new", "mail", "sale", "later", "looks" }) do tabs[#tabs + 1] = bucket[k] end
     tabs[#tabs + 1] = { key = "collections", kind = "collections", name = T("Collections"), icon = TAB_ICON.collections, always = true }
     tabs[#tabs + 1] = { key = "settings", kind = "settings", name = T("Settings"), icon = TAB_ICON.settings, always = true }
     for _, t in ipairs(tabs) do
@@ -1416,6 +1419,7 @@ function ns.CardTabs(list)
         elseif t.kind == "mail" then t.tip = N(n, "1 recipe in the mail, waiting to be learned", "%d recipes in the mail, waiting to be learned")
         elseif t.kind == "sale" then t.tip = N(n, "1 recipe to buy here and resell", "%d recipes to buy here and resell")
         elseif t.kind == "later" then t.tip = N(n, "1 recipe your characters can learn after a few more skill points", "%d recipes your characters can learn after a few more skill points")
+        elseif t.kind == "looks" then t.tip = N(n, "1 look you haven't collected, sold here", "%d looks you haven't collected, sold here")
         elseif t.kind == "collections" then t.tip = T("What you haven't collected yet, in the game's Collections journal")
         else t.tip = T("One More Thing's settings") end
     end

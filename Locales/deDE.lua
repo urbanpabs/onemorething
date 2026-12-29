@@ -218,4 +218,10 @@ ns.Locale.Register("deDE", {
     ["Keep looks before I sell"] = "Looks vor dem Verkaufen behalten",
     ["At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes."] = "Beim Händler, am Briefkasten oder mit Entzaubern bereit: eine Chatzeile mit Ausrüstung in deinen Taschen, deren Aussehen du noch nicht gesammelt hast und die dieser Charakter tragen kann. Leg sie einmal an, um das Aussehen zu behalten. Braucht Chatnotizen.",
     ["Transmog: before selling"] = "Transmog: vor dem Verkauf",
+    ["Vendor looks in town"] = "Händler-Looks in der Stadt",
+    ["Vendors where you are that sell gear with a look you haven't collected and can wear, with the price, on the card's Looks tab. Click one for a waypoint. Only what players have seen for sale in Forever."] = "Händler in deiner Nähe, die Ausrüstung mit einem Aussehen verkaufen, das du noch nicht gesammelt hast und tragen kannst, mit dem Preis, im Reiter Looks der Karte. Klick für einen Wegpunkt. Nur was Spieler in Forever im Verkauf gesehen haben.",
+    ["Transmog: vendor looks"] = "Transmog: Händler",
+    ["Looks"] = "Looks",
+    ["1 look you haven't collected, sold here"] = "1 Aussehen, das du noch nicht hast, wird hier verkauft",
+    ["%d looks you haven't collected, sold here"] = "%d Looks, die du noch nicht hast, werden hier verkauft",
 })
