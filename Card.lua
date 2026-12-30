@@ -513,8 +513,10 @@ local function GetRow(index)
                     who, e.prof or "", e.learnAt, e.rank or 0, hex, key, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
             elseif key then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
-                tt:AddLine(string.format("|cff%s%s|r at your skill (%d).  Orange until %d, yellow until %d, green until %d.",
-                    hex, key:gsub("^%l", string.upper), e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+                -- an alt's row: whose skill it is (the picture review, issue #155)
+                local alt = e.forAlt and not e.newChar and not e.sale and e.alts and e.alts[1] and e.alts[1].name
+                tt:AddLine(string.format("|cff%s%s|r at %s skill (%d).  Orange until %d, yellow until %d, green until %d.",
+                    hex, key:gsub("^%l", string.upper), alt and (alt .. "'s") or "your", e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
             end
             if e.cost and not e.exactPrice then
                 tt:AddLine("~ list price from the game files; this vendor may charge less.", 0.9, 0.7, 0.3, true)
@@ -851,10 +853,11 @@ local function SubLine(e)
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
     elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end
+    -- who the food or potion suits (issue #155): before the binding, so a long row cuts "BoE"
+    -- first; pale gold, apart from the skill colors' green
+    if e.suits then parts[#parts + 1] = "|cffffd27f" .. e.suits .. "|r" end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
-    -- who the food or potion suits (issue #155)
-    if e.suits then parts[#parts + 1] = "|cff80ff80" .. e.suits .. "|r" end
     -- also worth reselling: said on the row that won
     if ns.WorthNoting(e.resale) and ns.Money then
         parts[#parts + 1] = "|cff80ff80or resell: make " .. (e.resaleAbout and ("~" .. (ns.Money(ns.About(e.resale)) or "")) or (ns.Money(e.resale) or "")) .. "|r"

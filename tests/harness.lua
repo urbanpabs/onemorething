@@ -6789,6 +6789,19 @@ do
   local sub = ns._SubLine(mud)
   assert(sub:find("attack power: good for Aeriis (rogue)", 1, true), "on the row: " .. sub)
   assert(not rows["Brilliant Smallfish"].suits, "a recipe whose item names no stat: no note")
+  -- (the picture review) the note comes before the binding, so a long row cuts "BoE" first
+  local at, boe = sub:find("attack power", 1, true), sub:find("BoE", 1, true)
+  assert(at and (not boe or at < boe), "the note before BoE: " .. sub)
+  -- (the picture review) an alt's row says whose skill its color is at, never "your skill"
+  aeriis.profs.Cooking.rank = 60
+  local fish = At()["Brilliant Smallfish"]
+  local tt = FakeTooltip({ items = { [6325] = { "Recipe: Brilliant Smallfish" } } })
+  ns.ShowCard({ fish }, "Elwynn Forest")
+  local row = HoverRow("Brilliant Smallfish")
+  local text = tt.Text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  assert(text:find("at Aeriis's skill (60)", 1, true) and not text:find("your skill", 1, true), "whose skill: " .. text)
+  row:GetScript("OnLeave")(row); tt.Restore(); ns.HideAll()
+  aeriis.profs.Cooking.rank = 3
   -- a fighter of yours too, and many: "you" first, three names at most
   mine.class = "WARRIOR"
   assert(At()["Longjaw Mud Snapper"].suits == "attack power: good for you (warrior), Aeriis (rogue)", "you first")
