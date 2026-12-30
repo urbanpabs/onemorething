@@ -1642,7 +1642,11 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local only = db.markOnly and kind == "vendor" and ns.OnlySeller(entry.itemID) or nil
         if not starred and not only and req > prof.rank + (db.showSoon and db.soonWindow or 0) then return end
         if not starred and (db.lowWindow or -1) >= 0 and req < prof.rank - db.lowWindow then return end
-        local hideForLevel, levelUnsure, levelAhead = LevelGate(entry, level, builtIn)
+        -- a book asks the level the game says for it, like a trainer's rank (found by the property
+        -- tests, issue #144: the Expert Cookbook was "Available now" at level 12, and it asks 20)
+        local gateBy = entry
+        if bookCap then gateBy = { level = ns.ItemMinLevel(entry.itemID), levelSure = true } end
+        local hideForLevel, levelUnsure, levelAhead = LevelGate(gateBy, level, builtIn)
         if hideForLevel then return end
         local blockedBy = ns.MissingRequirement(entry)
         local makes = kind == "trainer" and ns.TrainerMakes(entry) or nil

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A book that raises a skill cap, like the Expert Cookbook, no longer shows as available now before you reach the level it asks. Two levels short it says the level, the same as a trainer's rank. Found by the property tests, which now check the card's rules for 2,000 made-up characters on every test run.
 - New switch in Interface, on to start: Calm counts. On your own computer only, One More Thing counts how often the card pops up on its own, how often you close it within 2 seconds, and how often you click a row, per character, over the last 7 days. The numbers show only in Report a bug, under "Calm", so reports tell us whether the card is calm or noisy. Nothing is ever sent anywhere, and turning it off forgets the counts (thanks, Paula).
 - The card's top line for Other characters now counts only the recipes for the character it names. Before, it could say "2 Enchanting recipes for Ash" when one of them was for Cole (thanks, Paula).
 
