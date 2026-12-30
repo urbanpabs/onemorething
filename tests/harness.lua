@@ -6610,6 +6610,30 @@ do
   print("ISSUE 145 TRIPWIRES AND EVAL PASSED")
 end
 
+-- ISSUE 143: PICTURES BEFORE MERGE (Dec 30). tools/qa_pictures.sh draws the card states a change
+-- touches and AGENTS.md has the review step: a fresh agent, the pictures, principles.md, and
+-- incidents found by eye. The script decides what touches the card from the TOC's own file list,
+-- so a new file the addon loads is always covered.
+do
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local sh, py, agents = read("tools/qa_pictures.sh"), read("tools/qa_pictures.py"), read("AGENTS.md")
+  assert(sh:find("OneMoreThing.toc", 1, true) and sh:find("OMT_RENDER", 1, true) and sh:find("qa_pictures.py pick", 1, true),
+    "qa_pictures.sh reads the TOC's files and renders the harness's card states")
+  for _, path in ipairs({ "Media/*", "data/*", "tools/make_data.lua", "tests/render.lua", "tests/cardtext.lua" }) do
+    assert(sh:find(path, 1, true), "qa_pictures.sh counts " .. path .. " as touching the card")
+  end
+  assert(py:find("def settings", 1, true) and py:find("DEFAULTS", 1, true), "qa_pictures.py warns about new settings with no picture")
+  for _, words in ipairs({ "tools/qa_pictures.sh", "fresh subagent", "docs/principles.md", '"found":"eye"', "review.html" }) do
+    assert(agents:find(words, 1, true), "AGENTS.md's review step names " .. words)
+  end
+  print("ISSUE 143 PICTURES BEFORE MERGE PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
