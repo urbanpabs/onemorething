@@ -505,7 +505,13 @@ local function GetRow(index)
                 end
             end
             local key, hex = ns.SkillColor(e)
-            if key then
+            if key and e.learnAt then
+                -- bought ahead (issue #154): when they can learn it, and its color then
+                local mid = math.floor((e.yellowAt + e.grayAt) / 2)
+                local who = e.alts and e.alts[1] and e.alts[1].name or e.forAlt or ""
+                tt:AddLine(string.format("%s can learn it at %s %d (has %d), |cff%s%s|r there.  Orange until %d, yellow until %d, green until %d.",
+                    who, e.prof or "", e.learnAt, e.rank or 0, hex, key, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+            elseif key then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
                 tt:AddLine(string.format("|cff%s%s|r at your skill (%d).  Orange until %d, yellow until %d, green until %d.",
                     hex, key:gsub("^%l", string.upper), e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)

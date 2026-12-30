@@ -2013,7 +2013,8 @@ local SKILL_COLORS = {
 function ns.SkillColor(errand)
     local y, g = errand.yellowAt, errand.grayAt
     if not (y and g and g > 0) then return nil end
-    local rank = errand.rank or 0
+    -- bought ahead for an alt (issue #154): its color when they can learn it, not at today's skill
+    local rank = math.max(errand.rank or 0, errand.learnAt or 0)
     local key
     if rank < y then key = "orange"
     elseif rank < math.floor((y + g) / 2) then key = "yellow"

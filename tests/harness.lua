@@ -6702,6 +6702,13 @@ do
   assert(sub:find("for Aeriis, learn at 50", 1, true), "says the skill it needs: " .. sub)
   assert(sub:find(mud.cost, 1, true), "and the price now: " .. sub)
   assert(ns.WorthPopping(mud), "something to do here, like any alt row")
+  -- its color is the one Aeriis will see at 50, and the tooltip says when, never "at your skill (3)"
+  local tt = FakeTooltip({ items = { [6328] = { "Recipe: Longjaw Mud Snapper" } } })
+  ns.ShowCard({ mud }, "Elwynn Forest")
+  local row = HoverRow("Longjaw Mud Snapper")
+  assert(tt.Text():find("Aeriis can learn it at Cooking 50 (has 3)", 1, true), "the tooltip says when: " .. tt.Text())
+  assert(not tt.Text():find("at your skill", 1, true), "not her color today: " .. tt.Text())
+  row:GetScript("OnLeave")(row); tt.Restore(); ns.HideAll()
   -- the banner counts it with the Brilliant Smallfish Aeriis can learn now
   assert(rows["Brilliant Smallfish"] and not rows["Brilliant Smallfish"].later, "Brilliant Smallfish, for Aeriis now")
   ns.db.cardTabs = true
