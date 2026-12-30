@@ -6634,6 +6634,42 @@ do
   print("ISSUE 143 PICTURES BEFORE MERGE PASSED")
 end
 
+-- ISSUE 151 (Paula, Dec 30, with Rime: "aeriis doesn't have an image on the card?"): the "A new
+-- character" tab wore the same grey silhouette as a character whose race we don't know, so it read
+-- as a portrait that failed to load. The class of miss: one icon meaning two things. Every card tab
+-- icon is its own, and none is a character's portrait, class icon or the portrait fallback.
+do
+  local RACES = { "Human", "Dwarf", "Gnome", "NightElf", "Orc", "Tauren", "Troll", "Scourge", "Undead",
+    "BloodElf", "Draenei", "Skyborne", "" }
+  local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+  local portraits = { [ns.PORTRAIT_FALLBACK] = "the portrait fallback" }
+  for _, race in ipairs(RACES) do
+    for _, sex in ipairs({ 2, 3, nil }) do
+      for _, class in ipairs(CLASSES) do
+        local icon = ns.PortraitIcon({ race = race, sex = sex, class = class })
+        portraits[icon] = portraits[icon] or (race .. " " .. tostring(sex) .. " " .. class)
+      end
+    end
+  end
+  local new = ns.TAB_ICON.new
+  assert(new ~= ns.PORTRAIT_FALLBACK, "the new-character tab and the portrait fallback differ")
+  assert(not new:find("GroupLooking", 1, true) and not new:find("Achievement_Character_", 1, true)
+    and not new:find("ClassIcon_", 1, true), "the new-character tab is no silhouette or portrait: " .. new)
+  local seen = {}
+  for kind, icon in pairs(ns.TAB_ICON) do
+    assert(not portraits[icon], kind .. " tab wears " .. tostring(portraits[icon]) .. "'s portrait: " .. icon)
+    assert(not seen[icon], kind .. " and " .. tostring(seen[icon]) .. " tabs share an icon: " .. icon)
+    seen[icon] = kind
+  end
+  -- Skyborne: Forever's client has no Skyborne portrait art (Gethe/wow-ui-textures, branch forever),
+  -- so a Skyborne character gets their class icon, never the silhouette
+  for _, sex in ipairs({ 2, 3 }) do
+    assert(ns.PortraitIcon({ race = "Skyborne", sex = sex, class = "HUNTER" }) == "Interface\\Icons\\ClassIcon_Hunter",
+      "a Skyborne hunter: the hunter icon")
+  end
+  print("ISSUE 151 NEW CHARACTER TAB PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

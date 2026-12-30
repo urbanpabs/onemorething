@@ -624,7 +624,7 @@ local function BuildPanel()
         { "showSoon", "Coming soon", "INV_Misc_PocketWatch_02" },
         { "showLow", "Gray recipes", "INV_Scroll_03" },
         { "alts", "Alts", "INV_Misc_GroupNeedMore" },
-        { "forNew", "New character", "INV_Misc_GroupLooking" },
+        { "forNew", "New character", "Spell_ChargePositive" },
         { "margin", "Flip profit", "INV_Misc_Coin_02" },
         { "forSale", "Worth selling", "INV_Misc_Bag_11" },
         { "resaleCheck", "Price check", "INV_Misc_Spyglass_02" },

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The card's "A new character" tab now shows a plus instead of a grey silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).
+
 ## v0.10.32
 
 - A book that raises a skill cap, like the Expert Cookbook, no longer shows as available now before you reach the level it asks. Two levels short it says the level, the same as a trainer's rank. Found by the property tests, which now check the card's rules for 2,000 made-up characters on every test run.
