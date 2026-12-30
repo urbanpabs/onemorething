@@ -7,7 +7,9 @@
 --   3. one row per recipe on the card;
 --   4. no row promises what the data marks unsure (it says "may need" or "~" instead);
 --   5. every row fits (the font-measured check, FontMeasure.CardProblems);
---   6. holiday rows only while the calendar has the holiday.
+--   6. holiday rows only while the calendar has the holiday;
+--   7. a recipe sold here that an alt can learn within 100 skill points (mailable, not limited stock)
+--      is on the alt's tab with "learn at N", never only under Later (issue #154).
 -- The truth each rule checks against comes from the data and the fake game here, never from the
 -- addon's own answer (Forever's rank levels are written out below, as the game asks them).
 --
@@ -371,6 +373,59 @@ for i = (ONLY or 1), (ONLY or COUNT) do
     failures[#failures + 1] = Describe(c) .. "\n    " .. table.concat(broke, "\n    ", 1, math.min(#broke, 6))
   end
 end
+-- 7. (issue #154) a recipe sold here that an alt can learn within 100 skill points, mailable and not
+-- limited stock, is on that alt's tab with "learn at N", never only under Later; and nothing farther
+-- off, or limited, says "learn at". A second pass: each character gets one alt, by its own seed.
+local altStats = { checked = 0, buyAhead = 0, later = 0 }
+do
+  local savedAlt = { db.chars, db.altRecipes, db.buyAhead, db.laterAhead, ns.BindType, me.faction }
+  db.altRecipes, db.buyAhead, db.laterAhead = true, true, ns.LATER_ALL
+  ns.BindType = function() return "equip" end   -- the game knows every item, and each can be mailed
+  local vendorPlaces = {}
+  for _, p in ipairs(places) do if p.kind == "vendor" then vendorPlaces[#vendorPlaces + 1] = p end end
+  local ALT_COUNT = ONLY and 1 or math.max(1, math.floor(COUNT / 4))
+  for i = (ONLY or 1), (ONLY or ALT_COUNT) do
+    local c = MakeCharacter(i)
+    local R = Random(SEED * 7919 + i)
+    local p = R.pick(vendorPlaces)
+    c.place, c.mapID, c.x, c.y = p, p.mapID, p.x, p.y
+    local here = RecipesAt(p, setmetatable({}, { __index = function() return true end }))
+    local prof = #here > 0 and R.pick(here).prof or "Cooking"
+    local alt = { name = "Propalt", class = R.pick(CLASSES), profs = { [prof] = { rank = R.int(1, 300), max = 300 } },
+      knownProf = { [prof] = true }, known = {}, knownIDs = {} }
+    Enter(c)
+    me.faction = nil
+    db.chars = { [ns.charKey] = me, ["Propalt-Prop"] = alt }
+    local broke = {}
+    for _, e in ipairs(ns.Errands(c.mapID, ZONE, c.x, c.y)) do
+      local npc = SeedID(e.npcKey, "npc")
+      if e.forAlt == "Propalt" and e.kind == "vendor" and npc and S.vendors[npc] and not e.blockedBy then
+        for _, r in ipairs(S.vendors[npc][4]) do
+          if r[1] == e.itemID then
+            local gap, limited = (r[3] or 0) - alt.profs[prof].rank, r[5] == 1
+            local should = gap > 0 and gap <= 100 and not limited
+            local sub = Plain(ns._SubLine(e))
+            altStats.checked = altStats.checked + 1
+            if e.learnAt then altStats.buyAhead = altStats.buyAhead + 1 elseif e.later then altStats.later = altStats.later + 1 end
+            if should and (e.later or e.learnAt ~= r[3] or not sub:find("learn at " .. r[3], 1, true)) then
+              broke[#broke + 1] = string.format("rule 7 (%s %s): %d points off, sold here, not limited, but %s: %s", prof, tostring(e.recipe), gap,
+                e.later and "only under Later" or "no learn at", sub)
+            elseif e.learnAt and not should then
+              broke[#broke + 1] = string.format("rule 7 (%s %s): says learn at %s, %d points off%s", prof, tostring(e.recipe),
+                tostring(e.learnAt), gap, limited and ", limited stock" or "")
+            end
+          end
+        end
+      end
+    end
+    if #broke > 0 and #failures < 5 then
+      failures[#failures + 1] = Describe(c) .. string.format("; alt Propalt %s %d", prof, alt.profs[prof].rank)
+        .. "\n    " .. table.concat(broke, "\n    ", 1, math.min(#broke, 6))
+    end
+  end
+  db.chars, db.altRecipes, db.buyAhead, db.laterAhead, ns.BindType, me.faction = unpack(savedAlt, 1, 6)
+end
+
 ns.HideAll()
 ns.Professions, UnitLevel, UnitFactionGroup, UnitClass, MAPID, ZONE, PX, PY, me.knownProf, me.known, me.knownIDs,
   C_DateAndTime, C_Calendar, C_Item, C_TooltipInfo, db.trainers, db.vendors, db.ignored, db.pins, db.profOff, db.lowWindow,
@@ -385,6 +440,10 @@ if not ONLY and COUNT >= 2000 then
   assert(stats.ranks > 200 and stats.heldRanks > 50 and stats.knownTried > 500 and stats.holidayRows > 0 and stats.unsure > 200,
     "the characters reach every rule: " .. stats.ranks .. " rank rows, " .. stats.heldRanks .. " held back, " .. stats.knownTried
     .. " known recipes, " .. stats.holidayRows .. " holiday rows, " .. stats.unsure .. " unsure facts")
+  assert(altStats.buyAhead > 50 and altStats.later > 50, "rule 7 reaches both sides: " .. altStats.buyAhead
+    .. " bought ahead, " .. altStats.later .. " under Later")
 end
+print(string.format("PROPERTY RULE 7 (buy ahead for alts): %d alt rows checked, %d on the alt's tab, %d under Later",
+  altStats.checked, altStats.buyAhead, altStats.later))
 print(string.format("PROPERTY TESTS PASSED: seed %d, %d characters, %d rows (%d ranks, %d held back, %d holiday, %d unsure facts), %d known recipes kept off, %d cards measured, %.1fs",
   SEED, ONLY and 1 or COUNT, stats.rows, stats.ranks, stats.heldRanks, stats.holidayRows, stats.unsure, stats.knownTried, fitted, os.clock() - started))

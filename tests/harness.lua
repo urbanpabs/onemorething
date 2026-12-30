@@ -6670,6 +6670,80 @@ do
   print("ISSUE 151 NEW CHARACTER TAB PASSED")
 end
 
+-- ISSUE 154 (Paula, Dec 30, at Tharynn Bouden outside Goldshire with Rime: "wasn't notified there
+-- was some cooking recipes that my alt would want"): Recipe: Longjaw Mud Snapper needs Cooking 50,
+-- Aeriis has 3, so it went under Later, which starts folded, and the banner never said it. The
+-- class of miss: something to buy here for an alt, hidden under "later". A vendor recipe sold here
+-- that an alt can learn within ns.BUY_AHEAD (100) skill points, mailable and not limited stock, goes
+-- on that alt's tab with "learn at N" and the price, and the banner counts it. Drops, quests,
+-- limited stock, soulbound, unknown binding and recipes far off stay under Later. Setting buyAhead.
+do
+  local savedChars, savedProfs, savedBind, savedAhead, savedTabs = ns.db.chars, ns.Professions, ns.BindType, ns.db.laterAhead, ns.db.cardTabs
+  ns.Professions = function() return {} end
+  ns.db.laterAhead = ns.LATER_ALL
+  ns.db.chars = { [ns.charKey] = savedChars[ns.charKey],
+    ["Aeriis-Test154"] = { name = "Aeriis", class = "ROGUE", faction = ns.me.faction,
+      profs = { Cooking = { rank = 3, max = 75 } }, knownProf = { Cooking = true }, known = {}, knownIDs = {} } }
+  local bind = "equip"
+  ns.BindType = function() return bind end
+  local function At()
+    local rows = {}
+    for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4182, 0.6716)) do
+      if e.forAlt == "Aeriis" and e.who == "Tharynn Bouden" then rows[e.recipe] = e end
+    end
+    return rows
+  end
+  assert(ns.db.buyAhead == true, "on to start: it improves something players already use")
+  local rows = At()
+  local mud = rows["Longjaw Mud Snapper"]
+  assert(mud and not mud.later and mud.learnAt == 50, "Longjaw Mud Snapper: for Aeriis now, learn at 50, not under Later")
+  assert(ns.TabOf(mud) == "alt", "on Aeriis's tab, not Later: " .. tostring(ns.TabOf(mud)))
+  local sub = ns._SubLine(mud)
+  assert(sub:find("for Aeriis, learn at 50", 1, true), "says the skill it needs: " .. sub)
+  assert(sub:find(mud.cost, 1, true), "and the price now: " .. sub)
+  assert(ns.WorthPopping(mud), "something to do here, like any alt row")
+  -- the banner counts it with the Brilliant Smallfish Aeriis can learn now
+  assert(rows["Brilliant Smallfish"] and not rows["Brilliant Smallfish"].later, "Brilliant Smallfish, for Aeriis now")
+  ns.db.cardTabs = true
+  local list = {}
+  for _, e in pairs(rows) do list[#list + 1] = e end
+  local top = ns.TopAction(ns.CardTabs(list))
+  assert(top == "Tharynn Bouden has 2 Cooking recipes for Aeriis", "the banner counts both: " .. tostring(top))
+  ns.db.cardTabs = savedTabs
+  -- the rest stays under Later: unknown binding, soulbound, limited stock, far off, drops
+  bind = nil
+  mud = At()["Longjaw Mud Snapper"]
+  assert(mud and mud.later and not mud.learnAt, "the game hasn't said it can be mailed: under Later")
+  bind = "pickup"
+  mud = At()["Longjaw Mud Snapper"]
+  assert(mud and mud.later and not mud.learnAt, "soulbound: under Later")
+  bind = "equip"
+  local e = { kind = "vendor", prof = "Cooking", req = 50, recipe = "Test" }
+  local alts = { { name = "Aeriis", rank = 3 } }
+  assert(ns.BuyAheadFor(e, alts, "equip"), "the plain case")
+  e.limited = true
+  assert(not ns.BuyAheadFor(e, alts, "equip"), "limited stock may be gone by then: under Later")
+  e.limited, e.req = nil, 104
+  assert(not ns.BuyAheadFor(e, alts, "equip"), "101 points away: under Later")
+  e.req = 103
+  assert(ns.BuyAheadFor(e, alts, "equip"), "100 points away: buy it now")
+  e.kind = "drop"
+  assert(not ns.BuyAheadFor(e, alts, "equip"), "a drop: under Later")
+  e.kind = "quest"
+  assert(not ns.BuyAheadFor(e, alts, "equip"), "a quest: under Later")
+  -- off: the way it was
+  ns.db.buyAhead = false
+  mud = At()["Longjaw Mud Snapper"]
+  assert(mud and mud.later and not mud.learnAt, "switch off: under Later, as before")
+  ns.db.buyAhead = true
+  -- the alt switch still rules them all
+  ns.db.altRecipes = false
+  assert(not next(At()), "My other characters off: nothing for Aeriis")
+  ns.db.altRecipes = true
+  ns.db.chars, ns.Professions, ns.BindType, ns.db.laterAhead = savedChars, savedProfs, savedBind, savedAhead
+  print("ISSUE 154 BUY AHEAD FOR ALTS PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

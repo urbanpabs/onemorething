@@ -228,7 +228,7 @@ local SECTIONS = {
             "unhide", "forget" } },
     { key = "characters", name = "Alts", line = "Whose recipes", portrait = true,
         tip = "Whose recipes the card lists: yours, your other characters' and a new character's.",
-        controls = { "profHeader", "alts", "laterAhead", "forNew", "watchToggle" }, settings = { "profOff", "watchProfs" } },
+        controls = { "profHeader", "alts", "buyAhead", "laterAhead", "forNew", "watchToggle" }, settings = { "profOff", "watchProfs" } },
     { key = "selling", name = "Auctions", line = "Make gold", cardIcon = "sale",   -- (the card's coins)
         tip = "Auction prices on the card's rows, and its Selling tab.",
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
@@ -471,6 +471,10 @@ local function BuildPanel()
     end)
     controls.laterAhead:SetScript("OnLeave", GameTooltip_Hide)
     ns.SettingsLayout.laterAhead = controls.laterAhead
+    -- (issue #154) sold here and theirs within 100 skill points: on their tab, not under Later
+    controls.buyAhead = Saves(Checkbox(panel, "Buy ahead for my other characters",
+        "Recipes sold here that one of your other characters can learn within 100 more skill points show on their tab with the skill they need, so you can buy them now and save the trip. Limited stock and soulbound recipes stay under Later.",
+        function() return db.buyAhead end, function(v) db.buyAhead = v; if ns.RefreshCard then ns.RefreshCard() end end), "buyAhead")
     controls.forNew = Saves(Checkbox(panel, "A character I haven't made yet",
         "Every recipe of the professions you pick, including ones your characters know, since a new character won't.",
         function() return db.forNew end, function(v) db.forNew = v; if v then watchOpen = true end end), "forNew")
@@ -624,6 +628,7 @@ local function BuildPanel()
         { "showSoon", "Coming soon", "INV_Misc_PocketWatch_02" },
         { "showLow", "Gray recipes", "INV_Scroll_03" },
         { "alts", "Alts", "INV_Misc_GroupNeedMore" },
+        { "buyAhead", "Buy ahead", "INV_Misc_Coin_01" },
         { "forNew", "New character", "Spell_ChargePositive" },
         { "margin", "Flip profit", "INV_Misc_Coin_02" },
         { "forSale", "Worth selling", "INV_Misc_Bag_11" },

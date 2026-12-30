@@ -864,6 +864,10 @@ local function SubLine(e)
                 -- soulbound: they'll have to come back with more skill
                 line = string.format("|cff9d9d9dneeds %s %d, %s has %d|r  ·  ", e.prof or "", e.req or 0, who, e.rank or 0) .. line
             end
+        elseif e.learnAt then
+            -- sold here, theirs with a little more skill: buy it now and save the trip (issue #154)
+            line = string.format("|cff80c0ff%s, learn at %d|r  ·  ",
+                e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt), e.learnAt) .. line
         elseif e.mailed then
             -- sent: waiting for them to learn it
             line = ns.MailedLine(e) .. "  ·  " .. line
