@@ -1262,7 +1262,9 @@ end
 local MAX_ALT_TABS = 3   -- the alts with the most here get their own tab; the rest share one
 local TAB_ICON = {
     others = "Interface\\Icons\\Spell_Holy_PrayerOfFortitude",
-    new = "Interface\\Icons\\INV_Misc_GroupLooking",   -- one silhouette: someone not made yet
+    -- a plus: someone not made yet. Never a figure: a silhouette read as a portrait that failed
+    -- to load (issue #151), and the portrait fallback keeps the silhouette
+    new = "Interface\\Icons\\Spell_ChargePositive",
     mail = "Interface\\Icons\\INV_Letter_15",
     sale = "Interface\\Icons\\INV_Misc_Coin_02",
     later = "Interface\\Icons\\INV_Misc_PocketWatch_01",
@@ -1322,7 +1324,8 @@ ns.BANNER_ICON = ns.ICON or "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
 ns.PORTRAIT_FALLBACK = "Interface\\Icons\\INV_Misc_GroupLooking"
 local CLASS_ART = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
     SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
--- the game's race tokens, as its achievement portraits name them
+-- the game's race tokens, as its achievement portraits name them. Forever's client has no
+-- Skyborne portrait (issue #151), so a Skyborne character keeps their class icon.
 local RACE_ART = { Human = "Human", Dwarf = "Dwarf", Gnome = "Gnome", NightElf = "Nightelf", Orc = "Orc",
     Tauren = "Tauren", Troll = "Troll", Scourge = "Undead", Undead = "Undead", BloodElf = "Bloodelf", Draenei = "Draenei" }
 
