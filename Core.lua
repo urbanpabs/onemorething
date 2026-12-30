@@ -36,6 +36,7 @@ local DEFAULTS = {
     soundPinnedOnly = false, -- ...only when a starred recipe is there
     altRecipes = true,      -- also list vendor recipes your other characters could use
     buyAhead = true,        -- ...and ones sold here they can learn with a little more skill, on their own tab (issue #154)
+    foodFor = true,         -- food and potion rows say which of your characters their stat suits, by class (issue #155)
     trainRanks = true,      -- trainers who can raise your skill cap, or teach a free profession you don't have
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     autoShowGray = false,   -- ...even when only recipes with no skill-up are there
@@ -1431,6 +1432,91 @@ function ns.AltsFor(entry)
     return out
 end
 
+---------------------------------------------------------------------------
+-- Who a buff suits (Paula, Dec 30, issue #155: "especially since it is attack power and my
+-- rogue would want that"). The made item's "Use:" line names its stat; a small class map says
+-- who it helps. Stats every class wants (stamina, spirit) say nothing: no one to single out.
+---------------------------------------------------------------------------
+ns.BUFF_STATS = {
+    { word = "attack power", find = { "attack power" },
+      classes = { WARRIOR = true, ROGUE = true, HUNTER = true, DRUID = true, SHAMAN = true, PALADIN = true } },
+    { word = "spell power", find = { "spell power", "spell damage", "damage and healing", "healing done", "magical spells" },
+      classes = { MAGE = true, WARLOCK = true, PRIEST = true, DRUID = true, SHAMAN = true, PALADIN = true } },
+    { word = "mana", find = { "mana" },
+      classes = { MAGE = true, WARLOCK = true, PRIEST = true, DRUID = true, SHAMAN = true, PALADIN = true } },
+    { word = "stamina", find = { "stamina" }, all = true },
+    { word = "spirit", find = { "spirit" }, all = true },
+}
+local buffCache = {}
+-- The stats an item's "Use:" lines name, from the game's tooltip: a list of ns.BUFF_STATS entries,
+-- false when it names none, nil while the game hasn't loaded the item
+function ns.BuffOf(itemID)
+    if type(itemID) ~= "number" then return false end
+    if buffCache[itemID] ~= nil then return buffCache[itemID] end
+    local data = TooltipForItemID(itemID)
+    if type(data) ~= "table" or type(data.lines) ~= "table" or #data.lines == 0 then
+        ns.LoadItemSoon(itemID)   -- (it asks a few times at most; until then, no note)
+        return nil
+    end
+    local use = (type(_G.ITEM_SPELL_TRIGGER_ONUSE) == "string" and _G.ITEM_SPELL_TRIGGER_ONUSE) or "Use:"
+    local found, seen = {}, {}
+    for _, line in ipairs(data.lines) do
+        local text = type(line) == "table" and Clean(line.leftText)
+        if type(text) == "string" and (text:sub(1, #use) == use or text:sub(1, 4) == "Use:") then
+            local low = text:lower()
+            for _, stat in ipairs(ns.BUFF_STATS) do
+                if not seen[stat] then
+                    for _, w in ipairs(stat.find) do
+                        if low:find(w, 1, true) then seen[stat] = true; found[#found + 1] = stat break end
+                    end
+                end
+            end
+        end
+    end
+    buffCache[itemID] = #found > 0 and found or false
+    return buffCache[itemID]
+end
+
+function ns.BuffCacheClear() buffCache = {} end   -- (tests; the game's items don't change in a session)
+
+-- What a row's recipe makes (Looks.lua's one rule for it, issue #123)
+function ns.ProductOf(e)
+    if not e then return nil end
+    if type(e.product) == "number" then return e.product end
+    return ns.Looks and ns.Looks.MadeItem and ns.Looks.MadeItem(e) or nil
+end
+
+-- "attack power: good for you (rogue), Aeriis (rogue)", or nil: when the setting is on, the made
+-- item names a stat some classes want, and one of your characters (this side) is of those classes
+function ns.SuitsLine(e)
+    if not (db and db.foodFor and db.chars) then return nil end
+    local buffs = ns.BuffOf(ns.ProductOf(e))
+    if not buffs then return nil end
+    local words, classes = {}, {}
+    for _, stat in ipairs(buffs) do
+        if not stat.all then
+            words[#words + 1] = stat.word
+            for c in pairs(stat.classes) do classes[c] = true end
+        end
+    end
+    if #words == 0 then return nil end
+    local you, names = nil, {}
+    local myFaction = me and me.faction
+    for key, char in pairs(db.chars) do
+        local class = type(char) == "table" and type(char.class) == "string" and char.class:upper()
+        if class and classes[class] and (not myFaction or not char.faction or char.faction == myFaction) then
+            if key == ns.charKey then you = "you (" .. class:lower() .. ")"
+            else names[#names + 1] = (char.name or key:match("^[^-]+") or key) .. " (" .. class:lower() .. ")" end
+        end
+    end
+    table.sort(names)
+    if you then table.insert(names, 1, you) end
+    if #names == 0 then return nil end
+    local more = #names - 3
+    local shown = table.concat(names, ", ", 1, math.min(#names, 3)) .. (more > 0 and (" and " .. more .. " more") or "")
+    return table.concat(words, " and ") .. ": good for " .. shown
+end
+
 -- Which of your characters already know a recipe ("you" first), for watched rows
 function ns.KnownBy(entry)
     if not (db and db.chars and entry) then return nil end
@@ -1949,6 +2035,10 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
     end
     list = unique
+    -- who the food or potion suits (issue #155): a note on the row, and it moves up in its group
+    if db.foodFor then
+        for _, e in ipairs(list) do if not e.look then e.suits = ns.SuitsLine(e) end end
+    end
 
     -- Best first: starred recipes, then the biggest skill-ups, then the nearest NPC.
     -- Professions stay together, ordered by their best recipe.
@@ -1980,6 +2070,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         local apin, acolor = Score(a)
         local bpin, bcolor = Score(b)
         if apin ~= bpin then return apin < bpin end
+        if (a.suits and true or false) ~= (b.suits and true or false) then return a.suits and true or false end
         if not a.ready and (a.req or 0) ~= (b.req or 0) then return (a.req or 0) < (b.req or 0) end -- soonest first
         if acolor ~= bcolor then return acolor < bcolor end
         if (a.dist or 9) ~= (b.dist or 9) then return (a.dist or 9) < (b.dist or 9) end

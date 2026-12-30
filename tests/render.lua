@@ -490,6 +490,16 @@ local function Posting(ns)
           Vendor(66, 6328, { forAlt = "Rime", alts = cook(3), rank = 3, learnAt = 50, ready = false, bind = "equip" }),
         })
       end },
+    { key = "buff-food", file = "new-buff-food", width = 420, zone = "Elwynn Forest", tab = "Rime-Render", hover = "Longjaw Mud Snapper",
+      caption = "Longjaw Mud Snapper gives attack power, so its row says it's good for Rime, a rogue, and it comes first among Rime's Cooking recipes.",
+      match = { "attack power", "Buff food" }, whatsNew = true,
+      list = function()
+        local cook = function(rank) return { { name = "Rime", rank = rank, key = "Rime-Render" } } end
+        return Ready({
+          Vendor(66, 6328, { forAlt = "Rime", alts = cook(60), rank = 60, bind = "equip", suits = "attack power: good for Rime (rogue)" }),
+          Vendor(66, 6325, { forAlt = "Rime", alts = cook(60), rank = 60, bind = "equip" }),
+        })
+      end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
       caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
       match = { "capped", "raise it" }, whatsNew = true,

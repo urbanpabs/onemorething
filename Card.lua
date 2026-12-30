@@ -853,6 +853,8 @@ local function SubLine(e)
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end
     local bindText = ns.BindText and ns.BindText(e.bind)
     if bindText then parts[#parts + 1] = (e.bind == "pickup" and "|cffffb347" .. bindText .. "|r") or bindText end
+    -- who the food or potion suits (issue #155)
+    if e.suits then parts[#parts + 1] = "|cff80ff80" .. e.suits .. "|r" end
     -- also worth reselling: said on the row that won
     if ns.WorthNoting(e.resale) and ns.Money then
         parts[#parts + 1] = "|cff80ff80or resell: make " .. (e.resaleAbout and ("~" .. (ns.Money(ns.About(e.resale)) or "")) or (ns.Money(e.resale) or "")) .. "|r"
