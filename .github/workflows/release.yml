@@ -35,7 +35,8 @@ jobs:
         run: |
           version=$(sed -n 's/^## Version: *//p' OneMoreThing.toc | tr -d '\r')
           tag="v${version}"
-          if gh release view "${tag}" >/dev/null 2>&1; then
+          # A draft doesn't count: a run that stopped before publishing gets finished.
+          if [ "$(gh release view "${tag}" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then
             echo "${tag} is already released; nothing to do."
             exit 0
           fi
@@ -59,7 +60,10 @@ jobs:
       # The packager reads CF_API_KEY; Paula's repo secret is named CURSEFORGE
       CF_API_KEY: ${{ secrets.CURSEFORGE }}
       WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
-      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+      # No GITHUB_OAUTH for the packager: the repo's releases are immutable once published, so
+      # the packager can't attach the zip after creating the release. The step after it makes a
+      # draft, attaches the files, then publishes (Dec 29).
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     permissions:
       contents: write
     steps:
@@ -81,3 +85,28 @@ jobs:
         with:
           # Name files and CurseForge labels like v0.6.0 (the packager adds "-forever" by default)
           args: -n "{package-name}-{project-version}:{project-version}"
+      - name: GitHub release with the zip
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          zip=".release/OneMoreThing-${tag}.zip"
+          [ -f "${zip}" ] || { echo "::error::The packager made no ${zip}."; ls -la .release || true; exit 1; }
+          awk -v h="## ${tag}" '$0==h{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md > notes.md
+          files=("${zip}")
+          [ -f .release/release.json ] && files+=(".release/release.json")
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            if [ "$(gh release view "${tag}" --json isDraft -q .isDraft)" = "true" ]; then
+              gh release delete "${tag}" --yes
+            else
+              echo "::error::${tag} is already published on GitHub, so its files can't be added."
+              exit 1
+            fi
+          fi
+          gh release create "${tag}" --draft --verify-tag --title "${tag}" --notes-file notes.md
+          gh release upload "${tag}" "${files[@]}"
+          gh release edit "${tag}" --draft=false --latest
+      - name: Check every upload landed
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          names=$(gh release view "${tag}" --json assets -q '.assets[].name')
+          echo "GitHub release files: ${names}"
+          echo "${names}" | grep -qx "OneMoreThing-${tag}.zip" || { echo "::error::The GitHub release has no OneMoreThing-${tag}.zip."; exit 1; }
