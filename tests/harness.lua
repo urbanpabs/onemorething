@@ -4507,6 +4507,9 @@ do
   print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered, " .. beside .. " with what they make beside them")
 end
 
+-- Property tests (issue #144): thousands of seeded made-up characters, and the card's rules for each
+assert(loadfile(ROOT .. "tests/property.lua"))(ns)
+
 -- CookieCurse on CurseForge, Dec 14 (issue #30): "at a trainer the mouseover pops both tooltips, the
 -- recipe and the finished product. That would be ideal for all your results." Every recipe row: the
 -- recipe's tooltip (reagents at the top, our lines with it) and what it makes beside it, in a tooltip
@@ -5588,6 +5591,25 @@ do
   profs = { Cooking = { rank = 130, max = 150 } }
   assert(#AtShandrina() == 0, "setting off: no book row either")
   ns.db.trainRanks = true
+
+  -- found by the property tests (issue #144): a level 12 Horde cook with Cooking 144 of 150 by
+  -- Wulan in Desolace saw the Expert Cookbook under "Available now", and the game asks level 20
+  -- for it. A book asks the level the game says, like a trainer's rank: two levels short it's
+  -- coming soon and says the level, further off it waits (the capped row says it at the cap).
+  C_Item.GetItemInfo = function(id)
+    if id == 16072 then return "Expert Cookbook", nil, 1, 20, 20, "Recipe", "Book", 1, "", 133740, 2500, 9, 0, 0 end
+  end
+  profs = { Cooking = { rank = 140, max = 150 } }
+  level = 12
+  assert(#AtShandrina() == 0, "level 12, the book asks 20: not on the card yet")
+  level = 18
+  rows = AtShandrina()
+  assert(#rows == 1 and not rows[1].ready and rows[1].levelAhead == 20, "level 18: coming soon, at level 20")
+  assert(ns._SubLine(rows[1]):find("at level 20", 1, true), "the row says the level: " .. ns._SubLine(rows[1]))
+  level = 20
+  rows = AtShandrina()
+  assert(#rows == 1 and rows[1].ready, "level 20: ready")
+  level = 40
 
   ns.Professions, ns.Print, UnitLevel, UnitFactionGroup, C_Map.GetMapInfo, C_Item.GetItemInfo, MAPID, PX, PY,
     ns.db.capNoted, ns.lastCap, ns.Waypoint, ns.db.cardTabs, ns.me.knownProf = unpack(saved, 1, 14)
