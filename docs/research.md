@@ -17,3 +17,11 @@ Use [principles.md](principles.md) and [goals.md](goals.md).
    - it brings a new data source or an outside service.
    Otherwise make the conservative call, write it down, and keep going.
 
+
+# The daily factory review
+
+The daily review reads #98 and the factory page, then recommends what to change. It works in this order (Dec 30, issue #145):
+
+1. **Tripwires first.** Check every Tripwire in [goals.md](goals.md) against what the log and the page show. When one fires, the review's first recommendation is that tripwire's "then" (the different approach), not another fix, and it logs `{"at":…,"job":"daily-review","kind":"tripwire","goal":"<the goal>","saw":"<what crossed the line>","change":"<the different approach>"}` on #98.
+2. **The decision eval, weekly.** Run [evals/decisions.md](evals/decisions.md) with a fresh agent that has only the three docs files, and log its `"kind":"eval"` line. Each miss is a principle to fix.
+3. **Then the rest.** Judge each other recommendation against a goal: which one it moves, and how we'd see it.

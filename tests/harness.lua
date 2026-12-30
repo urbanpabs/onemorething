@@ -6555,6 +6555,61 @@ do
   print("ISSUE 138 RUN LOG KINDS PASSED")
 end
 
+-- ISSUE 145: TRIPWIRES AND THE DECISION EVAL (Dec 30). Every goal in docs/goals.md that has a
+-- measure says when that number means "change the approach" (a Tripwire line, with what to do
+-- instead), or says "[no tripwire yet]"; docs/evals/decisions.md holds at least 8 of Paula's calls
+-- as questions with her answers; AGENTS.md documents the eval and tripwire lines on #98.
+do
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local goals = read("docs/goals.md")
+  local count, goal, body = 0, nil, {}
+  local function check()
+    if not goal then return end
+    local text = table.concat(body, "\n")
+    local measured = not (goal:find("[no measure yet]", 1, true) and not goal:find("%(", 1))
+    if measured then
+      assert(text:find("Tripwire:", 1, true) or text:find("[no tripwire yet]", 1, true),
+        "docs/goals.md: the goal " .. goal:match("%*%*(.-)%*%*") .. " needs a Tripwire line or [no tripwire yet]")
+    end
+    count = count + 1
+  end
+  for line in (goals .. "\n"):gmatch("(.-)\n") do
+    if line:match("^%- %*%*") then
+      check()
+      goal, body = line, {}
+    elseif line:match("^##") then
+      check()
+      goal, body = nil, {}
+    elseif goal then
+      body[#body + 1] = line
+    end
+  end
+  check()
+  assert(count >= 15, "docs/goals.md lists its goals as bullets (" .. count .. ")")
+  local _, tripwires = goals:gsub("Tripwire:", "")
+  assert(tripwires >= 7, "docs/goals.md has the issue's 7 tripwires (" .. tripwires .. ")")
+  local eval = read("docs/evals/decisions.md")
+  local questions = 0
+  for _ in eval:gmatch("\n### [^\n]+\n") do questions = questions + 1 end
+  local _, answers = eval:gsub("%*%*Paula's answer:%*%*", "")
+  assert(answers == questions, "every eval question has Paula's answer (" .. answers .. " of " .. questions .. ")")
+  assert(questions >= 8, "docs/evals/decisions.md has at least 8 questions (" .. questions .. ")")
+  local agents = read("AGENTS.md")
+  for _, kind in ipairs({ "eval", "tripwire" }) do
+    assert(agents:find('"kind"%s*:%s*"' .. kind .. '"'), "AGENTS.md documents the run log's " .. kind .. " line")
+  end
+  for _, field in ipairs({ "score", "missed", "goal", "saw", "change" }) do
+    assert(agents:find('"' .. field .. '"'), "AGENTS.md names the field " .. field)
+  end
+  assert(read("docs/research.md"):find("Tripwire", 1, true), "docs/research.md says the daily review leads with tripwires")
+  print("ISSUE 145 TRIPWIRES AND EVAL PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
