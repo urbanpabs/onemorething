@@ -6753,6 +6753,104 @@ do
   print("ISSUE 154 BUY AHEAD FOR ALTS PASSED")
 end
 
+-- ISSUE 155 (Paula, Dec 30: "especially since it is attack power and my rogue would want that"):
+-- food and potion rows say which of your characters their stat suits, by class. The made item's
+-- "Use:" line names the stat; ns.BUFF_STATS maps it to classes. Stats every class wants say
+-- nothing. A suited row moves up within its group, never across. Setting foodFor.
+do
+  local savedChars, savedProfs, savedBind, savedTip, savedAhead = ns.db.chars, ns.Professions, ns.BindType, C_TooltipInfo.GetItemByID, ns.db.laterAhead
+  local mine = savedChars[ns.charKey]
+  local savedClass = mine.class
+  mine.class = "MAGE"
+  ns.Professions = function() return {} end
+  ns.BindType = function() return "equip" end
+  ns.db.laterAhead = ns.LATER_ALL
+  local aeriis = { name = "Aeriis", class = "ROGUE", faction = ns.me.faction,
+    profs = { Cooking = { rank = 3, max = 75 } }, knownProf = { Cooking = true }, known = {}, knownIDs = {} }
+  ns.db.chars = { [ns.charKey] = mine, ["Aeriis-Test155"] = aeriis }
+  local S = ns.SEED
+  local mudItem, fishItem = S.crafts[7753], S.crafts[7751]
+  assert(mudItem and fishItem, "the data knows what both recipes make")
+  local TIPS = {}
+  C_TooltipInfo.GetItemByID = function(id) local t = TIPS[id] if t then return { lines = t } end return savedTip(id) end
+  TIPS[mudItem] = { { leftText = "Longjaw Mud Snapper" },
+    { leftText = "Use: Restores 243 health over 21 sec. If you spend at least 10 seconds eating you will become well fed and gain 10 Attack Power for 15 min." } }
+  local function At()
+    local rows, order = {}, {}
+    for _, e in ipairs(ns.Errands(1429, "Elwynn Forest", 0.4182, 0.6716)) do
+      if e.forAlt == "Aeriis" and e.who == "Tharynn Bouden" then rows[e.recipe] = e; order[#order + 1] = e.recipe end
+    end
+    return rows, order
+  end
+  assert(ns.db.foodFor == true, "on to start (Paula's issue)")
+  local rows = At()
+  local mud = rows["Longjaw Mud Snapper"]
+  assert(mud and mud.suits == "attack power: good for Aeriis (rogue)", "the rogue: " .. tostring(mud and mud.suits))
+  local sub = ns._SubLine(mud)
+  assert(sub:find("attack power: good for Aeriis (rogue)", 1, true), "on the row: " .. sub)
+  assert(not rows["Brilliant Smallfish"].suits, "a recipe whose item names no stat: no note")
+  -- (the picture review) the note comes before the binding, so a long row cuts "BoE" first
+  local at, boe = sub:find("attack power", 1, true), sub:find("BoE", 1, true)
+  assert(at and (not boe or at < boe), "the note before BoE: " .. sub)
+  -- (the picture review) an alt's row says whose skill its color is at, never "your skill"
+  aeriis.profs.Cooking.rank = 60
+  local fish = At()["Brilliant Smallfish"]
+  local tt = FakeTooltip({ items = { [6325] = { "Recipe: Brilliant Smallfish" } } })
+  ns.ShowCard({ fish }, "Elwynn Forest")
+  local row = HoverRow("Brilliant Smallfish")
+  local text = tt.Text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  assert(text:find("at Aeriis's skill (60)", 1, true) and not text:find("your skill", 1, true), "whose skill: " .. text)
+  row:GetScript("OnLeave")(row); tt.Restore(); ns.HideAll()
+  aeriis.profs.Cooking.rank = 3
+  -- a fighter of yours too, and many: "you" first, three names at most
+  mine.class = "WARRIOR"
+  assert(At()["Longjaw Mud Snapper"].suits == "attack power: good for you (warrior), Aeriis (rogue)", "you first")
+  for i, n in ipairs({ "Bram", "Cole", "Dax" }) do ns.db.chars[n .. "-Test155"] = { name = n, class = "HUNTER", faction = ns.me.faction } end
+  assert(At()["Longjaw Mud Snapper"].suits == "attack power: good for you (warrior), Aeriis (rogue), Bram (hunter) and 2 more",
+    "three names, then how many more: " .. tostring(At()["Longjaw Mud Snapper"].suits))
+  for _, n in ipairs({ "Bram", "Cole", "Dax" }) do ns.db.chars[n .. "-Test155"] = nil end
+  -- only casters on the account: nothing to say
+  mine.class, aeriis.class = "MAGE", "PRIEST"
+  assert(not At()["Longjaw Mud Snapper"].suits, "no one it suits: no note")
+  -- the other side of the account can't get it in the mail
+  aeriis.class = "ROGUE"
+  ns.db.chars["Hordey-Test155"] = { name = "Hordey", class = "WARRIOR", faction = ns.me.faction == "Horde" and "Alliance" or "Horde" }
+  assert(At()["Longjaw Mud Snapper"].suits == "attack power: good for Aeriis (rogue)", "the other faction's warrior isn't named")
+  ns.db.chars["Hordey-Test155"] = nil
+  -- mana for casters, and a food for everyone (stamina and spirit) says nothing
+  TIPS[fishItem] = { { leftText = "Brilliant Smallfish" }, { leftText = "Use: Restores 61 health over 18 sec. If you spend at least 10 seconds eating you will become well fed and gain 2 Stamina and Spirit for 15 min." } }
+  assert(not ns.BuffOf(fishItem)[1].classes, "stamina and spirit: everyone's")
+  assert(not At()["Brilliant Smallfish"].suits, "stamina and spirit: no one to single out")
+  assert(ns.SuitsLine({ product = 990155 }) == nil, "an item the game doesn't know: no note")
+  TIPS[990156] = { { leftText = "Test Elixir" }, { leftText = "Use: Restores 6 mana every 5 sec for 30 min." } }
+  aeriis.class = "PRIEST"
+  assert(ns.SuitsLine({ product = 990156 }) == "mana: good for you (mage), Aeriis (priest)", "mana for casters: " .. tostring(ns.SuitsLine({ product = 990156 })))
+  TIPS[990157] = { { leftText = "Test Thing" }, { leftText = "Attack Power +10" } }
+  assert(ns.SuitsLine({ product = 990157 }) == nil, "only Use: lines count, not an item's own stats")
+  aeriis.class = "ROGUE"
+  -- moves up within its group, never across: at Cooking 60 both are hers now; the snapper (orange)
+  -- comes first on color, and suited, the smallfish (yellow) goes first instead
+  aeriis.profs.Cooking.rank = 60
+  local _, order = At()
+  assert(order[1] == "Longjaw Mud Snapper", "by color: " .. table.concat(order, ", "))
+  TIPS[fishItem] = { { leftText = "Brilliant Smallfish" }, { leftText = "Use: Well fed: gain 8 Attack Power for 15 min." } }
+  ns.BuffCacheClear()
+  TIPS[mudItem] = { { leftText = "Longjaw Mud Snapper" }, { leftText = "Use: Restores 243 health over 21 sec." } }
+  _, order = At()
+  assert(order[1] == "Brilliant Smallfish", "suited first: " .. table.concat(order, ", "))
+  aeriis.profs.Cooking.rank = 3
+  _, order = At()
+  assert(order[1] == "Brilliant Smallfish" and rows["Longjaw Mud Snapper"], "ready before not ready still: " .. table.concat(order, ", "))
+  -- off: no notes
+  ns.db.foodFor = false
+  for _, e in pairs(At()) do assert(not e.suits and not ns._SubLine(e):find("good for", 1, true), "switch off: no note") end
+  ns.db.foodFor = true
+  ns.BuffCacheClear()
+  mine.class = savedClass
+  ns.db.chars, ns.Professions, ns.BindType, C_TooltipInfo.GetItemByID, ns.db.laterAhead = savedChars, savedProfs, savedBind, savedTip, savedAhead
+  print("ISSUE 155 WHO BUFF FOOD SUITS PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
