@@ -486,7 +486,7 @@ local function Posting(ns)
       list = function()
         local cook = function(rank) return { { name = "Rime", rank = rank, key = "Rime-Render" } } end
         return Ready({
-          Vendor(66, 6325, { forAlt = "Rime", alts = cook(3), rank = 3 }),
+          Vendor(66, 6325, { forAlt = "Rime", alts = cook(3), rank = 3, bind = "equip" }),
           Vendor(66, 6328, { forAlt = "Rime", alts = cook(3), rank = 3, learnAt = 50, ready = false, bind = "equip" }),
         })
       end },

@@ -6707,6 +6707,8 @@ do
   ns.ShowCard({ mud }, "Elwynn Forest")
   local row = HoverRow("Longjaw Mud Snapper")
   assert(tt.Text():find("Aeriis can learn it at Cooking 50 (has 3)", 1, true), "the tooltip says when: " .. tt.Text())
+  -- (the picture review: "orange there" read unclear; say it plainly)
+  assert(tt.Text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("orange once learned", 1, true), "and its color once learned: " .. tt.Text())
   assert(not tt.Text():find("at your skill", 1, true), "not her color today: " .. tt.Text())
   row:GetScript("OnLeave")(row); tt.Restore(); ns.HideAll()
   -- the banner counts it with the Brilliant Smallfish Aeriis can learn now

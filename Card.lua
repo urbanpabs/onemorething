@@ -509,7 +509,7 @@ local function GetRow(index)
                 -- bought ahead (issue #154): when they can learn it, and its color then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
                 local who = e.alts and e.alts[1] and e.alts[1].name or e.forAlt or ""
-                tt:AddLine(string.format("%s can learn it at %s %d (has %d), |cff%s%s|r there.  Orange until %d, yellow until %d, green until %d.",
+                tt:AddLine(string.format("%s can learn it at %s %d (has %d), |cff%s%s|r once learned.  Orange until %d, yellow until %d, green until %d.",
                     who, e.prof or "", e.learnAt, e.rank or 0, hex, key, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
             elseif key then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
