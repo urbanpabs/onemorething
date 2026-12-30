@@ -480,6 +480,16 @@ local function Posting(ns)
         end
         return out
       end },
+    { key = "buy-ahead", file = "new-buy-ahead", width = 420, zone = "Elwynn Forest", tab = "Rime-Render", hover = "Longjaw Mud Snapper",
+      caption = "Kaldares at Tharynn Bouden: Rime can learn Longjaw Mud Snapper at Cooking 50, so it's on Rime's tab with the price, to buy now and save the trip.",
+      match = { "learn at", "Buy ahead" }, whatsNew = true,
+      list = function()
+        local cook = function(rank) return { { name = "Rime", rank = rank, key = "Rime-Render" } } end
+        return Ready({
+          Vendor(66, 6325, { forAlt = "Rime", alts = cook(3), rank = 3, bind = "equip" }),
+          Vendor(66, 6328, { forAlt = "Rime", alts = cook(3), rank = 3, learnAt = 50, ready = false, bind = "equip" }),
+        })
+      end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
       caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
       match = { "capped", "raise it" }, whatsNew = true,

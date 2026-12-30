@@ -35,6 +35,7 @@ local DEFAULTS = {
     sound = true,           -- ...with a soft ping
     soundPinnedOnly = false, -- ...only when a starred recipe is there
     altRecipes = true,      -- also list vendor recipes your other characters could use
+    buyAhead = true,        -- ...and ones sold here they can learn with a little more skill, on their own tab (issue #154)
     trainRanks = true,      -- trainers who can raise your skill cap, or teach a free profession you don't have
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
     autoShowGray = false,   -- ...even when only recipes with no skill-up are there
@@ -1340,6 +1341,10 @@ function ns._ResetCollection() collectionSets = nil end
 -- recipe, as before. A skill the data is unsure of ("~") is judged by its best estimate, the
 -- number the row shows.
 ns.LATER_ALL = 300
+-- A vendor recipe an alt can learn within this many more skill points is "buy it now, save the
+-- trip": on that alt's tab, not folded under Later (Paula, Dec 30, issue #154: Longjaw Mud
+-- Snapper for Aeriis at Cooking 3 sat in Later at Tharynn Bouden)
+ns.BUY_AHEAD = 100
 -- A book that raises a skill's cap ("Expert Cookbook", "Expert Fishing - The Bass and You"):
 -- the cap it gives, or nil for an ordinary recipe. It teaches no recipe, so a character "knows"
 -- it once their cap is that high already (Paula, Dec 20: the Expert Cookbook said Rime could
@@ -1385,6 +1390,20 @@ function ns.AltsLater(entry)
         end
     end
     if out then table.sort(out, function(a, b) return a.rank > b.rank end) end
+    return out
+end
+
+-- Of the alts who can learn a recipe later (ns.AltsLater), the ones it's worth buying for now
+-- (issue #154): a vendor recipe, not limited stock (it may be gone by then), the game says it
+-- can be mailed (unknown: it stays under Later), within ns.BUY_AHEAD skill points. Nil if none.
+function ns.BuyAheadFor(entry, alts, bind)
+    if not (db and db.buyAhead and entry and alts) then return nil end
+    if (entry.kind or "vendor") ~= "vendor" or entry.limited then return nil end
+    if not (bind == "equip" or bind == "use" or bind == "none") then return nil end
+    local out
+    for _, a in ipairs(alts) do
+        if (entry.req or 0) - (a.rank or 0) <= ns.BUY_AHEAD then out = out or {}; out[#out + 1] = a end
+    end
     return out
 end
 
@@ -1490,6 +1509,12 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         end
         local bind = ns.BindType(entry.itemID)
         local blockedBy = ns.MissingRequirement(entry)
+        -- (issue #154) sold right here, mailable, not limited stock, and close enough: buy it now
+        local learnAt
+        if later and not mailed and not blockedBy then
+            local near = ns.BuyAheadFor(entry, alts, bind)
+            if near then alts, later, learnAt = near, nil, entry.req end
+        end
         if not blockedBy and bind == "pickup" then
             blockedBy = "soulbound, " .. (#alts == 1 and alts[1].name or "they")
                 .. (entry.kind == "drop" and " must farm it" or " must buy it")
@@ -1508,7 +1533,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
-            mailed = mailed, later = later, mailStatus = mailStatus, mailLearn = mailLearn, mailPrice = mailPrice,
+            mailed = mailed, later = later, learnAt = learnAt, mailStatus = mailStatus, mailLearn = mailLearn, mailPrice = mailPrice,
             only = db.markOnly and entry.kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
@@ -1988,7 +2013,8 @@ local SKILL_COLORS = {
 function ns.SkillColor(errand)
     local y, g = errand.yellowAt, errand.grayAt
     if not (y and g and g > 0) then return nil end
-    local rank = errand.rank or 0
+    -- bought ahead for an alt (issue #154): its color when they can learn it, not at today's skill
+    local rank = math.max(errand.rank or 0, errand.learnAt or 0)
     local key
     if rank < y then key = "orange"
     elseif rank < math.floor((y + g) / 2) then key = "yellow"

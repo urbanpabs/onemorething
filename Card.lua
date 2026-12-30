@@ -505,7 +505,13 @@ local function GetRow(index)
                 end
             end
             local key, hex = ns.SkillColor(e)
-            if key then
+            if key and e.learnAt then
+                -- bought ahead (issue #154): when they can learn it, and its color then
+                local mid = math.floor((e.yellowAt + e.grayAt) / 2)
+                local who = e.alts and e.alts[1] and e.alts[1].name or e.forAlt or ""
+                tt:AddLine(string.format("%s can learn it at %s %d (has %d), |cff%s%s|r once learned.  Orange until %d, yellow until %d, green until %d.",
+                    who, e.prof or "", e.learnAt, e.rank or 0, hex, key, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+            elseif key then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
                 tt:AddLine(string.format("|cff%s%s|r at your skill (%d).  Orange until %d, yellow until %d, green until %d.",
                     hex, key:gsub("^%l", string.upper), e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
@@ -864,6 +870,10 @@ local function SubLine(e)
                 -- soulbound: they'll have to come back with more skill
                 line = string.format("|cff9d9d9dneeds %s %d, %s has %d|r  ·  ", e.prof or "", e.req or 0, who, e.rank or 0) .. line
             end
+        elseif e.learnAt then
+            -- sold here, theirs with a little more skill: buy it now and save the trip (issue #154)
+            line = string.format("|cff80c0ff%s, learn at %d|r  ·  ",
+                e.inBags and ("in your bags, mail it to " .. e.forAlt) or ("for " .. e.forAlt), e.learnAt) .. line
         elseif e.mailed then
             -- sent: waiting for them to learn it
             line = ns.MailedLine(e) .. "  ·  " .. line
