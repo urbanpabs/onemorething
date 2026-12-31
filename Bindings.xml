@@ -5,4 +5,7 @@
   <Binding name="ONEMORETHING_WAYPOINTS" category="One More Thing">
     OneMoreThing_Binding("waypoints")
   </Binding>
+  <Binding name="ONEMORETHING_MENU" category="One More Thing">
+    OneMoreThing_Binding("menu")
+  </Binding>
 </Bindings>

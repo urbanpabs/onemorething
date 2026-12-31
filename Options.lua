@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "uncollected", "lookVendor", "calmCount", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "uncollected", "lookVendor", "calmCount", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -587,6 +587,11 @@ local function BuildPanel()
     controls.liveFace = Saves(Checkbox(panel, "Show your face on your tab",
         "Your own tab on the card shows the face of the character you're playing. Off, it shows your race's icon.",
         function() return db.liveFace end, function(v) db.liveFace = v; if ns.RefreshCard then ns.RefreshCard() end end), "liveFace")
+    -- (issue #167) right-click a row for a short menu; the row's buttons and clicks stay as they are
+    controls.rowMenu = Saves(Checkbox(panel, "Right-click a row for a menu",
+        "Right-click a row on the card for a short menu: a waypoint, a star, hide it, a link for the chat, its Wowhead link and the map. The row's buttons and clicks work as before.",
+        function() return db.rowMenu end,
+        function(v) db.rowMenu = v; if not v and ns.RowMenu then ns.RowMenu.Close() end; if ns.RefreshCard then ns.RefreshCard() end end), "rowMenu")
     controls.openAll = Saves(Checkbox(panel, "Always show the full list",
         "The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter.",
         function() return db.openAll end, function(v) db.openAll = v; if ns.RefreshCard then ns.RefreshCard() end end), "openAll")
@@ -657,6 +662,7 @@ local function BuildPanel()
         { "compare", "Compare gear", "INV_Chest_Cloth_17" },
         { "foodFor", "Buff food", "INV_Misc_Food_15" },
         { "liveFace", "Your face", "Achievement_Character_Human_Female" },
+        { "rowMenu", "Row menu", "INV_Misc_Note_02" },
         { "uncollected", "Unlearned", "INV_Misc_Book_11" },
         { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
         { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },

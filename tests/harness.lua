@@ -3003,6 +3003,24 @@ do
               for _, other in ipairs(ns._CardTabs()) do if other.open then open = open + 1 end end
               assert(open == 1, where .. ": one list open")
               Check(where, false); layouts = layouts + 1
+              -- the row menu (issue #167): on, right-click the first row opens it, its words fit and
+              -- the card under it is unchanged; off, right-click opens nothing
+              local first = ns._Rows()[1]
+              if first then
+                for _, menuOn in ipairs({ true, false }) do
+                  ns.db.rowMenu = menuOn
+                  first:GetScript("OnClick")(first, "RightButton")
+                  assert(ns.RowMenu.IsOpen() == menuOn, where .. ": right-click, menu " .. tostring(menuOn) .. ": open " .. tostring(ns.RowMenu.IsOpen()))
+                  if menuOn then
+                    assert(#ns.RowMenu.Items() >= 2, where .. ": the menu has its items")
+                    local mfit = FontMeasure.CardProblems(ns.RowMenu.Frame())
+                    assert(#mfit == 0, where .. ": the row menu's words fit:\n" .. table.concat(mfit, "\n"))
+                    Check(where .. ", row menu open", false)
+                    ns.RowMenu.Close()
+                  end
+                end
+                ns.db.rowMenu = true
+              end
               ns._ShowAll(true); Check(where .. ", showing all", true); ns._ShowAll(false); layouts = layouts + 1
               -- every row of the tab is in the open list (drawn, or counted under its folded heading)
               local inList = {}
@@ -3153,6 +3171,17 @@ do
       end
     end,
   }
+  -- the row menu's switch, on and off (issue #167)
+  local lookStates = STATES.look
+  STATES.look = function(Each)
+    lookStates(Each)
+    for _, on in ipairs({ false, true }) do
+      ns.db.rowMenu = on
+      Each("row menu " .. tostring(on))
+      assert(C.rowMenu:GetChecked() == on, "Row menu shows its setting")
+    end
+    ns.db.rowMenu = true
+  end
   local wasShown = ns.panel._shown
   ns.panel._shown = true   -- (the game has the page open)
   for _, size in ipairs(SETTINGS_CANVASES) do
@@ -7122,152 +7151,475 @@ do
   print("ISSUE 160 ROWS SAY THE LEVEL THEY NEED PASSED")
 end
 
--- ISSUE 168: where the addon's memory goes, measured before anything is changed (Paula, Dec 31:
--- "measure before we change anything"). A fresh copy of the addon is loaded here, file by file,
--- and the real Lua heap is read after each step (collectgarbage("count"), after a full clean
--- up). Then the same split /omt mem prints in game: after load, after one vendor visit, after 50.
--- This measures only: it sets no limit yet. The next issue picks one from these numbers.
+-- ISSUE 167 (Paula, Dec 31: "I love a good right click menu but we don't want to remove
+-- functionality that exists today, people would be mad"; an idea from EasyFind, the idea only).
+-- Right-click a card row for a short menu: what its buttons already do (Waypoint, Star, Hide, and
+-- a group's "see versions"), then what no button does (Link in chat, Wowhead link, Show on map).
+-- It adds a second way in and never replaces one. Never in combat. Setting rowMenu (Interface).
+-- Helpers shared by the ISSUE 167 tests below
+ROW167 = {}
 do
-  local function Heap() collectgarbage("collect"); collectgarbage("collect"); return collectgarbage("count") end
-  local savedDB, savedSlash, savedMerchant = OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT
-  local savedMap, savedZone, savedPX, savedPY, savedName, savedGUID = MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID
-  local savedUpdate, savedGet = UpdateAddOnMemoryUsage, GetAddOnMemoryUsage
-  MERCHANT = {
-    { id = 101, name = "Formula: Enchant Bracer - Lesser Strength", price = 646, avail = -1, sub = "Enchanting", class = 9, req = 140 },
-    { id = 102, name = "Formula: Enchant Cloak - Minor Agility", price = 650, avail = 1, sub = "Enchanting", class = 9, req = 205 },
-    { id = 106, name = "Healing Potion", price = 100, avail = -1, sub = "Potion", class = 0 },
+  local H = ROW167
+  local n = 0
+  function H.R(extra)
+    n = n + 1
+    local e = { kind = "vendor", recipe = "Menu Recipe " .. n, name = "Recipe: Menu Recipe " .. n, prof = "Cooking", rank = 80, req = 75,
+      ready = true, who = "Kendor Kabonka", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "t167:" .. n, quality = 1 }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local function rime() return { { name = "Rime", key = "Rime-Test167", rank = 100 } } end
+  local function NoSpot(e) e.mapID, e.x, e.y = nil, nil, nil; return e end
+  -- one sample list per kind of row the card has (ns.CardTabs' kinds, RowSweep's sources, ranks and books)
+  H.ORDER = { "vendor", "trainer", "drop", "quest", "mail", "resale", "alt", "new", "looks", "rank", "book", "forever", "group" }
+  H.KINDS = {
+    vendor = function() return { H.R({ itemID = 2697 }) } end,
+    trainer = function() return { H.R({ kind = "trainer", learnID = 2545, who = "Tomas" }) } end,
+    drop = function() return { H.R({ kind = "drop", itemID = 6391, who = "A Mob" }) } end,
+    quest = function() return { H.R({ kind = "quest", itemID = 2700, quest = "A Quest", who = "Someone" }) } end,
+    mail = function() return { NoSpot(H.R({ itemID = 6044, forAlt = "Rime", mailed = "Rime", alts = rime(), mailStatus = "bags", mailLearn = true })) } end,
+    resale = function() return { H.R({ itemID = 6272, forAlt = "sale", sale = true, alts = {}, margin = 9000, prof = "Tailoring" }) } end,
+    alt = function() return { H.R({ itemID = 6275, forAlt = "Rime", alts = rime(), prof = "Tailoring" }) } end,
+    new = function() return { H.R({ learnID = 3373, kind = "trainer", forAlt = "new", newChar = true, alts = {}, prof = "Leatherworking" }) } end,
+    looks = function() return { H.R({ look = true, prof = "Looks", recipe = "Tanned Leather Boots", name = "Tanned Leather Boots", itemID = 843,
+      profIcon = "Interface\\Icons\\INV_Chest_Cloth_21", cost = "9s", copper = 970 }) } end,
+    rank = function() return { H.R({ kind = "trainer", recipe = "Expert Alchemist", name = "Expert Alchemist", prof = "Alchemy", rank = 147,
+      req = 150, capMax = 150, capped = true, soon = true, rankUp = 225 }) } end,
+    book = function() return { H.R({ recipe = "Expert Fishing - The Bass and You", name = "Expert Fishing - The Bass and You", itemID = 16083,
+      prof = "Fishing", rank = 150, req = 125, capMax = 150, capped = true, rankUp = 225 }) } end,
+    forever = function() return { H.R({ kind = "drop", itemID = 252780, who = "A Forever Mob" }) } end,   -- (an item only Forever has)
+    group = function()
+      local out = {}
+      for _, v in ipairs({ "Flame", "Pearly", "Shadow" }) do
+        out[#out + 1] = H.R({ recipe = v .. " Leggings", name = "Pattern: " .. v .. " Leggings", prof = "Tailoring", who = "Mivin Shadowweave",
+          req = 140, rank = 155, itemID = 4300 + #out })
+      end
+      return out
+    end,
   }
-  OneMoreThingDB = nil
-  local mem = {}
-  local firstFrame = #frames + 1
-  local base = Heap()
-  local loads = {}
-  for _, file in ipairs(ADDON_FILES) do
-    local start = Heap()
-    assert(loadfile(ROOT .. file))("OneMoreThing", mem)
-    loads[#loads + 1] = { name = file, kb = Heap() - start }
+  -- What a row's menu must offer, from the row's own data (never the addon's answer): what its
+  -- buttons do, then what can work for it here
+  function H.Expect(e, g)
+    local spot = e.mapID and e.x and e.y
+    local want = {}
+    if g then want[#want + 1] = "See versions" end
+    if spot then want[#want + 1] = "Waypoint" end
+    want[#want + 1] = "Star"
+    want[#want + 1] = "Hide"
+    local id = not g and (e.itemID or e.learnID)
+    if id then want[#want + 1] = "Link in chat" end
+    if id and id < 200000 then want[#want + 1] = "Wowhead link" end
+    if spot then want[#want + 1] = "Show on map" end
+    return want
   end
-  local ev = frames[firstFrame]
-  local start = Heap()
-  ev._scripts.OnEvent(ev, "ADDON_LOADED", "OneMoreThing")
-  ev._scripts.OnEvent(ev, "PLAYER_ENTERING_WORLD"); RunTimers()
-  loads[#loads + 1] = { name = "logging in (saved variables, first scans)", kb = Heap() - start }
-  -- The game's count for the addon, faked as the heap's growth since this copy started loading
-  local gcOn = true
-  UpdateAddOnMemoryUsage = function() end
-  GetAddOnMemoryUsage = function(name)
-    assert(name == "OneMoreThing", "asks for its own memory: " .. tostring(name))
-    return collectgarbage("count") - base
+  function H.Keys()
+    local out = {}
+    for _, it in ipairs(ns.RowMenu.Items()) do out[#out + 1] = it.key end
+    return out
   end
-  local function Visit()
-    MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
-    NPC_NAME, NPC_GUID = "Dalria", "Creature-0-1-2-3-3954-0000"
-    mem.Check()
-    ev._scripts.OnEvent(ev, "MERCHANT_SHOW"); RunTimers()
-    ev._scripts.OnEvent(ev, "MERCHANT_CLOSED"); RunTimers()
-    MAPID, ZONE, PX, PY = 1429, "Elwynn Forest", 0.10, 0.10
-    mem.Check(); RunTimers()
-  end
-  local function Show(label, r)
-    print(string.format("MEMORY %s: %d KB in all, %d KB was waiting to be cleaned up", label, r.total, r.garbage or 0))
-    for i, p in ipairs(r.parts) do
-      if p.kb >= 1 or p.rest then print(string.format("  %s%s: %d KB", i <= 5 and "* " or "", p.name, math.floor(p.kb + 0.5))) end
+  function H.Open(row) row:GetScript("OnClick")(row, "RightButton"); return ns.RowMenu.IsOpen() end
+  function H.Choose(key)
+    for _, it in ipairs(ns.RowMenu.Items()) do
+      if it.key == key then it.button:GetScript("OnClick")(it.button) return end
     end
+    error("no menu item " .. key .. " (has " .. table.concat(H.Keys(), ", ") .. ")")
   end
-  print("MEMORY LOADING, file by file (real heap growth):")
-  local loaded = 0
-  for _, l in ipairs(loads) do loaded = loaded + l.kb; print(string.format("  %s: %d KB", l.name, math.floor(l.kb + 0.5))) end
-  local after = mem.MemReport(true)
-  Show("AFTER LOAD", after)
-  -- the split adds up: the parts and the rest are the total, and the rest is never negative
-  local sum = 0
-  for _, p in ipairs(after.parts) do sum = sum + p.kb; assert(p.kb >= 0, p.name) end
-  assert(math.abs(sum - after.total) < 1, "the parts add up to the total: " .. sum .. " vs " .. after.total)
-  -- the estimate is close to the real thing: recipe data against what loading Data.lua grew the heap by
-  local dataReal, dataEst
-  for _, l in ipairs(loads) do if l.name == "Data.lua" then dataReal = l.kb end end
-  for _, p in ipairs(after.parts) do if p.name == "recipe data" then dataEst = p.kb end end
-  print(string.format("MEMORY CHECK: recipe data estimated %d KB, loading Data.lua grew the heap by %d KB", dataEst, dataReal))
-  assert(dataEst > dataReal * 0.75 and dataEst < dataReal * 1.25, "the estimate is within a quarter of the real size")
-  assert(math.abs(after.total - loaded) < 64, "the game's count matches the heap: " .. after.total .. " vs " .. loaded)
-  -- one visit, then 50: does anything keep growing, and how much does a visit leave to clean up?
-  local function Churn(n)
-    collectgarbage("collect"); collectgarbage("stop"); gcOn = false
-    local c0 = collectgarbage("count")
-    for _ = 1, n do Visit() end
-    local made = collectgarbage("count") - c0
-    collectgarbage("restart"); gcOn = true
-    Heap()   -- (the game cleans up as it goes: a stopped clean up isn't garbage it would hold)
-    return made
+  function H.Show(list)
+    list.demo = true   -- (the preview's list: hiding a row drops it, nothing is looked up again)
+    ns.ShowCard(list, "Stormwind City")
+    ns._ShowAll(true)
+    return ns._Rows()[1]
   end
-  -- the once-a-second check, for a minute: standing by the vendor with the card up, then out in the wild
-  local function Minute(map, zone, px, py)
-    MAPID, ZONE, PX, PY = map, zone, px, py
-    mem.Check(); RunTimers()
-    collectgarbage("collect"); collectgarbage("stop")
-    local c0 = collectgarbage("count")
-    for _ = 1, 60 do mem.Check(); RunTimers() end
-    local made = collectgarbage("count") - c0
-    collectgarbage("restart"); Heap()
-    return made
+  -- the fake game's chat, map, item and spell links; every waypoint, chat link and map opened
+  function H.Fake()
+    local s = { insert = ChatEdit_InsertLink, openChat = ChatFrame_OpenChat, map = OpenWorldMap, item = C_Item, spell = C_Spell,
+      way = ns.Waypoint, tabs = ns.db.cardTabs, compact = ns.db.compactCard, ignored = ns.db.ignored, pins = ns.db.pins, menu = ns.db.rowMenu,
+      combat = InCombatLockdown }
+    -- (an earlier test leaves the game without InCombatLockdown: the fight is IN_COMBAT here)
+    InCombatLockdown = function() return IN_COMBAT or false end
+    local got = { waypoints = {}, inserted = {}, mapped = {}, cached = true }
+    ns.Waypoint = function(e) got.waypoints[#got.waypoints + 1] = e; return true end
+    ChatEdit_InsertLink = function(l) got.inserted[#got.inserted + 1] = l; return true end
+    OpenWorldMap = function(id) got.mapped[#got.mapped + 1] = id end
+    function got.ItemLink(id) return "|cffffffff|Hitem:" .. id .. "::::::::|h[Item " .. id .. "]|h|r" end
+    function got.SpellLink(id) return "|cff71d5ff|Hspell:" .. id .. "|h[Spell " .. id .. "]|h|r" end
+    C_Item = setmetatable({ GetItemInfo = function(id) if got.cached then return "Item " .. id, got.ItemLink(id) end end,
+      RequestLoadItemDataByID = function() end }, { __index = s.item })
+    C_Spell = setmetatable({ GetSpellLink = function(id) return got.SpellLink(id) end }, { __index = s.spell })
+    ns.HideAll()
+    ns.db.cardTabs, ns.db.compactCard, ns.db.rowMenu = false, false, true
+    ns.db.ignored, ns.db.pins = {}, {}
+    function got.Restore()
+      ns.RowMenu.Close()
+      if ns._CopyLink() then ns._CopyLink():Hide() end
+      ns.HideAll()
+      ChatEdit_InsertLink, ChatFrame_OpenChat, OpenWorldMap, C_Item, C_Spell = s.insert, s.openChat, s.map, s.item, s.spell
+      InCombatLockdown, IN_COMBAT = s.combat, false
+      ns.Waypoint, ns.db.cardTabs, ns.db.compactCard, ns.db.ignored, ns.db.pins, ns.db.rowMenu = s.way, s.tabs, s.compact, s.ignored, s.pins, s.menu
+    end
+    return got
   end
-  local made1 = Churn(1)
-  local one = mem.MemReport(true)
-  Show("AFTER 1 VENDOR VISIT", one)
-  print(string.format("  (one visit made %d KB of short-lived tables)", math.floor(made1 + 0.5)))
-  local made50 = Churn(49)
-  local fifty = mem.MemReport(true)
-  Show("AFTER 50 VENDOR VISITS", fifty)
-  print(string.format("  (49 more visits made %d KB of short-lived tables; kept %d KB more than after one)",
-    math.floor(made50 + 0.5), math.floor(fifty.total - one.total + 0.5)))
-  local town = Minute(1453, "Stormwind City", nil, nil)
-  local wild = Minute(1429, "Elwynn Forest", 0.10, 0.10)
-  print(string.format("MEMORY A MINUTE OF CHECKS: %d KB of short-lived tables standing in town, %d KB out in the wild",
-    math.floor(town + 0.5), math.floor(wild + 0.5)))
-  assert(gcOn and made1 > 0, "a visit did something")
-  -- /omt mem keeps nothing of its own worth noting
-  local said = {}
-  local savedAdd = DEFAULT_CHAT_FRAME.AddMessage
-  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
-  local h0 = Heap()
-  SlashCmdList.ONEMORETHING("mem")
-  local kept = Heap() - h0
-  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
-  print(string.format("MEMORY /omt mem kept %.1f KB after cleaning up (its chat lines included)", kept))
-  assert(kept < 8, "/omt mem keeps under 8 KB: " .. kept)
-  local text = table.concat(said, "\n")
-  assert(text:find("memory: %d+ KB after cleaning up") and text:find("recipe data: %d+ KB")
-    and text:find("the rest %(code, frames, other%): %d+ KB") and text:find("saved: chars", 1, true), "/omt mem prints the split:\n" .. text)
-  -- without the game's count it still prints the parts, and never errors
-  GetAddOnMemoryUsage = nil
-  said = {}
-  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
-  SlashCmdList.ONEMORETHING("mem")
-  GetAddOnMemoryUsage = function() error("blocked") end
-  SlashCmdList.ONEMORETHING("mem")
-  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
-  text = table.concat(said, "\n")
-  assert(text:find("didn't say how much in all", 1, true) and text:find("recipe data", 1, true), "no count: parts only:\n" .. text)
-  for _, e in ipairs(mem.db.errors or {}) do UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = "memory copy: " .. e.where .. ": " .. e.err end
-  -- every cache a file keeps is named (a new file-level cache needs ns.MemCache, or it hides in "the rest")
-  local named = {}
-  for _, c in ipairs(mem.CACHES) do named[c.name] = true end
-  assert(named["spots by map"] and named["recipes by item"] and named["looks by recipe"] and named["portrait art"], "caches registered")
-  for _, file in ipairs(ADDON_FILES) do
-    if not file:match("^Locales/") and file ~= "Data.lua" then
-      local f = assert(io.open(ROOT .. file)); local src = f:read("*a"); f:close()
-      local regs = {}
-      for v in src:gmatch('ns%.MemCache%("[^"]+", function%(%) return ([%w_]+) end%)') do regs[v] = true end
-      for line in src:gmatch("[^\n]+") do
-        local v = line:match("^local ([%w_]+) *= *{ *} *%-%-.*[Cc]ache") or line:match("^local ([%w_]+[Cc]ache) *= *{ *}")
-        assert(not v or regs[v], file .. ": cache " .. tostring(v) .. " isn't registered with ns.MemCache")
+end
+
+do
+  local H = ROW167
+  local got = H.Fake()
+  local URL = "https://www.wowhead.com/classic/%s=%d"
+  -- 1. every kind of row: right-click opens its menu, with what can work for it and nothing else,
+  -- and each item does what it says
+  local menus = 0
+  for _, kind in ipairs(H.ORDER) do
+    ns.db.ignored, ns.db.pins = {}, {}
+    local list = H.KINDS[kind]()
+    local row = H.Show(list)
+    assert(row and row.errand, kind .. ": a row on the card")
+    local e, g = row.errand, row.variants
+    assert(kind ~= "group" or (g and #g.members == 3), "group: one row for three versions")
+    assert(H.Open(row), kind .. ": right-click opens the menu")
+    assert(ns.RowMenu.Row() == row, kind .. ": the menu is for the row clicked")
+    local want, keys = H.Expect(e, g), H.Keys()
+    assert(table.concat(keys, ", ") == table.concat(want, ", "),
+      kind .. ": the menu offers " .. table.concat(want, ", ") .. "; it has " .. table.concat(keys, ", "))
+    -- it fits: no line past its space, measured with the game's fonts
+    local fit = FontMeasure.CardProblems(ns.RowMenu.Frame())
+    assert(#fit == 0, kind .. ": the menu's words fit:\n" .. table.concat(fit, "\n"))
+    menus = menus + 1
+    -- each item, the ones that change the list last
+    local id = e.itemID or e.learnID
+    local function Again() ns.RowMenu.Close(); assert(H.Open(ns._Rows()[1]), kind .. ": opens again") end
+    for _, key in ipairs(want) do
+      if key ~= "Star" and key ~= "Hide" then
+        Again()
+        H.Choose(key)
+        assert(not ns.RowMenu.IsOpen(), kind .. ": choosing " .. key .. " closes the menu")
+        if key == "See versions" then
+          assert(#ns._Rows() == 1 + #g.members, kind .. ": See versions opens the versions (" .. #ns._Rows() .. " rows)")
+          Again()
+          assert(H.Keys()[1] == "Close versions", kind .. ": then it says Close versions: " .. table.concat(H.Keys(), ", "))
+          H.Choose("Close versions")
+          assert(#ns._Rows() == 1, kind .. ": Close versions closes them")
+        elseif key == "Waypoint" then
+          assert(got.waypoints[#got.waypoints] == e, kind .. ": Waypoint sets a waypoint to this row")
+        elseif key == "Link in chat" then
+          local link = e.itemID and got.ItemLink(e.itemID) or got.SpellLink(e.learnID)
+          assert(got.inserted[#got.inserted] == link, kind .. ": Link in chat puts its link in the chat: " .. tostring(got.inserted[#got.inserted]))
+        elseif key == "Wowhead link" then
+          local box = ns._CopyLink()
+          assert(box and box:IsShown(), kind .. ": the Wowhead link pops up to copy")
+          local url = string.format(URL, e.itemID and "item" or "spell", id)
+          assert(box.box:GetText() == url, kind .. ": the link is " .. url .. ", it shows " .. tostring(box.box:GetText()))
+          assert(box.hint:GetText():find("Ctrl+C", 1, true), kind .. ": it says how to copy")
+          -- whatever is typed, the link stays as it was
+          box.box:SetText("typed"); box.box:GetScript("OnTextChanged")(box.box, true)
+          assert(box.box:GetText() == url, kind .. ": typing doesn't change the link")
+          box.box:GetScript("OnEscapePressed")(box.box)
+          assert(not box:IsShown(), kind .. ": Escape closes it")
+          local fitBox = FontMeasure.CardProblems(box)
+          assert(#fitBox == 0, kind .. ": the link's words fit:\n" .. table.concat(fitBox, "\n"))
+        elseif key == "Show on map" then
+          assert(got.mapped[#got.mapped] == e.mapID, kind .. ": Show on map opens the map at " .. tostring(e.mapID))
+        end
       end
     end
+    -- Star, then Remove star; a group stars every version
+    Again()
+    H.Choose("Star")
+    for _, m in ipairs(g and g.members or { e }) do assert(ns.db.pins[m.ignoreKey], kind .. ": Star stars " .. m.recipe) end
+    if g then
+      ns.db.pins = {}
+      for _, m in ipairs(g.members) do m.pinned = nil end
+      ns.RefreshCard()
+    else
+      Again()
+      assert(H.Keys()[2] == "Remove star" or H.Keys()[1] == "Remove star", kind .. ": starred, it says Remove star: " .. table.concat(H.Keys(), ", "))
+      H.Choose("Remove star")
+      assert(not ns.db.pins[e.ignoreKey], kind .. ": Remove star takes it off")
+    end
+    -- Hide: gone from the card, every version of a group
+    Again()
+    H.Choose("Hide")
+    for _, m in ipairs(g and g.members or { e }) do assert(ns.db.ignored[m.ignoreKey], kind .. ": Hide hides " .. m.recipe) end
+    assert(#ns._Rows() == 0, kind .. ": hidden, the row is gone")
   end
-  OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT = savedDB, savedSlash, savedMerchant
-  MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID = savedMap, savedZone, savedPX, savedPY, savedName, savedGUID
-  UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = savedUpdate, savedGet
-  print("ISSUE 168 MEMORY MEASURED")
+  assert(menus == #H.ORDER, "a menu on every kind of row")
+
+  -- 2. an item that can't work isn't there
+  ns.db.ignored, ns.db.pins = {}, {}
+  local row = H.Show(H.KINDS.vendor())
+  got.cached = false   -- the game hasn't loaded the item yet: no link to give
+  H.Open(row)
+  for _, k in ipairs(H.Keys()) do assert(k ~= "Link in chat", "an item the game hasn't loaded: no Link in chat") end
+  got.cached = true
+  ChatEdit_InsertLink = nil   -- no chat to put it in
+  H.Open(row); H.Open(row)    -- (right-click again closes it; and again opens it)
+  for _, k in ipairs(H.Keys()) do assert(k ~= "Link in chat", "no chat to link in: no Link in chat") end
+  local savedOpen = OpenWorldMap
+  OpenWorldMap = nil          -- no world map to open
+  ns.RowMenu.Close(); H.Open(row)
+  for _, k in ipairs(H.Keys()) do assert(k ~= "Show on map", "no world map: no Show on map") end
+  ChatEdit_InsertLink = function(l) got.inserted[#got.inserted + 1] = l; return true end
+  OpenWorldMap = savedOpen
+  ns.RowMenu.Close()
+
+  -- 3. right-click the same row again closes it; a click anywhere else closes it; Escape closes it
+  assert(H.Open(row), "open")
+  row:GetScript("OnClick")(row, "RightButton")
+  assert(not ns.RowMenu.IsOpen(), "right-click the same row again: closed")
+  assert(H.Open(row), "open again")
+  local m = ns.RowMenu.Frame()
+  rawset(m, "IsMouseOver", function() return true end)
+  m:GetScript("OnEvent")(m, "GLOBAL_MOUSE_DOWN")
+  assert(ns.RowMenu.IsOpen(), "a click on the menu itself keeps it open")
+  rawset(m, "IsMouseOver", nil)
+  m:GetScript("OnEvent")(m, "GLOBAL_MOUSE_DOWN")
+  assert(not ns.RowMenu.IsOpen(), "a click anywhere else closes it")
+  local listed = {}
+  for _, name in ipairs(UISpecialFrames) do listed[name] = true end
+  assert(listed.OneMoreThingRowMenu and listed.OneMoreThingCopyLink, "Escape closes the menu and the Wowhead link")
+  -- the card redraws (bags change): the same row keeps its menu; another list, or the card closing, closes it
+  H.Open(row)
+  ns.RefreshCardList()
+  assert(ns.RowMenu.IsOpen() and ns.RowMenu.Row() == row, "the card redrew the same row: the menu stays")
+  H.Show(H.KINDS.trainer())
+  assert(not ns.RowMenu.IsOpen(), "another list on the card: the menu closes")
+  row = H.Show(H.KINDS.vendor())
+  H.Open(row); ns.Collapse()
+  assert(not ns.RowMenu.IsOpen(), "the card shrinks: the menu closes")
+  row = H.Show(H.KINDS.vendor())
+  H.Open(row); ns.HideAll()
+  assert(not ns.RowMenu.IsOpen(), "the card closes: the menu closes")
+
+  -- 4. never in combat: right-click does nothing, and a fight closes an open menu and the link
+  row = H.Show(H.KINDS.vendor())
+  local ways = #got.waypoints
+  IN_COMBAT = true
+  assert(not H.Open(row), "in combat: no menu")
+  assert(#got.waypoints == ways, "in combat: right-click does nothing else either")
+  IN_COMBAT = false
+  assert(H.Open(row), "out of combat: the menu")
+  H.Choose("Wowhead link")
+  assert(H.Open(row) and ns._CopyLink():IsShown(), "the menu and the link both up")
+  m = ns.RowMenu.Frame()
+  assert(rawget(m, "_events") and rawget(m, "_events").PLAYER_REGEN_DISABLED, "the menu listens for a fight")
+  IN_COMBAT = true
+  m:GetScript("OnEvent")(m, "PLAYER_REGEN_DISABLED")
+  assert(not ns.RowMenu.IsOpen() and not ns._CopyLink():IsShown(), "a fight closes the menu and the link")
+  IN_COMBAT = false
+
+  -- 5. setting off: right-click does what it did in v0.10.33 (nothing), and the tooltip doesn't offer it
+  local tt = FakeTooltip({})
+  row = H.Show(H.KINDS.vendor())
+  HoverRow("Menu Recipe")
+  assert(tt.Text():find("Right-click for more", 1, true), "on: the row's tooltip says right-click for more")
+  row:GetScript("OnLeave")(row)
+  ns.db.rowMenu = false
+  local calm = { ns.Calm.Counts() }
+  local before = { #got.waypoints, #got.inserted, #got.mapped }
+  assert(not H.Open(row), "off: no menu")
+  assert(#got.waypoints == before[1] and #got.inserted == before[2] and #got.mapped == before[3], "off: right-click does nothing")
+  assert(next(ns.db.pins) == nil and next(ns.db.ignored) == nil, "off: right-click stars and hides nothing")
+  local calm2 = { ns.Calm.Counts() }
+  assert(table.concat(calm, "/") == table.concat(calm2, "/"), "off: right-click counts as nothing")
+  HoverRow("Menu Recipe")
+  assert(not tt.Text():find("Right-click", 1, true), "off: the tooltip doesn't offer it")
+  row:GetScript("OnLeave")(row)
+  tt.Restore()
+  ns.db.rowMenu = true
+  -- on: a left click still sets the waypoint, as before
+  row:GetScript("OnClick")(row, "LeftButton")
+  assert(got.waypoints[#got.waypoints] == row.errand and not ns.RowMenu.IsOpen(), "on: a left click is still a waypoint")
+
+  -- 6. the setting: one checkbox in Interface, saving rowMenu, on to start (principle 4: a second
+  -- way into what rows already do, not a new kind of thing on the card)
+  local where
+  for _, sec in ipairs(ns.SETTINGS_SECTIONS) do for _, k in ipairs(sec.controls) do if k == "rowMenu" then where = sec.key end end end
+  assert(where == "look", "Row menu lives under Interface")
+  local cf = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/Core.lua"))
+  assert(cf:read("*a"):find("\n    rowMenu = true,", 1, true), "Row menu is on to start")
+  cf:close()
+  local short
+  for _, d in ipairs(ns.SettingsLayout.SHORT) do if d[1] == "rowMenu" then short = d[2] end end
+  assert(short == "Row menu", "its switch says Row menu: " .. tostring(short))
+
+  -- 7. the rule, written down: principles.md has it with its source, AGENTS.md says where it lives
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel))
+    local s = f:read("*a"); f:close(); return s
+  end
+  local principles = read("docs/principles.md")
+  assert(principles:find("We add ways to do things. We don't take away ones people use.", 1, true) and principles:find("#167", 1, true),
+    "docs/principles.md has the rule, with its source")
+  assert(read("AGENTS.md"):find("ISSUE 167", 1, true), "AGENTS.md says where the row menu and its check live")
+  got.Restore()
+  print("ISSUE 167 ROW MENU PASSED")
+end
+
+-- ISSUE 167: EVERY ROW BUTTON FROM v0.10.33 IS STILL THERE AND DOES THE SAME THING, with the row
+-- menu on and off. The class check (principle 25): each part of a v0.10.33 row by name, how you
+-- reach it and what it does. Taking one away, or changing what it does, fails here.
+do
+  local H = ROW167
+  local got = H.Fake()
+  local V0_10_33 = {
+    { part = "row click", check = function(row, e)
+      row:GetScript("OnClick")(row, "LeftButton")
+      assert(got.waypoints[#got.waypoints] == e, "a click on the row sets a waypoint")
+    end },
+    { part = "row click, no button named", check = function(row, e)
+      row:GetScript("OnClick")(row)
+      assert(got.waypoints[#got.waypoints] == e, "a click on the row sets a waypoint")
+    end },
+    { part = "way", tip = "Set a waypoint", check = function(row, e)
+      row.way:GetScript("OnClick")({ GetParent = function() return row end })
+      assert(got.waypoints[#got.waypoints] == e, "the map button sets a waypoint")
+    end },
+    { part = "pin", tip = "Star it", check = function(row, e)
+      row.pin:GetScript("OnClick")({ GetParent = function() return row end })
+      assert(ns.db.pins[e.ignoreKey], "the star stars it")
+      row = ns._Rows()[1]
+      row.pin:GetScript("OnClick")({ GetParent = function() return row end })
+      assert(not ns.db.pins[e.ignoreKey], "the star again takes it off")
+    end },
+    { part = "hide", tip = "Don't remind me", check = function(row, e)
+      row.hide:GetScript("OnClick")({ GetParent = function() return row end })
+      assert(ns.db.ignored[e.ignoreKey] and #ns._Rows() == 0, "the X hides it")
+    end },
+    { part = "tooltip", check = function(row)
+      local tt = FakeTooltip({})
+      row:GetScript("OnEnter")(row)
+      assert(tt.shown and tt.Text():find("Click for a waypoint", 1, true), "pointing at the row shows its tooltip")
+      row:GetScript("OnLeave")(row)
+      assert(not tt.shown, "leaving the row hides it")
+      tt.Restore()
+    end },
+    { part = "right-click with the menu off", check = function(row, e)
+      local was = ns.db.rowMenu
+      ns.db.rowMenu = false
+      local before = #got.waypoints
+      row:GetScript("OnClick")(row, "RightButton")
+      assert(#got.waypoints == before and not ns.db.pins[e.ignoreKey] and not ns.db.ignored[e.ignoreKey] and not ns.RowMenu.IsOpen(),
+        "right-click on a row, menu off: nothing, as in v0.10.33")
+      ns.db.rowMenu = was
+    end },
+  }
+  for _, menuOn in ipairs({ true, false }) do
+    ns.db.rowMenu = menuOn
+    for _, p in ipairs(V0_10_33) do
+      ns.db.ignored, ns.db.pins = {}, {}
+      local row = H.Show(H.KINDS.vendor())
+      local e = row.errand
+      local how = " (" .. p.part .. ", menu " .. tostring(menuOn) .. ")"
+      if p.tip then
+        local b = rawget(row, p.part)
+        assert(b and rawget(b, "_kind") == "Button" and b:GetScript("OnClick") and b:GetScript("OnEnter"), "the row's " .. p.part .. " button is there" .. how)
+        local said
+        rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+        rawset(GameTooltip, "SetText", function(_, t) said = t end)
+        b:GetScript("OnEnter")(b)
+        for _, k in ipairs({ "SetOwner", "Show", "SetText" }) do rawset(GameTooltip, k, nil) end
+        assert(said and said:find(p.tip, 1, true), "the " .. p.part .. " button says " .. p.tip .. how .. ": " .. tostring(said))
+      end
+      p.check(row, e)
+      ns.RowMenu.Close()
+    end
+    -- three buttons on every row, no fewer
+    local row = H.Show(H.KINDS.vendor())
+    local buttons = 0
+    for _, k in ipairs(rawget(row, "_kids") or {}) do if rawget(k, "_kind") == "Button" then buttons = buttons + 1 end end
+    assert(buttons >= 3, "a row has its three buttons: " .. buttons)
+    -- the map button only where there's a spot, as before
+    row = H.Show(H.KINDS.mail())
+    assert(not row.way:IsShown(), "no spot: no map button")
+    -- a group of versions: a click opens them, the star stars all, the X hides all
+    ns.db.ignored, ns.db.pins = {}, {}
+    row = H.Show(H.KINDS.group())
+    local g = row.variants
+    row:GetScript("OnClick")(row, "LeftButton")
+    assert(#ns._Rows() == 1 + #g.members, "a click on a group opens its versions")
+    row = ns._Rows()[1]
+    row.pin:GetScript("OnClick")({ GetParent = function() return row end })
+    for _, m in ipairs(g.members) do assert(ns.db.pins[m.ignoreKey], "the star stars every version") end
+    ns.db.pins = {}
+    for _, m in ipairs(g.members) do m.pinned = nil end
+    row = H.Show(H.KINDS.group())
+    g = row.variants
+    row.hide:GetScript("OnClick")({ GetParent = function() return row end })
+    for _, m in ipairs(g.members) do assert(ns.db.ignored[m.ignoreKey], "the X hides every version") end
+  end
+  -- the tabbed card's tabs: a click opens one, a right-click opens its settings (issue #85)
+  ns.db.cardTabs = true
+  local realOpen, openedAt = ns.OpenSettings, "none"
+  ns.OpenSettings = function(sec) openedAt = sec end
+  ns.ShowCard({ H.R({}), H.R({ forAlt = "Rime", alts = { { name = "Rime", key = "Rime-Test167", rank = 100 } } }) }, "Stormwind City")
+  local tab = ns._CardTabs()[1]
+  tab.button:GetScript("OnClick")(tab.button, "RightButton")
+  assert(openedAt ~= "none" and openedAt == ns.TabSection(tab.kind), "a tab's right-click opens its settings: " .. tostring(openedAt))
+  assert(not ns.RowMenu.IsOpen(), "a tab's right-click is no row menu")
+  local altKey
+  for _, t in ipairs(ns._CardTabs()) do
+    if t.kind == "alt" then altKey = t.key; t.button:GetScript("OnClick")(t.button, "LeftButton") end
+  end
+  local altOpen
+  for _, t in ipairs(ns._CardTabs()) do if t.key == altKey then altOpen = t.open end end
+  assert(altKey and altOpen, "a tab's click opens it")
+  ns.OpenSettings = realOpen
+  got.Restore()
+  print("ISSUE 167 EVERY ROW BUTTON STILL THERE PASSED")
+end
+
+-- ISSUE 167, with a controller: the "Row menu" key binding opens the menu on the row the controller
+-- is on (it shows that row's tooltip, as the mouse does); the D-pad moves between its items, A
+-- chooses one and B closes it. Never in combat.
+do
+  local H = ROW167
+  local got = H.Fake()
+  local shown, hidden, targets = {}, {}, {}
+  InputUtil = { IsGamepadUIEnabled = function() return true end }
+  GamepadMode = { FrameControlsManager = {
+    FrameShown = function(_, f, popup, focus) shown[#shown + 1] = { f = f, focus = focus } end,
+    FrameHidden = function(_, f) hidden[#hidden + 1] = f end } }
+  SmartNavigation = { SetTargetButtonForFrame = function(_, f, b) targets[#targets + 1] = { f = f, b = b } end }
+  assert(BINDING_NAME_ONEMORETHING_MENU and type(OneMoreThing_Binding) == "function", "a key binding for the row menu")
+  local bf = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/Bindings.xml"))
+  assert(bf:read("*a"):find('ONEMORETHING_MENU', 1, true), "Bindings.xml has the row menu binding")
+  bf:close()
+  local tt = FakeTooltip({})
+  local row = H.Show(H.KINDS.vendor())
+  ns.Gamepad.Binding("menu")
+  assert(not ns.RowMenu.IsOpen(), "no row in focus: nothing")
+  row:GetScript("OnEnter")(row)   -- (the controller's focus on the row)
+  ns.Gamepad.Binding("menu")
+  assert(ns.RowMenu.IsOpen() and ns.RowMenu.Row() == row, "the binding opens the menu on the row in focus")
+  local m = ns.RowMenu.Frame()
+  assert(shown[#shown] and shown[#shown].f == m and shown[#shown].focus == true, "the menu takes the controller")
+  local first = ns.RowMenu.Items()[1]
+  assert(targets[#targets] and targets[#targets].f == m and targets[#targets].b == first.button, "the controller starts on its first item")
+  -- A on an item (the Gamepad UI clicks the button in focus)
+  assert(first.key == "Waypoint", "first: Waypoint")
+  first.button:GetScript("OnClick")(first.button, "LeftButton")
+  assert(got.waypoints[#got.waypoints] == row.errand and not ns.RowMenu.IsOpen(), "A on Waypoint: the waypoint, and the menu closes")
+  assert(hidden[#hidden] == m, "closed: the controller goes back")
+  -- B: the game hides the menu
+  ns.Gamepad.Binding("menu")
+  assert(ns.RowMenu.IsOpen(), "open again")
+  m:Hide(); m._scripts.OnHide(m)
+  assert(not ns.RowMenu.IsOpen() and hidden[#hidden] == m, "B closes it")
+  -- the binding again while it's open closes it
+  ns.Gamepad.Binding("menu"); ns.Gamepad.Binding("menu")
+  assert(not ns.RowMenu.IsOpen(), "the binding twice: open, then closed")
+  -- never in combat
+  IN_COMBAT = true
+  ns.Gamepad.Binding("menu")
+  assert(not ns.RowMenu.IsOpen(), "in combat: no menu")
+  IN_COMBAT = false
+  -- the controller left the row: nothing
+  row:GetScript("OnLeave")(row)
+  ns.Gamepad.Binding("menu")
+  assert(not ns.RowMenu.IsOpen(), "no row in focus any more: nothing")
+  tt.Restore()
+  InputUtil, GamepadMode, SmartNavigation = nil, nil, nil
+  got.Restore()
+  print("ISSUE 167 CONTROLLER PASSED")
 end
 
 -- ISSUE 166 (Paula, Dec 31): after an update, the first time you log in, a small "What's new in
@@ -7513,6 +7865,154 @@ do
   InCombatLockdown = saved.combat
   ns.HideAll(); RunTimers()
   print("ISSUE 166 WHAT'S NEW PASSED")
+end
+
+-- ISSUE 168: where the addon's memory goes, measured before anything is changed (Paula, Dec 31:
+-- "measure before we change anything"). A fresh copy of the addon is loaded here, file by file,
+-- and the real Lua heap is read after each step (collectgarbage("count"), after a full clean
+-- up). Then the same split /omt mem prints in game: after load, after one vendor visit, after 50.
+-- This measures only: it sets no limit yet. The next issue picks one from these numbers.
+do
+  local function Heap() collectgarbage("collect"); collectgarbage("collect"); return collectgarbage("count") end
+  local savedDB, savedSlash, savedMerchant = OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT
+  local savedMap, savedZone, savedPX, savedPY, savedName, savedGUID = MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID
+  local savedUpdate, savedGet = UpdateAddOnMemoryUsage, GetAddOnMemoryUsage
+  MERCHANT = {
+    { id = 101, name = "Formula: Enchant Bracer - Lesser Strength", price = 646, avail = -1, sub = "Enchanting", class = 9, req = 140 },
+    { id = 102, name = "Formula: Enchant Cloak - Minor Agility", price = 650, avail = 1, sub = "Enchanting", class = 9, req = 205 },
+    { id = 106, name = "Healing Potion", price = 100, avail = -1, sub = "Potion", class = 0 },
+  }
+  OneMoreThingDB = nil
+  local mem = {}
+  local firstFrame = #frames + 1
+  local base = Heap()
+  local loads = {}
+  for _, file in ipairs(ADDON_FILES) do
+    local start = Heap()
+    assert(loadfile(ROOT .. file))("OneMoreThing", mem)
+    loads[#loads + 1] = { name = file, kb = Heap() - start }
+  end
+  local ev = frames[firstFrame]
+  local start = Heap()
+  ev._scripts.OnEvent(ev, "ADDON_LOADED", "OneMoreThing")
+  ev._scripts.OnEvent(ev, "PLAYER_ENTERING_WORLD"); RunTimers()
+  loads[#loads + 1] = { name = "logging in (saved variables, first scans)", kb = Heap() - start }
+  -- The game's count for the addon, faked as the heap's growth since this copy started loading
+  local gcOn = true
+  UpdateAddOnMemoryUsage = function() end
+  GetAddOnMemoryUsage = function(name)
+    assert(name == "OneMoreThing", "asks for its own memory: " .. tostring(name))
+    return collectgarbage("count") - base
+  end
+  local function Visit()
+    MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
+    NPC_NAME, NPC_GUID = "Dalria", "Creature-0-1-2-3-3954-0000"
+    mem.Check()
+    ev._scripts.OnEvent(ev, "MERCHANT_SHOW"); RunTimers()
+    ev._scripts.OnEvent(ev, "MERCHANT_CLOSED"); RunTimers()
+    MAPID, ZONE, PX, PY = 1429, "Elwynn Forest", 0.10, 0.10
+    mem.Check(); RunTimers()
+  end
+  local function Show(label, r)
+    print(string.format("MEMORY %s: %d KB in all, %d KB was waiting to be cleaned up", label, r.total, r.garbage or 0))
+    for i, p in ipairs(r.parts) do
+      if p.kb >= 1 or p.rest then print(string.format("  %s%s: %d KB", i <= 5 and "* " or "", p.name, math.floor(p.kb + 0.5))) end
+    end
+  end
+  print("MEMORY LOADING, file by file (real heap growth):")
+  local loaded = 0
+  for _, l in ipairs(loads) do loaded = loaded + l.kb; print(string.format("  %s: %d KB", l.name, math.floor(l.kb + 0.5))) end
+  local after = mem.MemReport(true)
+  Show("AFTER LOAD", after)
+  -- the split adds up: the parts and the rest are the total, and the rest is never negative
+  local sum = 0
+  for _, p in ipairs(after.parts) do sum = sum + p.kb; assert(p.kb >= 0, p.name) end
+  assert(math.abs(sum - after.total) < 1, "the parts add up to the total: " .. sum .. " vs " .. after.total)
+  -- the estimate is close to the real thing: recipe data against what loading Data.lua grew the heap by
+  local dataReal, dataEst
+  for _, l in ipairs(loads) do if l.name == "Data.lua" then dataReal = l.kb end end
+  for _, p in ipairs(after.parts) do if p.name == "recipe data" then dataEst = p.kb end end
+  print(string.format("MEMORY CHECK: recipe data estimated %d KB, loading Data.lua grew the heap by %d KB", dataEst, dataReal))
+  assert(dataEst > dataReal * 0.75 and dataEst < dataReal * 1.25, "the estimate is within a quarter of the real size")
+  assert(math.abs(after.total - loaded) < 64, "the game's count matches the heap: " .. after.total .. " vs " .. loaded)
+  -- one visit, then 50: does anything keep growing, and how much does a visit leave to clean up?
+  local function Churn(n)
+    collectgarbage("collect"); collectgarbage("stop"); gcOn = false
+    local c0 = collectgarbage("count")
+    for _ = 1, n do Visit() end
+    local made = collectgarbage("count") - c0
+    collectgarbage("restart"); gcOn = true
+    Heap()   -- (the game cleans up as it goes: a stopped clean up isn't garbage it would hold)
+    return made
+  end
+  -- the once-a-second check, for a minute: standing by the vendor with the card up, then out in the wild
+  local function Minute(map, zone, px, py)
+    MAPID, ZONE, PX, PY = map, zone, px, py
+    mem.Check(); RunTimers()
+    collectgarbage("collect"); collectgarbage("stop")
+    local c0 = collectgarbage("count")
+    for _ = 1, 60 do mem.Check(); RunTimers() end
+    local made = collectgarbage("count") - c0
+    collectgarbage("restart"); Heap()
+    return made
+  end
+  local made1 = Churn(1)
+  local one = mem.MemReport(true)
+  Show("AFTER 1 VENDOR VISIT", one)
+  print(string.format("  (one visit made %d KB of short-lived tables)", math.floor(made1 + 0.5)))
+  local made50 = Churn(49)
+  local fifty = mem.MemReport(true)
+  Show("AFTER 50 VENDOR VISITS", fifty)
+  print(string.format("  (49 more visits made %d KB of short-lived tables; kept %d KB more than after one)",
+    math.floor(made50 + 0.5), math.floor(fifty.total - one.total + 0.5)))
+  local town = Minute(1453, "Stormwind City", nil, nil)
+  local wild = Minute(1429, "Elwynn Forest", 0.10, 0.10)
+  print(string.format("MEMORY A MINUTE OF CHECKS: %d KB of short-lived tables standing in town, %d KB out in the wild",
+    math.floor(town + 0.5), math.floor(wild + 0.5)))
+  assert(gcOn and made1 > 0, "a visit did something")
+  -- /omt mem keeps nothing of its own worth noting
+  local said = {}
+  local savedAdd = DEFAULT_CHAT_FRAME.AddMessage
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  local h0 = Heap()
+  SlashCmdList.ONEMORETHING("mem")
+  local kept = Heap() - h0
+  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
+  print(string.format("MEMORY /omt mem kept %.1f KB after cleaning up (its chat lines included)", kept))
+  assert(kept < 8, "/omt mem keeps under 8 KB: " .. kept)
+  local text = table.concat(said, "\n")
+  assert(text:find("memory: %d+ KB after cleaning up") and text:find("recipe data: %d+ KB")
+    and text:find("the rest %(code, frames, other%): %d+ KB") and text:find("saved: chars", 1, true), "/omt mem prints the split:\n" .. text)
+  -- without the game's count it still prints the parts, and never errors
+  GetAddOnMemoryUsage = nil
+  said = {}
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  SlashCmdList.ONEMORETHING("mem")
+  GetAddOnMemoryUsage = function() error("blocked") end
+  SlashCmdList.ONEMORETHING("mem")
+  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
+  text = table.concat(said, "\n")
+  assert(text:find("didn't say how much in all", 1, true) and text:find("recipe data", 1, true), "no count: parts only:\n" .. text)
+  for _, e in ipairs(mem.db.errors or {}) do UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = "memory copy: " .. e.where .. ": " .. e.err end
+  -- every cache a file keeps is named (a new file-level cache needs ns.MemCache, or it hides in "the rest")
+  local named = {}
+  for _, c in ipairs(mem.CACHES) do named[c.name] = true end
+  assert(named["spots by map"] and named["recipes by item"] and named["looks by recipe"] and named["portrait art"], "caches registered")
+  for _, file in ipairs(ADDON_FILES) do
+    if not file:match("^Locales/") and file ~= "Data.lua" then
+      local f = assert(io.open(ROOT .. file)); local src = f:read("*a"); f:close()
+      local regs = {}
+      for v in src:gmatch('ns%.MemCache%("[^"]+", function%(%) return ([%w_]+) end%)') do regs[v] = true end
+      for line in src:gmatch("[^\n]+") do
+        local v = line:match("^local ([%w_]+) *= *{ *} *%-%-.*[Cc]ache") or line:match("^local ([%w_]+[Cc]ache) *= *{ *}")
+        assert(not v or regs[v], file .. ": cache " .. tostring(v) .. " isn't registered with ns.MemCache")
+      end
+    end
+  end
+  OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT = savedDB, savedSlash, savedMerchant
+  MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID = savedMap, savedZone, savedPX, savedPY, savedName, savedGUID
+  UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = savedUpdate, savedGet
+  print("ISSUE 168 MEMORY MEASURED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

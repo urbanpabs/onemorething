@@ -37,6 +37,7 @@ local DEFAULTS = {
     altRecipes = true,      -- also list vendor recipes your other characters could use
     buyAhead = true,        -- ...and ones sold here they can learn with a little more skill, on their own tab (issue #154)
     liveFace = true,        -- your own tab on the card wears your character's live face (issue #163)
+    rowMenu = true,         -- right-click a card row for a short menu; its buttons work as before (issue #167)
     foodFor = true,         -- food and potion rows say which of your characters their stat suits, by class (issue #155)
     trainRanks = true,      -- trainers who can raise your skill cap, or teach a free profession you don't have
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
