@@ -1569,6 +1569,17 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
     local level = UnitLevel and Clean(UnitLevel("player")) or 60
     local list = { unread = {} }
     local unreadSeen = {}
+    -- the level a trainer's window showed for a recipe, by profession and name: what the game
+    -- said beats the data's guess at every trainer who teaches it (issue #160)
+    local scannedLevel = {}
+    for _, t in pairs(db.trainers) do
+        for _, s in pairs(t.services or {}) do
+            if type(s.level) == "number" and s.prof and s.recipe then
+                local k = s.prof .. "|" .. s.recipe
+                scannedLevel[k] = math.max(scannedLevel[k] or 0, s.level)
+            end
+        end
+    end
 
     local function ConsiderForAlts(entry, place, ignoreKey)
         if not db.altRecipes or db.ignored[ignoreKey] or db.profOff[entry.prof] then return end
@@ -1759,6 +1770,12 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
         if bookCap then gateBy = { level = ns.ItemMinLevel(entry.itemID), levelSure = true } end
         local hideForLevel, levelUnsure, levelAhead = LevelGate(gateBy, level, builtIn)
         if hideForLevel then return end
+        -- a recipe item asks the level the game says for it (issue #160): said, never hidden
+        if not bookCap and not levelAhead and (kind == "vendor" or kind == "drop") and entry.itemID
+            and type(level) == "number" then
+            local need = ns.ItemMinLevel(entry.itemID)
+            if need and need > level then levelAhead, levelUnsure = need, nil end
+        end
         local blockedBy = ns.MissingRequirement(entry)
         local makes = kind == "trainer" and ns.TrainerMakes(entry) or nil
         list[#list + 1] = {
@@ -1914,12 +1931,15 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             if (req or 0) == 0 and spellID >= 1000000 and (spell[7] or 0) > 0 then
                                 req = spell[7]
                             end
+                            local isRank = (spell[9] or 0) > 0
+                            local seenLevel = not isRank and scannedLevel[(S.profs[spell[2]] or "") .. "|" .. spell[1]] or nil
                             Consider({
                                 recipe = spell[1], prof = S.profs[spell[2]], req = req,
-                                -- a rank asks Forever's level for it (Paula, Dec 23: Artisan Herbalism, 35)
-                                cost = Money(spell[4]), level = (spell[9] or 0) > 0 and ns.RankLevel(spellID) or spell[5],
+                                -- a rank asks Forever's level for it (Paula, Dec 23: Artisan Herbalism, 35);
+                                -- a recipe, what a trainer's window showed, else the data (issue #160)
+                                cost = Money(spell[4]), level = isRank and ns.RankLevel(spellID) or seenLevel or spell[5],
                                 learnID = spell[6],
-                                levelSure = (spell[9] or 0) > 0 or (S.levelSure and S.levelSure[spellID] == 1) or nil,
+                                levelSure = isRank or seenLevel ~= nil or (S.levelSure and S.levelSure[spellID] == 1) or nil,
                                 yellowAt = spell[7], grayAt = spell[8],
                                 cap = (spell[9] or 0) > 0 and spell[9] or nil,
                                 reqSure = spell[10] == 1 or nil,      -- two sources agree, or a player saw it
