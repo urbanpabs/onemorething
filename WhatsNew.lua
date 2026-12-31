@@ -9,7 +9,9 @@
 -- "and 2 earlier updates", which opens them. Setting whatsNew (Help); Help's "What's new"
 -- button opens it any time. (The idea is EasyFind's; this is our own code.)
 -- Each line is a box (issue #174): the feature's icon, a short title, one sentence, and "Show
--- me" when it names a setting (ns.SettingFor, Options.lua), which opens the settings there.
+-- me" when it names a setting (ns.SettingFor, Options.lua), which opens the settings there. The
+-- icon is the one the changelog line names (issue #188, checked against data/icons.txt), else
+-- the setting's, else the pin.
 
 local ADDON, ns = ...
 local T = ns.T
@@ -244,7 +246,9 @@ function Layout()
             local title = type(it.line) == "table" and it.line.title or nil
             local text = type(it.line) == "table" and it.line.text or tostring(it.line)
             b.setting = SettingOf(title, text)
-            b.icon:SetTexture(b.setting and b.setting.icon or ns.ICON)
+            -- the icon the line names (issue #188), else its setting's, else the pin
+            local named = type(it.line) == "table" and type(it.line.icon) == "string" and it.line.icon ~= "" and it.line.icon or nil
+            b.icon:SetTexture(named or b.setting and b.setting.icon or ns.ICON)
             b.title:SetText(title or "")
             b.show:SetText(T("Show me"))
             local w = b.setting and TEXT_W_SHOW or TEXT_W
