@@ -1,0 +1,6 @@
+labels:
+
+Paula, Dec 31: show the price of each recipe on the row.
+
+=== comment
+On it, Paula. We believe showing the price on the row will save a trip to the vendor's window. We'll know because the every-row sweep shows a price on every vendor row.

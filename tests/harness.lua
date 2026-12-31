@@ -8480,6 +8480,75 @@ do
   print("ISSUE 176 FIRST AID IN STORMWIND PASSED")
 end
 
+-- ISSUE 183: TEST THE IDEA BEFORE WE BUILD IT (Dec 31). Every feature or fix issue states a
+-- hypothesis ("We believe <change> will <result>. We'll know because <measure>.") before the
+-- hourly job builds it. tools/hypothesis.lua decides from the issue's text: "write" (post one
+-- first), "build" (it's there) or "skip" (labels the job never builds). The fixture issues in
+-- tests/fixtures/issues are each kind; the docs say how, and the #98 experiment line is checked.
+do
+  local H = dofile(ROOT .. "tools/hypothesis.lua")
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local function issue(name)
+    local text = read("tests/fixtures/issues/" .. name .. ".txt")
+    local labels = {}
+    for label in (text:match("^labels:([^\n]*)") or ""):gmatch("[%w%-]+") do labels[#labels + 1] = label end
+    local parts = {}
+    for part in (text .. "\n=== comment\n"):gmatch("(.-)\n=== comment\n") do parts[#parts + 1] = part end
+    local body = table.remove(parts, 1)
+    return { labels = labels, body = body, comments = parts }
+  end
+  local want = {
+    ["no-hypothesis"] = "write", ["no-measure"] = "write",
+    ["hypothesis-in-comment"] = "build", ["hypothesis-in-body"] = "build",
+    learning = "skip", hold = "skip",
+  }
+  for name, expect in pairs(want) do
+    local got = H.Next(issue(name))
+    assert(got == expect, "ISSUE 183: fixture issue " .. name .. " should be " .. expect .. ", got " .. tostring(got))
+  end
+  -- The job writes one, then (and only then) builds
+  local waiting = issue("no-hypothesis")
+  assert(H.Next(waiting) == "write", "ISSUE 183: no building before the hypothesis is posted")
+  waiting.comments[#waiting.comments + 1] = "On it, Paula. " .. H.Draft("showing the price on the row",
+    "save a trip to the vendor's window", "the every-row sweep shows a price on every vendor row")
+  assert(H.Next(waiting) == "build", "ISSUE 183: once the hypothesis is posted, the job builds")
+  -- The experiment line on #98
+  local good = '{"at":"2026-12-31T20:00:00Z","job":"hourly","kind":"experiment","ref":"#183",'
+    .. '"hypothesis":"We believe X will Y. We\'ll know because Z.","result":"confirmed","saw":"3 of 3"}'
+  assert(H.Experiment(good), "ISSUE 183: a good experiment line passes")
+  assert(not H.Experiment((good:gsub('"confirmed"', '"maybe"'))), "ISSUE 183: result is confirmed, wrong or unclear")
+  assert(not H.Experiment((good:gsub(',"saw":"3 of 3"', ""))), "ISSUE 183: an experiment line says what it saw")
+  assert(not H.Experiment((good:gsub("We believe X will Y. We'll know because Z.", "it worked"))),
+    "ISSUE 183: the hypothesis is in the form")
+  -- The docs say how
+  local principles, agents, research, goals = read("docs/principles.md"), read("AGENTS.md"),
+    read("docs/research.md"), read("docs/goals.md")
+  assert(principles:find("27%. %*%*Test the idea before we build it%.%*%*"), "ISSUE 183: docs/principles.md 27 is Test the idea before we build it")
+  for _, doc in ipairs({ { "AGENTS.md", agents }, { "docs/research.md", research } }) do
+    assert(doc[2]:find("We believe", 1, true) and doc[2]:find("We'll know because", 1, true),
+      "ISSUE 183: " .. doc[1] .. " gives the hypothesis form")
+    assert(doc[2]:find("tools/hypothesis.lua", 1, true), "ISSUE 183: " .. doc[1] .. " names tools/hypothesis.lua")
+  end
+  local cheap = { "#98", "/omt mem", "tests/render.lua", "closed unmerged" }
+  local last = 0
+  for _, step in ipairs(cheap) do
+    local at = research:find(step, 1, true)
+    assert(at and at > last, "ISSUE 183: docs/research.md lists the cheapest test first, in order: " .. step)
+    last = at
+  end
+  assert(agents:find('"kind"%s*:%s*"experiment"'), "ISSUE 183: AGENTS.md documents the experiment line")
+  for _, field in ipairs({ "hypothesis", "result", "saw" }) do
+    assert(agents:find('"' .. field .. '"', 1, true), "ISSUE 183: AGENTS.md names the experiment field " .. field)
+  end
+  assert(goals:find('"kind":"experiment"', 1, true), "ISSUE 183: docs/goals.md counts the experiment lines")
+  print("ISSUE 183 HYPOTHESIS BEFORE BUILDING PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

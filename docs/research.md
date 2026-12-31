@@ -10,8 +10,13 @@ Use [principles.md](principles.md) and [goals.md](goals.md).
    - Players: issues, `data/seen` exports and reports, comments Paula pasted.
    - Other addons: does one already do it? If it's installed, we step aside. Check its license before reading its code for ideas.
    - The game: does Forever have the API? (`data/sources/api`, `tests/apicheck.lua`). If only an in-game test can tell, say so.
-4. **Smallest version.** The smallest change that tests the idea, with its switch, and whether it starts on or off (principle 4). Ship that first; list what's left.
-5. **Ask Paula** only when:
+4. **Hypothesis, tested the cheapest way first (Dec 31, issue #183; principle 27).** Write it in this form: "We believe [change] will [result for the player or the factory]. We'll know because [measure or check]." If the issue has none, the hourly job posts one with its claim, and builds only once it's there (`lua tools/hypothesis.lua <issue text>` says "write" or "build"). Then test it, cheapest first:
+   1. a measure from what we already have: the #98 log, `/omt mem`, the suite's report;
+   2. a throwaway prototype, or a picture from `tests/render.lua`, for anything a player sees;
+   3. an experiment on a branch that's closed unmerged if it fails (the #175 loop).
+   Write the result on the issue: confirmed, wrong or unclear, with the numbers or pictures. Wrong means close or rewrite the issue, not build it anyway.
+5. **Smallest version.** The smallest change that tests the idea, with its switch, and whether it starts on or off (principle 4). Ship that first; list what's left.
+6. **Ask Paula** only when:
    - two principles conflict, or the ask breaks one;
    - it's hard to undo (saved data players would lose, a public name, anything outside the repo);
    - it brings a new data source or an outside service.

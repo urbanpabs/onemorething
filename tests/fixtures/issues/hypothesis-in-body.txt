@@ -1,0 +1,5 @@
+labels: bug
+
+First Aid shows nothing in Stormwind.
+
+**Hypothesis:** We believe showing rows before the window is read will put First Aid on the card. We’ll know because the ISSUE 176 sweep finds every learnable recipe.

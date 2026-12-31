@@ -1,0 +1,5 @@
+labels: enhancement
+
+Paula, Dec 31: show the price of each recipe on the row.
+
+Done when the price shows.

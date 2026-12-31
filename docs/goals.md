@@ -53,5 +53,7 @@ The daily factory review judges every recommendation against these goals: which 
   - [no tripwire yet]
 - **Calls Paula would make.** Of the calls jobs make for her (`"kind":"decision"` lines on #98), the share she keeps: (decisions minus overrides) over decisions, from the `"kind":"override"` lines. Read on the factory page once the kit shows it; until then, count the lines on #98.
   - Tripwire: Paula overrides more than 1 in 5 of the jobs' calls in a week, or the decision eval (`docs/evals/decisions.md`) misses a question. Then: a principle is missing or unclear; fix `docs/principles.md` and add the call to the eval.
+- **Our ideas hold up.** Of the hypotheses tested (`"kind":"experiment"` lines on #98, Dec 31, issue #183), the share confirmed, wrong and unclear (factory page Night shift panel, #177, once it shows them; until then, count the lines on #98).
+  - [no tripwire yet]: there are no experiment lines to judge by yet.
 - **Issues move fast.** Time from issue to merged (factory page journeys and stage medians). A fix or small feature takes 10 to 15 minutes.
   - Tripwire: the median from issue to merged over 30 minutes for a week. Then: find the slow stage on the factory page and fix that stage.
