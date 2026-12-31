@@ -8341,11 +8341,16 @@ do
   end
   EveryScroll("v0.10.34, folded")
   Win().more._scripts.OnClick(Win().more)
+  -- the release this check opened as (v0.10.34), never "the newest": the next release made
+  -- WHATS_NEW[1] someone else and failed the v0.10.35 release (Dec 31)
+  local opened
+  for _, rel in ipairs(ns.WHATS_NEW) do if rel.version == "0.10.34" then opened = rel end end
+  assert(opened, "v0.10.34 is in the built-in notes")
   local stay = 0
   for _, b in ipairs(W._Boxes()) do
-    for _, l in ipairs(ns.WHATS_NEW[1].lines) do if type(l) == "table" and b.text:GetText() == l.text then stay = stay + 1 end end
+    for _, l in ipairs(opened.lines) do if type(l) == "table" and b.text:GetText() == l.text then stay = stay + 1 end end
   end
-  assert(stay == #ns.WHATS_NEW[1].lines, "opened: this version's boxes stay in view: " .. stay)
+  assert(stay == #opened.lines, "opened: this version's boxes stay in view: " .. stay)
   HeadingRule("v0.10.34, just opened")
   EveryScroll("v0.10.34, opened")
   Fits("v0.10.34, earlier opened")
