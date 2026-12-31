@@ -155,6 +155,7 @@ end
 -- both found by the recipe spell they teach.
 ---------------------------------------------------------------------------
 local byLearn
+ns.MemCache("looks by recipe", function() return byLearn end)
 local function MadeBySpell(learnID)
     local S = ns.SEED
     if not (S and learnID) then return nil end
@@ -250,6 +251,7 @@ end
 ---------------------------------------------------------------------------
 L.DISENCHANT = 13262
 local reminded = {}   -- [itemID] = true: told you this session
+ns.MemCache("looks reminded", function() return reminded end)
 L._reminded = reminded
 
 -- Can I Mog It marks these in your bags already, unless its bag icons are off; Better

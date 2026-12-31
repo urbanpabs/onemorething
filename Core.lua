@@ -94,7 +94,12 @@ ns.Clean = Clean
 -- and it is handed to the game's error handler once, like any addon's error. (The pattern is
 -- Manners' ns.Guard, by Sacha, MIT.)
 ns.errors = {}
+-- What the addon keeps in memory, for /omt mem (issue #168): each cache a file keeps registers
+-- a way to read it, so the split can name it. Reading only: nothing here changes a cache.
+ns.CACHES = {}
+function ns.MemCache(name, get) ns.CACHES[#ns.CACHES + 1] = { name = name, get = get } end
 local shouted = {}
+ns.MemCache("errors said once", function() return shouted end)
 function ns.Guard(label, fn, ...)
     local ok, err = pcall(fn, ...)
     if ok then return true end
@@ -273,6 +278,7 @@ end
 -- and First Aid come from books, not trainers): item -> the cap it gives and its profession.
 -- In the data it's a vendor item that teaches no recipe and is named for a rank ("Expert Cookbook").
 local bookRanks
+ns.MemCache("rank books", function() return bookRanks end)
 function ns.BookRank(itemID)
     local S = ns.SEED
     if not (S and type(itemID) == "number") then return nil end
@@ -315,6 +321,7 @@ end
 
 -- Built-in data: recipe name -> profession, so a learned recipe tells us which window was read
 local seedProfOf
+ns.MemCache("recipe professions", function() return seedProfOf end)
 local function SeedProfOf(lowerName)
     if not seedProfOf then
         seedProfOf = {}
@@ -582,6 +589,7 @@ end
 local SERVICE_TYPES = { available = true, unavailable = true, used = true, header = true }
 
 local PROF_NAMES
+ns.MemCache("profession names", function() return PROF_NAMES end)
 local function IsProfessionName(name)
     if not PROF_NAMES then
         PROF_NAMES = {}
@@ -686,6 +694,7 @@ end
 -- gives each map's size in yards; without it, the old share of the map.
 local NEAR_YARDS = 120   -- about the edge of a town (200 yards out felt like the woods, Dec 12)
 local mapYards = {}
+ns.MemCache("map sizes", function() return mapYards end)
 local function MapYards(mapID)
     local known = mapYards[mapID]
     if known ~= nil then return known or nil end
@@ -770,6 +779,7 @@ end
 -- too, where it can say: the spot on the continent's map, and which zone is there. True when
 -- the game can't say (no answer is never a reason to hide something). Asked once per spot.
 local inZone = {}
+ns.MemCache("spots in zones", function() return inZone end)
 local function SpotInZone(mapID, x, y)
     if IsCity(mapID) then return true end   -- (a city sits inside its zone's rectangle)
     local key = mapID .. ":" .. x .. ":" .. y
@@ -829,6 +839,7 @@ end
 -- Forever has recipes with the same name in two professions, issue #20). Nil when the setting
 -- is off or the data doesn't know.
 local seedSpellByName
+ns.MemCache("trainer spells", function() return seedSpellByName end)
 function ns.SeedTrainerSpell(prof, recipe)
     local S = ns.SEED
     if not (S and S.spells and prof and type(recipe) == "string") then return nil end
@@ -963,6 +974,7 @@ end
 -- The built-in price for a vendor recipe (the cheapest vendor's), for scans saved before
 -- they kept the plain gold price
 local seedPrice
+ns.MemCache("vendor prices", function() return seedPrice end)
 local function SeedPrice(itemID)
     local S = ns.SEED
     if not S then return nil end
@@ -1199,6 +1211,7 @@ end
 -- would be good to know for sure"). Most Forever recipes have one seller (big supply vendors),
 -- so limited stock is what makes it rare. Returns that vendor's name.
 local onlyIndex, onlyFaction
+ns.MemCache("only sellers", function() return onlyIndex end)
 function ns.OnlySeller(itemID)
     local S = ns.SEED
     if not (itemID and S and S.vendors) then return nil end
@@ -1225,6 +1238,7 @@ function ns._ResetOnlySeller() onlyIndex = nil end
 -- they are along"). Only once that profession's window has been read, so it's never a guess.
 -- The total grows as the data does: the tooltip says "so far".
 local collectionSets, collectionFaction
+ns.MemCache("collection sets", function() return collectionSets end)
 local function CollectionSets()
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if collectionSets and collectionFaction == faction then return collectionSets end
@@ -1449,6 +1463,7 @@ ns.BUFF_STATS = {
     { word = "spirit", find = { "spirit" }, all = true },
 }
 local buffCache = {}
+ns.MemCache("item buffs", function() return buffCache end)
 -- The stats an item's "Use:" lines name, from the game's tooltip: a list of ns.BUFF_STATS entries,
 -- false when it names none, nil while the game hasn't loaded the item
 function ns.BuffOf(itemID)
@@ -2215,6 +2230,7 @@ end
 
 local pending = false
 local alerted = {}   -- [npc key] = true while you're still around that NPC
+ns.MemCache("NPCs nearby", function() return alerted end)
 local shownBy        -- npc keys behind the card that popped up by itself
 local REARM = 2      -- "well away" = this many times the nearby distance
 
@@ -2225,6 +2241,7 @@ end
 
 -- Built-in NPC spots, indexed by map once
 local seedByMap
+ns.MemCache("spots by map", function() return seedByMap end)
 local function SeedSpots(mapID)
     local S = ns.SEED
     if not S then return {} end
@@ -2604,6 +2621,7 @@ end
 -- "pickup", "equip", "use", or nil when the game hasn't loaded the item yet.
 local BIND_NAMES = { [1] = "pickup", [2] = "equip", [3] = "use", [4] = "pickup" }  -- 4 = quest item
 local bindCache = {}
+ns.MemCache("bind types", function() return bindCache end)
 function ns.BindType(itemID)
     if type(itemID) ~= "number" then return nil end
     if bindCache[itemID] then return bindCache[itemID] end
@@ -2638,6 +2656,7 @@ end
 
 -- What a recipe item teaches, from the built-in data or the game itself
 local recipeByItem
+ns.MemCache("recipes by item", function() return recipeByItem end)
 function ns.RecipeInfoForItem(itemID)
     if type(itemID) ~= "number" then return nil end
     local S = ns.SEED
@@ -3009,6 +3028,7 @@ local function SubjectItem(subject, format)
 end
 -- A recipe item's id from its name (the auction house's mail names the item, nothing more)
 local itemByName
+ns.MemCache("items by name", function() return itemByName end)
 local function ItemIDByName(name)
     local S = ns.SEED
     if type(name) ~= "string" or not (S and S.items) then return nil end
@@ -3355,6 +3375,94 @@ end
 frame:SetScript("OnEvent", function(...) ns.Guard("events", OnEvent, ...) end)
 
 ---------------------------------------------------------------------------
+-- Where the addon's memory goes (issue #168, /omt mem). Measuring only.
+---------------------------------------------------------------------------
+
+-- About how many bytes a value holds in the game's Lua (64-bit Lua 5.1): a table's header, its
+-- array and hash slots, and each string once (strings are shared, so `seen` counts each one
+-- the first time any part reaches it). Frames and functions are left to "the rest".
+local function Pow2(n) local p = 1 while p < n do p = p * 2 end return p end
+local function MemBytes(v, seen)
+    local kind = type(v)
+    if kind == "string" then
+        if seen[v] then return 0 end
+        seen[v] = true
+        return 25 + #v
+    end
+    if kind ~= "table" or seen[v] or type(rawget(v, 0)) == "userdata" then return 0 end
+    seen[v] = true
+    local n, bytes = 0, 0
+    for k, val in next, v do
+        n = n + 1
+        bytes = bytes + MemBytes(k, seen) + MemBytes(val, seen)
+    end
+    local arr = #v
+    local hash = n - arr
+    return bytes + 56 + 16 * arr + (hash > 0 and 40 * Pow2(hash) or 0)
+end
+
+local function AddonKB()
+    if not (UpdateAddOnMemoryUsage and GetAddOnMemoryUsage) then return nil end
+    local ok = pcall(UpdateAddOnMemoryUsage)
+    local kb
+    if ok then ok, kb = pcall(GetAddOnMemoryUsage, ADDON) end
+    if ok and type(kb) == "number" and not Secret(kb) then return kb end
+    return nil
+end
+
+-- The split: { total = KB in all (the game's count), garbage = KB waiting to be cleaned up,
+-- parts = { { name, kb }, ... } largest first, ending with "the rest" (code, frames and what
+-- no part names) }. clean = true lets the game clean up first, which is how the total and the
+-- garbage are told apart.
+function ns.MemReport(clean)
+    local before = AddonKB()
+    local after = before
+    if clean and collectgarbage then
+        pcall(collectgarbage, "collect")
+        after = AddonKB()
+    end
+    local seen, parts = {}, {}
+    local function Part(name, value)
+        local kb = MemBytes(value, seen) / 1024
+        if kb > 0 then parts[#parts + 1] = { name = name, kb = kb } end
+    end
+    Part("recipe data", ns.SEED)
+    Part("translations", ns.Locale and ns.Locale.strings)
+    local saved = type(OneMoreThingDB) == "table" and OneMoreThingDB or nil
+    if saved then
+        local keys = {}
+        for k in pairs(saved) do keys[#keys + 1] = tostring(k) end
+        table.sort(keys)
+        for _, k in ipairs(keys) do Part("saved: " .. k, saved[k]) end
+        Part("saved: the rest", saved)
+    end
+    for _, c in ipairs(ns.CACHES) do
+        local ok, value = pcall(c.get)
+        if ok then Part("cache: " .. c.name, value) end
+    end
+    seen = nil
+    table.sort(parts, function(a, b) return a.kb > b.kb end)
+    local named = 0
+    for _, p in ipairs(parts) do named = named + p.kb end
+    if after then parts[#parts + 1] = { name = "the rest (code, frames, other)", kb = math.max(0, after - named), rest = true } end
+    return { total = after, garbage = (before and after) and math.max(0, before - after) or nil, parts = parts }
+end
+
+local function KB(n) return string.format("%d KB", math.floor((n or 0) + 0.5)) end
+function ns.PrintMemory()
+    local r = ns.MemReport(true)
+    if r.total then
+        ns.Print(string.format("memory: %s after cleaning up (%s was waiting to be cleaned up).", KB(r.total), KB(r.garbage)))
+    else
+        ns.Print("memory: the game didn't say how much in all, so here are the parts I can measure.")
+    end
+    for _, p in ipairs(r.parts) do
+        if p.kb >= 1 or p.rest then ns.Print("  " .. p.name .. ": " .. KB(p.kb)) end
+    end
+    if collectgarbage then pcall(collectgarbage, "collect") end   -- (the measuring's own tables)
+end
+
+---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
 
@@ -3426,6 +3534,8 @@ local function Command(msg)
         if ns.lastSettingsOpen then ns.Print("  last settings open: " .. ns.lastSettingsOpen) end
     elseif cmd == "bug" or cmd == "report" then
         ns.ShowBugReport()
+    elseif cmd == "mem" or cmd == "memory" then
+        ns.PrintMemory()
     elseif cmd == "list" then
         local vendors, trainers, recipes = 0, 0, 0
         for _, v in pairs(db.vendors) do
