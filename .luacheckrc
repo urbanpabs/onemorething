@@ -15,7 +15,7 @@ globals = {
     "OneMoreThingDB",
     "SLASH_ONEMORETHING1", "SLASH_ONEMORETHING2", "SlashCmdList",
     "BINDING_HEADER_ONEMORETHING", "BINDING_NAME_ONEMORETHING_TOGGLE",
-    "BINDING_NAME_ONEMORETHING_WAYPOINTS", "OneMoreThing_Binding",
+    "BINDING_NAME_ONEMORETHING_WAYPOINTS", "BINDING_NAME_ONEMORETHING_MENU", "OneMoreThing_Binding",
 }
 -- The game's API and the optional addons we read (every call is guarded). A new name here is
 -- a new API we depend on: add it to tests/api-baseline.txt too.
@@ -45,7 +45,10 @@ read_globals = {
     "C_TooltipInfo",
     "C_TradeSkillUI",
     "C_TransmogCollection",
+    "ChatEdit_InsertLink",
     "ChatFontNormal",
+    "ChatFrameUtil",
+    "ChatFrame_OpenChat",
     "CreateFrame",
     "CreateVector2D",
     "DEFAULT_CHAT_FRAME",
@@ -117,6 +120,7 @@ read_globals = {
     "LOOT_ITEM_SELF",
     "LOOT_ITEM_SELF_MULTIPLE",
     "LibStub",
+    "OpenWorldMap",
     "PlaySound",
     "Polestar",
     "PostAuction",
@@ -127,6 +131,7 @@ read_globals = {
     "SetBinding",
     "Settings",
     "SettingsPanel",
+    "ShowUIPanel",
     "SmartNavigation",
     "ToggleCollectionsJournal",
     "TomTom",
@@ -142,6 +147,7 @@ read_globals = {
     "UnitOnTaxi",
     "UnitRace",
     "UnitSex",
+    "WorldMapFrame",
     "date",
     "geterrorhandler",
     "hooksecurefunc",

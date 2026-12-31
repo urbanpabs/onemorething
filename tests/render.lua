@@ -508,6 +508,14 @@ local function Posting(ns)
           Vendor(66, 6325, { forAlt = "Rime", alts = cook(60), rank = 60, bind = "equip" }),
         })
       end },
+    -- (issue #167) the row menu, open on a row: drawn as a box of its lines beside the row
+    { key = "row-menu", file = "new-row-menu", width = 420, zone = "Elwynn Forest", menu = "Longjaw Mud Snapper",
+      caption = "Right-click a row for a short menu: a waypoint, a star, hide it, a link for the chat, its Wowhead link and the map. Every button on the row works as before.",
+      match = { "Right-click a row", "Row menu" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(66, 6328, { rank = 60, bind = "equip", demoCollection = { 22, 118 } }),
+        Vendor(66, 6325, { rank = 60, bind = "equip" }),
+      }) end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
       caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
       match = { "capped", "raise it" }, whatsNew = true,
@@ -572,6 +580,24 @@ local function PostingShots(ns, write)
         local tab = ns.db.cardTabs and ns._CardTabs()[1] or ns._Tabs()[1]
         tab.button:GetScript("OnClick")(tab.button)
         Shot("-compact-open")
+      elseif st.menu then
+        -- the row menu on that row, in a game with a chat, a world map and the item's link
+        local row
+        for _, r in ipairs(ns._Rows()) do if (r.name:GetText() or ""):find(st.menu, 1, true) then row = r end end
+        local was = { ChatEdit_InsertLink, OpenWorldMap, C_Item, ns.db.rowMenu }
+        ChatEdit_InsertLink = function() return true end
+        OpenWorldMap = function() end
+        C_Item = setmetatable({ GetItemInfo = function(id) return "Item", "|cffffffff|Hitem:" .. id .. "|h[Item]|h|r" end }, { __index = was[3] })
+        ns.db.rowMenu = true
+        if not (row and ns.RowMenu.Open(row)) then problems[#problems + 1] = st.key .. ": the row menu doesn't open" else
+          local m = ns.RowMenu.Frame()
+          local lines = { { text = m.title:GetText(), color = { 1, 0.82, 0 }, wrap = false } }
+          for _, it in ipairs(ns.RowMenu.Items()) do lines[#lines + 1] = { text = it.text, color = { 1, 1, 1 }, wrap = false } end
+          for _, p in ipairs(FontMeasure.CardProblems(m)) do problems[#problems + 1] = st.key .. " (menu): " .. p end
+          Shot("", { hover = row, tooltips = { { name = "OneMoreThingRowMenu", anchor = "ANCHOR_RIGHT", lines = lines } } })
+          ns.RowMenu.Close()
+        end
+        ChatEdit_InsertLink, OpenWorldMap, C_Item, ns.db.rowMenu = was[1], was[2], was[3], was[4]
       elseif st.hover then
         local row, tips, Done = R.Hover(ns, st.hover, st.game or {})
         Shot("", { hover = row, tooltips = tips })
@@ -627,6 +653,14 @@ function R.Test(ns)
   end
   assert(saw, "the mailed row says Rime listed it, with the price")
   assert(#byName["tooltips"].tooltips == 2, "the recipe and what it makes: two tooltips")
+  -- the row menu (issue #167): its title and every item, beside the row
+  local menuShot = assert(byName["row-menu"], "the row menu state")
+  local words = {}
+  for _, l in ipairs(menuShot.tooltips[1].lines) do words[#words + 1] = l.text end
+  local said = table.concat(words, "|")
+  for _, w in ipairs({ "Longjaw Mud Snapper", "Waypoint", "Star", "Hide", "Link in chat", "Wowhead link", "Show on map" }) do
+    assert(said:find(w, 1, true), "the row menu's picture has " .. w .. ": " .. said)
+  end
   assert(byName["tooltips"].tooltips[1].lines[2].text:find("Reagents", 1, true), "reagents on the recipe's tooltip")
   assert(byName["compact-compact"] and byName["compact-compact-open"] and byName["compact"].style == "forever", "compact next to full, Forever style")
   -- What's new (issue #166): its title, then more of it once the earlier updates are open
