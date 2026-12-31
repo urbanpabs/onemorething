@@ -336,6 +336,7 @@ end
 ---------------------------------------------------------------------------
 local frame = CreateFrame("Frame")
 L.frame = frame
+ns.MemFrames("others", function() return frame end)   -- (issue #175, /omt mem)
 for _, e in ipairs({ "TRANSMOG_COLLECTION_UPDATED", "MERCHANT_SHOW", "MAIL_SHOW", "CURRENT_SPELL_CAST_CHANGED" }) do
     pcall(frame.RegisterEvent, frame, e)
 end
