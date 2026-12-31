@@ -1436,6 +1436,22 @@ function ns.PortraitIcon(char)
     return ns.PORTRAIT_FALLBACK
 end
 
+-- The one character of yours, other than the one you're playing, with this first name, or nil
+-- when there's none or more than one (a portrait is never a guess)
+function ns.OnlyAltNamed(name)
+    local chars = ns.db and ns.db.chars
+    if type(name) ~= "string" or name == "" or type(chars) ~= "table" then return nil end
+    local want, found = name:lower():match("^[^-]+"), nil
+    for key, char in pairs(chars) do
+        local n = (type(char) == "table" and char.name or key:match("^[^-]+") or ""):lower()
+        if n == want and key ~= ns.charKey then
+            if found then return nil end
+            found = char
+        end
+    end
+    return found
+end
+
 -- Which tab a row belongs to: "me", "alt" (with the character's key and name), "new", "mail",
 -- "sale" or "later". The same order the card's sections use, with the mail first.
 function ns.TabOf(e)
@@ -1481,8 +1497,9 @@ function ns.CardTabs(list)
             local a = byAlt[charKey]
             if not a then
                 local char = ns.CharByKey and ns.CharByKey(charKey)
-                -- a row that names the character but not its key: find them by name (issue #163)
-                if not char and ns.CharKeyByName and ns.CharByKey then char = ns.CharByKey(ns.CharKeyByName(name)) end
+                -- a row that names the character but not its key: find them by name (issue #163),
+                -- only when one other character has it (Forever's first names repeat)
+                if not char then char = ns.OnlyAltNamed(name) end
                 a = { key = "alt:" .. charKey, kind = "alt", charKey = charKey, name = name, icon = ns.PortraitIcon(char), entries = {} }
                 byAlt[charKey] = a
                 alts[#alts + 1] = a

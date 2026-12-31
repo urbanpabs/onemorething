@@ -6766,6 +6766,14 @@ do
   local named
   for _, t in ipairs(ns._CardTabs()) do if t.kind == "alt" then named = t end end
   assert(named and named.icon == "Interface\\Icons\\Achievement_Character_Nightelf_Female", "Rime by name: " .. tostring(named and named.icon))
+  -- two characters named Rime (Forever's first names repeat): no guess, never the other one's face
+  ns.db.chars["Rime-Other163"] = { name = "Rime", class = "WARRIOR", race = "Orc", sex = 2, profs = {}, knownProf = {}, known = {}, knownIDs = {} }
+  ns.ShowCard({ R("Test 163 Mine"), R("Test 163 Named", { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } }) }, "Stormwind City")
+  for _, t in ipairs(ns._CardTabs()) do if t.kind == "alt" then named = t end end
+  assert(named.icon == ns.PORTRAIT_FALLBACK, "two Rimes: the plain silhouette, not a guess: " .. tostring(named.icon))
+  ns.db.chars["Rime-Other163"] = nil
+  -- and never the face of the character you're playing
+  assert(ns.OnlyAltNamed(ns.me.name or "") == nil or ns.db.chars[ns.charKey] ~= ns.OnlyAltNamed(ns.me.name), "not yourself")
   -- the game can't draw it (missing, or it errors): your icon, no face, no error
   for _, fn in ipairs({ false, function() error("restricted") end }) do
     _G.SetPortraitTexture = fn or nil
