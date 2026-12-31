@@ -659,7 +659,13 @@ function R.Test(ns)
     if r.kind == "text" and r.text:find("Rime put it up for auction at", 1, true) and r.text:find("UI-GoldIcon", 1, true) then saw = true end
   end
   assert(saw, "the mailed row says Rime listed it, with the price")
-  assert(#byName["tooltips"].tooltips == 2, "the recipe and what it makes: two tooltips")
+  -- the recipe and what it makes, side by side: two tooltips that name different things (issue #182)
+  local tips = byName["tooltips"].tooltips
+  local first = tips[1] and tips[1].lines[1] and tips[1].lines[1].text
+  local second = tips[2] and tips[2].lines[1] and tips[2].lines[1].text
+  local function Has(tip, w) for _, l in ipairs(tip and tip.lines or {}) do if l.text:find(w, 1, true) then return true end end end
+  assert(first and second and first:find("%S") and second:find("%S") and Has(tips[1], "Reagents") and not Has(tips[2], "Reagents"),
+    "the recipe (with its reagents) and what it makes (without), each named: " .. tostring(first) .. " / " .. tostring(second))
   -- the row menu (issue #167): its title and every item, beside the row
   local menuShot = assert(byName["row-menu"], "the row menu state")
   local words = {}
@@ -671,7 +677,8 @@ function R.Test(ns)
   assert(byName["tooltips"].tooltips[1].lines[2].text:find("Reagents", 1, true), "reagents on the recipe's tooltip")
   assert(byName["compact-compact"] and byName["compact-compact-open"] and byName["compact"].style == "forever", "compact next to full, Forever style")
   -- What's new (issue #166): its title, then more of it once the earlier updates are open
-  local function Texts(dd) local n = 0 for _, r in ipairs(dd.regions) do if r.kind == "text" then n = n + 1 end end return n end
+  -- what a player reads, not how many text regions draw it (issue #182)
+  local function Said(dd) local set = {} for _, r in ipairs(dd.regions) do if r.kind == "text" then set[r.text] = true end end return set end
   local wn, wo = assert(byName["whats-new"], "the What's new state"), assert(byName["whats-new-open"], "and opened")
   local titled
   for _, r in ipairs(wn.regions) do if r.kind == "text" and r.text == ns.T("What's new in One More Thing") then titled = true end end
@@ -679,7 +686,9 @@ function R.Test(ns)
   -- the rest: never tied to how long the newest release's lines are (v0.10.34's filled it, Dec 31)
   local scrollHint
   for _, r in ipairs(wo.regions) do if r.kind == "text" and r.text == ns.T("Scroll for more") then scrollHint = true end end
-  assert(titled and (Texts(wo) > Texts(wn) or scrollHint), "What's new: its title, and the earlier updates open")
+  local before, more = Said(wn), false
+  for text in pairs(Said(wo)) do if not before[text] then more = true end end
+  assert(titled and (more or scrollHint), "What's new: its title, and opening the earlier updates shows words that weren't there")
   -- a dump of a state that is drawn wrong fails the check (a line moved past the edge)
   local bad = R.Dump(ns._CardFrame())
   bad.regions[#bad.regions + 1] = { kind = "text", text = "past the edge", font = "FRIZQT__.TTF", size = 12, lines = 1, width = 80,

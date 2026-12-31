@@ -3290,11 +3290,14 @@ do
     ns.panel._scripts.OnSizeChanged(ns.panel)
     assert(L.pageWidth == 560 and L.pageHeight == 520, "resized: the page reads its new size")
     L.Open("help")
-    assert(C.credits._w == 560 - 32, "the credits wrap to the page's width: " .. tostring(C.credits._w))
+    -- what a player sees: the credits wrap inside the page and use most of its width (issue #182)
+    local function CreditsFit(w) local cw = C.credits:GetWidth() return cw and cw <= w and cw >= w * 0.8 end
+    assert(CreditsFit(560), "the credits wrap to the page's width: " .. tostring(C.credits:GetWidth()))
     SETTINGS_PAGE_FITS("narrow, help")
     ns.panel._w, ns.panel._h = 680, 600
     ns.panel._scripts.OnShow(ns.panel)
-    assert(L.pageWidth == 680 and C.credits._w == 680 - 32, "shown at another size: laid out for it")
+    assert(L.pageWidth == 680 and CreditsFit(680), "shown at another size: laid out for it")
+    SETTINGS_PAGE_FITS("wide, help")
     ns.panel._w, ns.panel._h = nil, nil
     ns.panel._scripts.OnShow(ns.panel)
     assert(L.pageWidth == 680 and L.pageHeight == 600, "before the game sizes it: a sensible default")
@@ -8617,6 +8620,77 @@ do
   end
   assert(entries >= 3, "ISSUE 181: docs/agents-retired.md lists the retired rules (" .. entries .. ")")
   print("ISSUE 181 RULES DATED AND SOURCED PASSED")
+end
+
+-- ISSUE 182: TEST WHAT A PLAYER SEES (Dec 31). An end-to-end arrival, read the way a player reads
+-- it: walk into Stormwind with First Aid 87 (its window never opened), let the once-a-second check
+-- pop the card, and read every line of text it shows at every scroll position. The words decide,
+-- not the row tables behind them.
+do
+  local db = ns.db
+  local saved = { ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers, db.autoShow }
+  db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers, db.autoShow = {}, {}, {}, {}, true, true
+  UnitLevel = function() return 40 end
+  UnitFactionGroup = function() return "Alliance" end
+  ns.Professions = function() return { ["First Aid"] = { rank = 87, max = 150 } } end
+  ns.me.knownProf, ns.me.knownIDs = {}, {}
+  ns.me.known = { ["linen bandage"] = true, ["heavy linen bandage"] = true }
+  db.soonWindow, db.lowWindow = 30, -1
+  -- every line of text the card shows, at every scroll position of Show all
+  local function CardWords()
+    local f, seen, out = ns._CardFrame(), {}, {}
+    local function Visible(x)
+      while x and x ~= f do
+        if not (rawget(x, "_shown") or not rawget(x, "_toggled")) then return false end
+        x = rawget(x, "_parent")
+      end
+      return x == f
+    end
+    local function Walk(x)
+      for _, k in ipairs(rawget(x, "_kids") or {}) do
+        if rawget(k, "_kind") == "fs" then
+          local t = rawget(k, "_text")
+          if t and tostring(t):find("%S") and Visible(k) and not seen[t] then seen[t] = true; out[#out + 1] = tostring(t) end
+        else Walk(k) end
+      end
+    end
+    ns._ShowAll(true)
+    Walk(f)
+    local last
+    for _ = 1, 200 do
+      ns._Scroll(-1)
+      local D = ns._CardDrawn()
+      local top = D[1] and (D[1].kind .. tostring(D[1].e and (D[1].e.recipe or D[1].e.prof) or D[1].text) .. #D) or ""
+      if top == last then break end
+      last = top
+      Walk(f)
+    end
+    ns._ShowAll(false)
+    return table.concat(out, " | ")
+  end
+  local function Arrive()
+    ns.HideAll()
+    MAPID, ZONE, PX, PY = 1429, "Elwynn Forest", 0.10, 0.10; ns.Check()
+    MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil; ns.Check()
+    local c = ns._CardFrame()
+    assert(c and c:IsShown(), "ISSUE 182: arriving in Stormwind pops the card up, with nothing typed")
+    return CardWords()
+  end
+  local words = Arrive()
+  for _, want in ipairs({ "First Aid", "Wool Bandage", "may know it already" }) do
+    assert(words:find(want, 1, true), "ISSUE 182: arriving at the trainer, the card says " .. want .. ": " .. words)
+  end
+  assert(not words:find("Linen Bandage", 1, true), "ISSUE 182: a recipe you know isn't on the card: " .. words)
+  -- the same arrival once you know Wool Bandage: the card stops saying it
+  ns.me.known["wool bandage"] = true
+  words = Arrive()
+  assert(not words:find("Wool Bandage", 1, true) or words:find("Heavy Wool Bandage", 1, true) and not words:find("| Wool Bandage", 1, true),
+    "ISSUE 182: once known, Wool Bandage is gone from the card: " .. words)
+  ns.HideAll()
+  ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers, db.autoShow = unpack(saved, 1, 14)
+  print("ISSUE 182 ARRIVING AT A TRAINER, AS A PLAYER READS IT, PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
