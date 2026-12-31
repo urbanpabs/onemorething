@@ -260,6 +260,7 @@ ns.Locale.Register("enUS", {
     ["Scroll for more"] = true,
     ["What's new"] = true,
     ["What's new after an update"] = true,
+    ["Show me"] = true,
     ["After an update, the first time you log in: a short list of what changed in that version. Once per version, never in a fight."] = true,
     ["Update notes"] = true,
 })

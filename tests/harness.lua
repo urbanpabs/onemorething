@@ -7826,11 +7826,14 @@ do
     assert(Win():GetHeight() <= 620, code .. ": a long list scrolls instead of growing past the screen: " .. Win():GetHeight())
     local last = ns.WHATS_NEW[#ns.WHATS_NEW].lines
     last = last[#last]
+    if type(last) == "table" then last = last.text end   -- (issue #174: a title and a sentence)
+    local first = ns.WHATS_NEW[1].lines[1]
+    if type(first) == "table" then first = first.text end
     for _ = 1, 200 do Win()._scripts.OnMouseWheel(Win(), -1) end
     assert(Words():find(last, 1, true), code .. ": scrolled down, the oldest line shows")
     Fits(code .. ", scrolled to the end")
     for _ = 1, 200 do Win()._scripts.OnMouseWheel(Win(), 1) end
-    assert(Words():find(ns.WHATS_NEW[1].lines[1], 1, true), code .. ": and back up")
+    assert(Words():find(first, 1, true), code .. ": and back up")
     Close()
   end
   ns.Locale.Set(nil); ns.Locale.OnMissing = nil
@@ -7848,7 +7851,10 @@ do
   local unreleased = changelog:match("\n## Unreleased[ \t]*\n(.-)\n## v") or ""
   for line in unreleased:gmatch("\n?%- ([^\n]+)") do
     for _, rel in ipairs(ns.WHATS_NEW) do
-      for _, l in ipairs(rel.lines) do assert(l ~= line, "an Unreleased line is in the data: " .. line) end
+      for _, l in ipairs(rel.lines) do
+        local said = type(l) == "table" and ("**" .. l.title .. ":** " .. l.text) or l
+        assert(not line:find(said, 1, true), "an Unreleased line is in the data: " .. line)
+      end
     end
   end
   for i = 2, #ns.WHATS_NEW do assert(W.Compare(ns.WHATS_NEW[i - 1].version, ns.WHATS_NEW[i].version) > 0, "newest first") end
@@ -8015,6 +8021,208 @@ do
   MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID = savedMap, savedZone, savedPX, savedPY, savedName, savedGUID
   UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = savedUpdate, savedGet
   print("ISSUE 168 MEMORY MEASURED")
+end
+
+-- ISSUE 174 (Paula, Dec 31): "we definitely need to be cleaner and more succinct... People have
+-- less and less attention span these days. I do like the way the visual breaks out the features."
+-- A changelog line is `- **Short title:** one plain sentence. (thanks, name)`: a title of 1 to 4
+-- words, a sentence of 20 words at most, and the credit in brackets at the end, which the release
+-- notes keep (CurseForge and GitHub read CHANGELOG.md as written) and the card drops. What's new
+-- shows each line as a box: the feature's icon, the title, the sentence, and "Show me" when the
+-- line names a setting, which opens the settings at it. Five boxes fit with no scrolling. The
+-- suite fails a released (or Unreleased) line from v0.10.34 on with no title or over 20 words.
+do
+  local W = assert(ns.WhatsNew, "What's new")
+  local db = ns.db
+  local Make, Check = assert(loadfile(ROOT .. "tools/make_whatsnew.lua"))("--module")
+  assert(type(Check) == "function", "tools/make_whatsnew.lua checks the changelog's lines (its second module value)")
+  local changelog = assert(io.open(ROOT .. "CHANGELOG.md")):read("*a")
+
+  -- 1. the format check
+  local function Problems(text) return Check(text) end
+  local function Words(n, w) local t = {} for i = 1, n do t[i] = w or "word" end return table.concat(t, " ") end
+  local function Log(section, line) return "# One More Thing\n\n## Unreleased\n\n" .. section .. "\n\n- " .. line .. "\n\n## v0.10.33\n\n- An old long line with no title at all, which is fine because it is older.\n" end
+  local p = Problems(changelog)
+  assert(#p == 0, "CHANGELOG.md's lines follow the format:\n" .. table.concat(p, "\n"))
+  -- a 21-word line fails, and says how to fix it
+  p = Problems(Log("## v0.10.35", "**Row menu:** " .. Words(20) .. " end. (thanks, Paula)"))
+  assert(#p == 1 and p[1]:find("21 words", 1, true) and p[1]:find("20 words at most", 1, true) and p[1]:find("v0.10.35", 1, true),
+    "a 21-word sentence fails, with how to fix it: " .. table.concat(p, "\n"))
+  -- 20 words passes; the credit doesn't count
+  p = Problems(Log("## v0.10.35", "**Row menu:** " .. Words(19) .. " end. (an idea from EasyFind, thanks, Paula)"))
+  assert(#p == 0, "20 words and a credit pass: " .. table.concat(p, "\n"))
+  -- no title fails, and says how to write one
+  p = Problems(Log("## v0.10.35", "Right-click a row for a menu. (thanks, Paula)"))
+  assert(#p == 1 and p[1]:find("no short title", 1, true) and p[1]:find("- **Short title:** One plain sentence.", 1, true),
+    "a line with no title fails, with the format: " .. table.concat(p, "\n"))
+  -- a title of 5 words fails; 1 and 4 pass
+  p = Problems(Log("## v0.10.35", "**One two three four five:** A plain sentence."))
+  assert(#p == 1 and p[1]:find("1 to 4 words", 1, true), "a 5-word title fails: " .. table.concat(p, "\n"))
+  assert(#Problems(Log("## v0.10.35", "**One two three four:** A plain sentence.")) == 0, "a 4-word title passes")
+  assert(#Problems(Log("## v0.10.35", "**/omt:** A plain sentence.")) == 0, "a 1-word title passes")
+  -- the sentence ends like one, so the credit after it can be told apart
+  p = Problems(Log("## v0.10.35", "**Row menu:** A plain sentence (thanks, Paula)"))
+  assert(#p == 1 and p[1]:find("period", 1, true), "a sentence with no period fails: " .. table.concat(p, "\n"))
+  -- Unreleased lines are checked too (they become the next release)
+  p = Problems("# One More Thing\n\n## Unreleased\n\n- No title here.\n\n## v0.10.34\n\n- **Fine:** A line.\n")
+  assert(#p == 1 and p[1]:find("Unreleased", 1, true), "an Unreleased line with no title fails: " .. table.concat(p, "\n"))
+  -- older releases are exempt
+  assert(#Problems("## Unreleased\n\n## v0.10.33\n\n- " .. Words(60) .. ".\n") == 0, "lines older than v0.10.34 are exempt")
+  -- the rewritten v0.10.34, as the issue suggests it, passes
+  local suggested = table.concat({
+    "## v0.10.34", "",
+    "- **Row menu:** Right-click a row for Waypoint, Hide, a Wowhead link and more.",
+    "- **What's new:** This card. It shows once after each update.",
+    "- **Your face:** Your own tab shows the character you're playing.",
+    "- **Level needed:** Rows say \"learn at level 15\" when you're too low.",
+    "- **/omt mem:** Shows how much memory the addon uses.", "" }, "\n")
+  assert(#Problems("## Unreleased\n\n" .. suggested) == 0, "the issue's v0.10.34 passes")
+
+  -- 2. the built data: a title and a sentence, no credit; the release notes keep the credit
+  local built = Make("## Unreleased\n\n## v0.10.35\n\n- **Row menu:** Right-click a row for more. (an idea from EasyFind, thanks, Paula)\n- **Your face:** \"Hi|there\" shows.\n\n## v0.10.33\n\n- Old line (thanks, Paula).\n")
+  local fake = {}
+  assert(loadstring(built))("OneMoreThing", fake)
+  local l1, l2 = fake.WHATS_NEW[1].lines[1], fake.WHATS_NEW[1].lines[2]
+  assert(type(l1) == "table" and l1.title == "Row menu" and l1.text == "Right-click a row for more.", "a title and its sentence, no credit: " .. tostring(l1.text))
+  assert(l2.title == "Your face" and l2.text == "\"Hi||there\" shows." and not l2.credit, "no credit: nothing dropped; bars escaped")
+  assert(fake.WHATS_NEW[2].lines[1] == "Old line (thanks, Paula).", "an older line stays as written")
+  -- the release notes are the section as written (release.yml's awk; .pkgmeta sends CHANGELOG.md whole)
+  local section = changelog:match("\n## v0%.10%.34[ \t]*\n(.-)\n## v")
+  assert(section, "CHANGELOG.md has v0.10.34")
+  local credited = 0
+  for line in section:gmatch("[^\n]+") do
+    if line:match("^%- ") then
+      assert(line:match("^%- %*%*"), "v0.10.34 is rewritten in the new form: " .. line)
+      if line:find("thanks, Paula", 1, true) then credited = credited + 1 end
+    end
+  end
+  assert(credited == 5, "every v0.10.34 line keeps its credit in the release notes: " .. credited)
+  assert(section:find("EasyFind", 1, true), "and EasyFind's idea stays credited (principles 11)")
+  local realData = assert(io.open(ROOT .. "WhatsNewData.lua")):read("*a")
+  local newest = realData:match("version = \"0%.10%.34\", lines = {(.-)} },")
+  assert(newest and not newest:find("thanks", 1, true), "the card drops the credit")
+
+  -- 3. the card: boxes. Worst case: five 4-word titles with 20-word sentences, each naming a setting
+  local saved = { meta = C_AddOns, seen = db.whatsNewSeen, on = db.whatsNew, onboarded = db.onboarded, data = ns.WHATS_NEW,
+    open = ns.OpenSettings, combat = InCombatLockdown }
+  InCombatLockdown = function() return IN_COMBAT or false end
+  local version = "0.10.35"
+  C_AddOns = { GetAddOnMetadata = function(name, field)
+    if name == "OneMoreThing" and field == "Version" then return version end
+  end }
+  local function Fire(event, ...) W.frame._scripts.OnEvent(W.frame, event, ...) end
+  local function Login() Fire("PLAYER_ENTERING_WORLD"); RunTimers() end
+  local function Win() return W._Frame() end
+  local function Up() return Win() ~= nil and Win():IsShown() end
+  local function Fits(where)
+    local problems = FontMeasure.CardProblems(Win())
+    assert(#problems == 0, "What's new, " .. where .. ", fits:\n" .. table.concat(problems, "\n"))
+  end
+  local function Shown(x) return x and rawget(x, "_shown") ~= false end
+  local long = Words(19, "Wordy") .. "."
+  local five = {}
+  for i, name in ipairs({ "Row menu", "Your face", "Buy ahead", "Update notes", "Transmog: vendor looks" }) do
+    five[i] = { title = ({ "Four words of title", "Four more title words", "A third long title", "Four words once again", "The last long title" })[i],
+      text = "Turn on " .. name .. " " .. Words(16, "Wordy") .. "." }
+  end
+  ns.WHATS_NEW = { { version = "0.10.35", lines = five }, { version = "0.10.34", lines = { "An older line, written the old way." } } }
+  ns.HideAll()
+  db.onboarded, db.whatsNew, db.whatsNewSeen = true, true, "0.10.34"
+  -- off: nothing at all, no boxes
+  db.whatsNew = false
+  Login()
+  assert(not Up(), "turned off: no What's new and no boxes")
+  db.whatsNew, db.whatsNewSeen = true, "0.10.34"
+  for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+    ns.Locale.Set(code)
+    db.whatsNewSeen = "0.10.34"
+    Login()
+    assert(Up(), code .. ": shown")
+    local boxes = assert(W._Boxes and W._Boxes(), "the card lists its boxes (W._Boxes)")
+    assert(#boxes == 5, code .. ": five boxes: " .. #boxes)
+    for i, b in ipairs(boxes) do
+      assert(Shown(b.title) and b.title:GetText() == five[i].title, code .. ": box " .. i .. " has its title")
+      assert(Shown(b.text) and b.text:GetText() == five[i].text, code .. ": box " .. i .. " has its sentence")
+      assert(Shown(b.icon) and rawget(b.icon, "_tex"), code .. ": box " .. i .. " has an icon")
+      assert(Shown(b.show) and b.show:GetText() == ns.T("Show me"), code .. ": box " .. i .. " names a setting: Show me")
+    end
+    assert(rawget(boxes[1].icon, "_tex") == "Interface\\Icons\\INV_Misc_Note_02", code .. ": Row menu's own icon")
+    assert(not Shown(Win().hint), code .. ": five boxes fit with no scrolling")
+    Fits(code .. ", five long boxes")
+    -- with the earlier update opened, the old line is a box too (no title)
+    Win().more._scripts.OnClick(Win().more)
+    Fits(code .. ", earlier open")
+    Win().close._scripts.OnClick(Win().close)
+  end
+  ns.Locale.Set(nil)
+  -- Show me opens the settings at the setting's section, and steps out of the way
+  local opened
+  ns.OpenSettings = function(key) opened = key end
+  db.whatsNewSeen = "0.10.34"
+  Login()
+  local boxes = W._Boxes()
+  for i, want in ipairs({ "look", "look", "characters", "help", "look" }) do
+    opened = nil
+    if not Up() then W.Open() end
+    boxes = W._Boxes()
+    boxes[i].show._scripts.OnClick(boxes[i].show)
+    assert(opened == want, "Show me for box " .. i .. " opens " .. want .. ": " .. tostring(opened))
+    assert(not Up(), "and What's new closes, out of the settings' way")
+  end
+  -- a line that names no setting: the addon's icon, no Show me
+  ns.WHATS_NEW = { { version = "0.10.35", lines = { { title = "/omt mem", text = "Shows how much memory the addon uses." } } } }
+  W.Open()
+  boxes = W._Boxes()
+  assert(#boxes == 1 and not Shown(boxes[1].show) and rawget(boxes[1].icon, "_tex") == ns.ICON, "no setting named: our icon, no Show me")
+  Fits("one box, no setting")
+  -- guards: settings not ready (no way to look a setting up): boxes, no Show me, no error
+  local savedFor = ns.SettingFor
+  ns.SettingFor = nil
+  ns.WHATS_NEW = { { version = "0.10.35", lines = five } }
+  W.Open()
+  boxes = W._Boxes()
+  assert(#boxes == 5, "no settings lookup: the boxes still show")
+  for _, b in ipairs(boxes) do assert(not Shown(b.show) and rawget(b.icon, "_tex") == ns.ICON, "no settings lookup: no Show me") end
+  ns.SettingFor = function() error("broken") end
+  W.Open()
+  for _, b in ipairs(W._Boxes()) do assert(not Shown(b.show), "a lookup that errors: no Show me") end
+  ns.SettingFor = savedFor
+  -- Show me with no settings to open (ns.OpenSettings gone): nothing breaks
+  ns.OpenSettings = nil
+  W.Open()
+  boxes = W._Boxes()
+  boxes[1].show._scripts.OnClick(boxes[1].show)
+  ns.OpenSettings = function(key) opened = key end
+  Win().close._scripts.OnClick(Win().close)
+  -- the lookup itself: whole words only, the longest name first
+  local s = ns.SettingFor("Row menus", "")
+  assert(not s, "a setting's name inside another word doesn't count")
+  s = ns.SettingFor("Vendor looks", "Turn on Transmog: vendor looks.")
+  assert(s and s.key == "lookVendor" and s.section == "look", "the longest name a line holds: " .. tostring(s and s.key))
+
+  -- 4. the real v0.10.34, as players will see it: five boxes, no scrolling, Show me where it names a setting
+  ns.WHATS_NEW = saved.data
+  version = "0.10.34"
+  W.Open()
+  boxes = W._Boxes()
+  assert(#boxes == 5 and not Shown(Win().hint), "v0.10.34: five boxes, no scrolling: " .. #boxes)
+  local withShow = {}
+  for _, b in ipairs(boxes) do if Shown(b.show) then withShow[#withShow + 1] = b.title:GetText() end end
+  assert(table.concat(withShow, ", ") == "Row menu, What's new, Your face", "Show me where a line names a setting: " .. table.concat(withShow, ", "))
+  Fits("v0.10.34")
+  Win().close._scripts.OnClick(Win().close)
+
+  C_AddOns, db.whatsNewSeen, db.whatsNew, db.onboarded, ns.WHATS_NEW = saved.meta, saved.seen, saved.on, saved.onboarded, saved.data
+  ns.OpenSettings, InCombatLockdown = saved.open, saved.combat
+  ns.HideAll(); RunTimers()
+
+  -- 5. the rule, written down
+  local principles = assert(io.open(ROOT .. "docs/principles.md")):read("*a")
+  assert(principles:find("Two seconds to read", 1, true) and principles:find("Paula, Dec 31, issue #174", 1, true),
+    "docs/principles.md has the rule, with its source")
+  local agents = assert(io.open(ROOT .. "AGENTS.md")):read("*a")
+  assert(agents:find("- **Short title:** One plain sentence. (thanks, name)", 1, true), "AGENTS.md has the changelog format")
+  print("ISSUE 174 WHAT'S NEW BOXES PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

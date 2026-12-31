@@ -616,7 +616,7 @@ local function PostingShots(ns, write)
     local function WShot(suffix)
       local d = R.Dump(f)
       d.name, d.key, d.whatsNew = "whats-new" .. suffix, "whats-new", true
-      d.caption = "After an update, the first time you log in: what's new in that version, once. Skipped a few? Open the earlier ones."
+      d.caption = "After an update, the first time you log in: each change in a box, with Show me for its setting. Skipped a few? Open the earlier ones."
       d.match = { "What's new" }
       for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = d.name .. ": " .. p end
       for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = d.name .. ": " .. p end
