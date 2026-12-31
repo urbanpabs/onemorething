@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After an update, the first time you log in, a small "What's new in One More Thing" card shows that version's changes, once for all your characters. It waits until you're out of a fight and done with the card or a vendor, and a new install gets the welcome instead. Skipped a few updates? "and 2 earlier updates" opens them. Turn it off with Update notes, in Help, where What's new opens it again any time. An idea from EasyFind (thanks, Paula).
 - Your own tab on the card now shows the face of the character you're playing, square, over your race's icon. Your other characters keep their race portraits. Skyborne characters keep their class icon for now. Once the game adds Skyborne race portraits, One More Thing is ready to use them, for High Order and Windshaper, and only after the game confirms the picture is there. Turn the face off with Your face, in Interface (thanks, Paula).
 - Rows now say the character level they need. A recipe that asks a higher level to learn says "learn at level 15" next to the skill it needs, or "at level 15" when the level is all it waits on, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, "new look" adds "wear at level 15" (thanks, Paula).
 - New command, /omt mem: it prints how much memory One More Thing uses and where it goes (the recipe data, your saved settings, each thing it remembers to stay quick, and the rest), so the next update can make it smaller where it counts. It only measures: nothing else changes (thanks, Paula).
@@ -10,7 +11,7 @@
 
 - Food and potion recipes that give attack power, spell power or mana now say which of your characters they suit, by class, like "attack power: good for Aeriis (rogue)", and come first among that character's recipes. Food every class wants, like stamina and spirit, says nothing. Turn it off with Buff food, in Interface (thanks, Paula).
 - Recipes sold where you stand that one of your other characters can learn with a little more skill now show on that character's tab, with the skill they need ("learn at 50") and the price, and the card's top line counts them. Before, they were folded away under Later, so Longjaw Mud Snapper for a cook at 3 was easy to miss. Recipes more than 100 points off, limited stock, soulbound recipes, drops and quests stay under Later. Turn it off with Buy ahead, in Alts (thanks, Paula).
-- The card's "A new character" tab now shows a plus instead of a grey silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).
+- The card's "A new character" tab now shows a plus instead of a gray silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).
 
 ## v0.10.32
 
@@ -73,7 +74,7 @@
 - Drops in this zone now only lists mobs really in the zone you're in, not ones just over the border (thanks, Paula).
 - Healing potions are a First Aid recipe in Forever, so the card no longer sends you to an alchemy trainer for them (thanks, Paula).
 - The card is shorter and easier to read: one list at a time instead of one long scroll. Up top, how many things are here for you and the top thing to do, with a waypoint button ("Kendor Kabonka has 2 Cooking recipes for you"). Under it, a row of tabs with a count on each: you first, then each of your characters with something here (the 3 with the most, the rest under "Other characters"), the mail, selling and later, plus the Collections journal and settings. Your tab opens by default, or the first one with something in it; point at a tab to see what's in it. Untick "Card: tabs, one list at a time" under Look in the settings for the one long list (thanks, Paula).
-- Resale tips no longer promise sales nobody makes. A price on the auction house is only what a seller hopes for, so a recipe counts as worth reselling only once one of your characters has sold one. Until then it stays off the Selling tab, and a row that's there for another reason says "listed at about 7g, no sales seen yet" in grey instead of "make 5g". After your first sale, the tip comes back from the low end of what it sold for. Untick "Only items I've seen sell" under Selling in the settings to see every tip again; those without a sale yet say "try one first" (thanks, Paula).
+- Resale tips no longer promise sales nobody makes. A price on the auction house is only what a seller hopes for, so a recipe counts as worth reselling only once one of your characters has sold one. Until then it stays off the Selling tab, and a row that's there for another reason says "listed at about 7g, no sales seen yet" in gray instead of "make 5g". After your first sale, the tip comes back from the low end of what it sold for. Untick "Only items I've seen sell" under Selling in the settings to see every tip again; those without a sale yet say "try one first" (thanks, Paula).
 
 ## v0.10.21
 

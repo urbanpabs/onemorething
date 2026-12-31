@@ -3144,7 +3144,14 @@ do
       for _, on in ipairs({ false, true }) do ns.db.sound = on; Each("sound " .. tostring(on)) end
       ns.db.sound = true
     end,
-    help = function(Each) Each("as it is") end,
+    help = function(Each)
+      -- What's new (issue #166): its switch on or off, its button always there
+      for _, on in ipairs({ false, true }) do
+        ns.db.whatsNew = on
+        Each("what's new " .. tostring(on))
+        assert(C.whatsNew:GetChecked() == on and C.whatsNewOpen:IsShown(), "the What's new switch shows its setting, its button beside")
+      end
+    end,
   }
   local wasShown = ns.panel._shown
   ns.panel._shown = true   -- (the game has the page open)
@@ -3218,6 +3225,7 @@ do
     -- what's saved but isn't a choice on the page (the addon's own memory, or a safety switch)
     local NOT_SETTINGS = { chars = true, folded = true, opened = true, capNoted = true, profIcons = true, sent = true,
       pins = true, errors = true, pos = true, auctions = true, welcomed = true,
+      whatsNewSeen = true,   -- (issue #166: the last version What's new showed, account-wide)
       zoneCheck = true }   -- (issue #78: off only if the game's zone answer misleads, not a player's choice)
     local claimed = {}
     local function Claim(key, where)
@@ -7260,6 +7268,251 @@ do
   MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID = savedMap, savedZone, savedPX, savedPY, savedName, savedGUID
   UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = savedUpdate, savedGet
   print("ISSUE 168 MEMORY MEASURED")
+end
+
+-- ISSUE 166 (Paula, Dec 31): after an update, the first time you log in, a small "What's new in
+-- One More Thing" card with that release's changelog lines, once per version per account. Never
+-- in a fight, over the card, the welcome or a vendor or trainer window: it waits, and shows
+-- later. Not on a new install (the welcome covers that). Several versions skipped: the newest,
+-- then "and 2 earlier updates", which opens them. A switch in Help turns it off, and a button
+-- there opens it again. (The idea is EasyFind's; none of its code.)
+do
+  local W = assert(ns.WhatsNew, "a What's new module (WhatsNew.lua)")
+  local db = ns.db
+  local saved = { meta = C_AddOns, seen = db.whatsNewSeen, on = db.whatsNew, onboarded = db.onboarded, data = ns.WHATS_NEW,
+    combat = InCombatLockdown }
+  InCombatLockdown = function() return IN_COMBAT or false end   -- (an earlier test took it away)
+  local version = "0.10.33"
+  C_AddOns = { GetAddOnMetadata = function(name, field)
+    if name == "OneMoreThing" and field == "Version" then return version end
+  end }
+  -- releases as the built-in data has them (newest first); the real data is checked below
+  ns.WHATS_NEW = {
+    { version = "0.10.35", lines = { "A first line about something new.", "A second line." } },
+    { version = "0.10.34", lines = { "B line." } },
+    { version = "0.10.33", lines = { "C line." } },
+    { version = "0.10.32", lines = { "D line." } },
+  }
+  local function Win() return W._Frame() end
+  local function Up() return Win() ~= nil and Win():IsShown() end
+  local function Fire(event, ...) W.frame._scripts.OnEvent(W.frame, event, ...) end
+  local function Login() Fire("PLAYER_ENTERING_WORLD"); RunTimers() end
+  -- every line of text the window shows, top to bottom as laid out
+  local function Words()
+    local f, out = Win(), {}
+    local memo = {}
+    local function Seen(x)
+      while x and x ~= f do
+        if not (rawget(x, "_shown") or not rawget(x, "_toggled")) then return false end
+        x = rawget(x, "_parent")
+      end
+      return x == f
+    end
+    local found = {}
+    local function Walk(x)
+      for _, k in ipairs(rawget(x, "_kids") or {}) do
+        if rawget(k, "_kind") == "fs" then
+          local t = rawget(k, "_text")
+          if t and tostring(t):find("%S") and Seen(k) then
+            local rc = FontMeasure.Rect(k, f, memo)
+            found[#found + 1] = { t = t, y = rc and rc.t or 0, x = rc and rc.l or 0 }
+          end
+        else Walk(k) end
+      end
+    end
+    Walk(f)
+    table.sort(found, function(a, b) if a.y ~= b.y then return a.y > b.y end return a.x < b.x end)
+    for _, it in ipairs(found) do out[#out + 1] = it.t end
+    return table.concat(out, " | ")
+  end
+  local function Fits(where)
+    local problems = FontMeasure.CardProblems(Win())
+    assert(#problems == 0, "What's new, " .. where .. ", fits:\n" .. table.concat(problems, "\n"))
+  end
+  local function Close() Win().close._scripts.OnClick(Win().close) end
+  ns.HideAll()
+  local welcome = ns._WelcomeFrame and ns._WelcomeFrame()
+  if welcome then welcome:Hide() end
+  assert(db.whatsNew == true, "on by default: it improves the release notes players already get (principles 4)")
+
+  -- 1. a brand new install: the welcome covers it. Nothing shows; this version counts as seen.
+  db.onboarded, db.whatsNewSeen = nil, nil
+  Login()
+  assert(not Up(), "new install: no What's new")
+  assert(db.whatsNewSeen == "0.10.33", "new install: this version is remembered: " .. tostring(db.whatsNewSeen))
+  -- 2. the next login, same version: nothing
+  db.onboarded = true
+  Login()
+  assert(not Up(), "same version again: nothing")
+  -- 3. after an update: shown once, with that release's lines as written
+  version = "0.10.34"
+  Login()
+  assert(Up(), "after an update: What's new shows")
+  local w = Words()
+  assert(w:find("What's new in One More Thing", 1, true) and w:find("Version 0.10.34", 1, true) and w:find("B line.", 1, true), "its title, version and line: " .. w)
+  assert(not w:find("C line.", 1, true) and not w:find("earlier update", 1, true), "only the new version: " .. w)
+  assert(db.whatsNewSeen == "0.10.34", "seen once shown")
+  Fits("one version")
+  local listed = false
+  for _, name in ipairs(UISpecialFrames) do if name == "OneMoreThingWhatsNew" then listed = true end end
+  assert(listed, "Escape closes it")
+  Close()
+  assert(not Up(), "the X closes it")
+  Login()
+  assert(not Up(), "once per version: not again on the next login")
+  -- 4. never in a fight: it waits for the fight to end
+  version = "0.10.35"
+  IN_COMBAT = true
+  Fire("PLAYER_REGEN_DISABLED")
+  Login(); RunTimers()
+  assert(not Up(), "not in combat")
+  IN_COMBAT = false
+  Fire("PLAYER_REGEN_ENABLED"); RunTimers()
+  assert(Up() and Words():find("A first line about something new.", 1, true), "shown after the fight: " .. Words())
+  -- a fight starting while it's open: it steps aside, and comes back after
+  IN_COMBAT = true
+  Fire("PLAYER_REGEN_DISABLED")
+  assert(not Up(), "a fight starts: it gets out of the way")
+  IN_COMBAT = false
+  Fire("PLAYER_REGEN_ENABLED"); RunTimers()
+  assert(Up(), "and comes back after the fight")
+  Close()
+  -- 5. never over the card: it waits until the card is closed
+  db.whatsNewSeen = "0.10.34"
+  ns.ShowDemo()
+  Login(); RunTimers()
+  assert(not Up(), "not over an open card")
+  ns.HideAll(); RunTimers()
+  assert(Up(), "shown once the card is closed")
+  Close()
+  -- 6. never over a vendor or trainer window: it waits until it's closed
+  for _, pair in ipairs({ { "MERCHANT_SHOW", "MERCHANT_CLOSED" }, { "TRAINER_SHOW", "TRAINER_CLOSED" } }) do
+    db.whatsNewSeen = "0.10.34"
+    Fire(pair[1])
+    Login(); RunTimers()
+    assert(not Up(), "not over the window: " .. pair[1])
+    Fire(pair[2]); RunTimers()
+    assert(Up(), "shown once it's closed: " .. pair[2])
+    Close()
+  end
+  -- ...or over the welcome
+  if welcome then
+    db.whatsNewSeen = "0.10.34"
+    welcome:Show()
+    Login(); RunTimers()
+    assert(not Up(), "not over the welcome")
+    welcome:Hide(); RunTimers()
+    assert(Up(), "shown once the welcome is closed")
+    Close()
+  end
+  -- 7. turned off: nothing, and turning it back on doesn't bring old notes
+  db.whatsNewSeen, db.whatsNew = "0.10.34", false
+  Login(); RunTimers()
+  assert(not Up(), "turned off: nothing")
+  assert(db.whatsNewSeen == "0.10.35", "turned off: the version still counts as seen")
+  db.whatsNew = true
+  Login()
+  assert(not Up(), "turned back on: no old notes")
+  -- 8. several versions skipped: the newest, then "and 2 earlier updates", which opens them
+  db.whatsNewSeen = "0.10.32"
+  Login()
+  w = Words()
+  assert(Up() and w:find("Version 0.10.35", 1, true) and w:find("A second line.", 1, true), "the newest first: " .. w)
+  assert(w:find("+ and 2 earlier updates", 1, true), "and how many earlier: " .. w)
+  assert(not w:find("B line.", 1, true) and not w:find("D line.", 1, true), "the earlier ones folded: " .. w)
+  Fits("two earlier, folded")
+  local more = assert(Win().more, "a button to open the earlier updates")
+  more._scripts.OnClick(more)
+  w = Words()
+  assert(w:find("- and 2 earlier updates", 1, true) and w:find("Version 0.10.34", 1, true) and w:find("B line.", 1, true)
+    and w:find("Version 0.10.33", 1, true) and w:find("C line.", 1, true), "opened: each earlier version and its lines: " .. w)
+  assert(not w:find("D line.", 1, true), "not the version already seen: " .. w)
+  assert(w:find("B line.", 1, true) > w:find("A second line.", 1, true), "newest first")
+  Fits("two earlier, open")
+  more._scripts.OnClick(more)
+  assert(not Words():find("B line.", 1, true), "and folds again")
+  Close()
+  db.whatsNewSeen = "0.10.33"
+  Login()
+  assert(Words():find("+ and 1 earlier update", 1, true) and not Words():find("updates", 1, true), "one earlier: " .. Words())
+  Close()
+  -- 9. saved data from before What's new (onboarded, no version seen): this release only
+  db.whatsNewSeen = nil
+  Login()
+  assert(Up() and Words():find("Version 0.10.35", 1, true) and not Words():find("earlier update", 1, true),
+    "older saved data: the newest release alone: " .. Words())
+  Close()
+  -- 10. the settings: a switch and a button in Help; the button opens it any time
+  local L, C = ns.SettingsLayout, ns.SettingsLayout.controls
+  assert(C.whatsNew and C.whatsNew.settings[1] == "whatsNew" and #C.whatsNew.settings == 1, "a switch that saves whatsNew alone")
+  assert(L.SectionOf(C.whatsNew) == "help" and L.SectionOf(C.whatsNewOpen) == "help", "both in Help")
+  L.Open("help")
+  assert(C.whatsNew:IsShown() and C.whatsNewOpen:IsShown(), "shown in Help")
+  C.whatsNew:SetChecked(false); C.whatsNew:GetScript("OnClick")(C.whatsNew)
+  assert(db.whatsNew == false, "the switch turns it off")
+  C.whatsNewOpen:GetScript("OnClick")(C.whatsNewOpen)
+  assert(Up() and Words():find("Version 0.10.35", 1, true) and Words():find("A first line about something new.", 1, true),
+    "the button opens this version's notes, even with the switch off: " .. Words())
+  Close()
+  C.whatsNew:SetChecked(true); C.whatsNew:GetScript("OnClick")(C.whatsNew)
+  assert(db.whatsNew == true, "and back on")
+  L.Open("popups")
+  -- 11. the real data: every release in it fits, folded and open, in every language; long lists scroll
+  ns.WHATS_NEW = saved.data
+  assert(#ns.WHATS_NEW >= 1, "the built-in data has releases")
+  version = ns.WHATS_NEW[1].version
+  local missing = {}
+  ns.Locale.OnMissing = function(text, code) if ns.Locale.strings[code] then missing[#missing + 1] = code .. ": " .. text end end
+  for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+    ns.Locale.Set(code)
+    db.whatsNewSeen = "0.0.1"
+    Login()
+    assert(Up(), code .. ": shown")
+    Fits(code .. ", every release, folded")
+    Win().more._scripts.OnClick(Win().more)
+    Fits(code .. ", every release, open")
+    assert(Win():GetHeight() <= 620, code .. ": a long list scrolls instead of growing past the screen: " .. Win():GetHeight())
+    local last = ns.WHATS_NEW[#ns.WHATS_NEW].lines
+    last = last[#last]
+    for _ = 1, 200 do Win()._scripts.OnMouseWheel(Win(), -1) end
+    assert(Words():find(last, 1, true), code .. ": scrolled down, the oldest line shows")
+    Fits(code .. ", scrolled to the end")
+    for _ = 1, 200 do Win()._scripts.OnMouseWheel(Win(), 1) end
+    assert(Words():find(ns.WHATS_NEW[1].lines[1], 1, true), code .. ": and back up")
+    Close()
+  end
+  ns.Locale.Set(nil); ns.Locale.OnMissing = nil
+  assert(#missing == 0, "What's new's own words have a line in every language:\n" .. table.concat(missing, "\n"))
+  -- 12. the built-in lines are CHANGELOG.md's released sections (never Unreleased), rebuilt at
+  -- release time. A release that turns "## Unreleased" into its heading must rebuild it.
+  local Make = assert(loadfile(ROOT .. "tools/make_whatsnew.lua"))("--module")
+  local changelog = assert(io.open(ROOT .. "CHANGELOG.md")):read("*a")
+  local built = assert(io.open(ROOT .. "WhatsNewData.lua")):read("*a")
+  assert(Make(changelog) == built, "WhatsNewData.lua doesn't match CHANGELOG.md. Rebuild it from the repo root with: lua tools/make_whatsnew.lua (then commit it)")
+  local newest = changelog:match("\n## v(%d+%.%d+%.%d+)")
+  assert(ns.WHATS_NEW[1].version == newest, "the newest release in the data is CHANGELOG.md's newest: " .. tostring(newest))
+  local unreleased = changelog:match("\n## Unreleased%s*\n(.-)\n## ") or ""
+  for line in unreleased:gmatch("\n?%- ([^\n]+)") do
+    for _, rel in ipairs(ns.WHATS_NEW) do
+      for _, l in ipairs(rel.lines) do assert(l ~= line, "an Unreleased line is in the data: " .. line) end
+    end
+  end
+  for i = 2, #ns.WHATS_NEW do assert(W.Compare(ns.WHATS_NEW[i - 1].version, ns.WHATS_NEW[i].version) > 0, "newest first") end
+  -- 13. players now read the changelog in game, so every line of it is player text: US English,
+  -- no em dashes (the picture review caught "grey" in a v0.10.33 line).
+  local UK = { "grey", "colour", "favourite", "behaviour", "centre", "organise", "realise", "cancelled", "travelled", "armour" }
+  local n = 0
+  for line in changelog:gmatch("[^\n]+") do
+    n = n + 1
+    local low = line:lower()
+    for _, w in ipairs(UK) do assert(not low:find("%f[%a]" .. w), "CHANGELOG.md line " .. n .. " says '" .. w .. "': players read it in game, use US English") end
+    assert(not line:find("\226\128\148", 1, true), "CHANGELOG.md line " .. n .. " has an em dash")
+  end
+  -- tidy up
+  C_AddOns, db.whatsNewSeen, db.whatsNew, db.onboarded, ns.WHATS_NEW = saved.meta, saved.seen, saved.on, saved.onboarded, saved.data
+  InCombatLockdown = saved.combat
+  ns.HideAll(); RunTimers()
+  print("ISSUE 166 WHAT'S NEW PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

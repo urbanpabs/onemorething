@@ -240,7 +240,7 @@ local SECTIONS = {
         controls = { "sound", "soundPinned" } },
     { key = "help", name = "Help", line = "Getting started, a bug, credits", icon = "Interface\\Icons\\INV_Misc_Note_01",
         tip = "Getting started, reporting a bug, and where the data comes from.",
-        controls = { "welcome", "bug", "subtitle", "credits", "credits2" } },
+        controls = { "welcome", "bug", "whatsNewOpen", "whatsNew", "subtitle", "credits", "credits2" } },
 }
 ns.SETTINGS_SECTIONS = SECTIONS
 -- The section you last opened, for this session; the page opens on Pop-ups the first time
@@ -597,6 +597,13 @@ local function BuildPanel()
     controls.welcome.indent = 4
     controls.bug = Button(panel, "Report a bug", 150, function() ns.ShowBugReport() end)
     controls.bug:SetPoint("LEFT", controls.welcome, "RIGHT", 6, 0)
+    -- (issue #166) what's new in this version, any time, and the switch for after an update
+    controls.whatsNewOpen = Button(panel, "What's new", 110, function() ns.WhatsNew.Open() end)
+    controls.whatsNewOpen:SetPoint("LEFT", controls.bug, "RIGHT", 6, 0)
+    controls.whatsNew = Saves(Checkbox(panel, "What's new after an update",
+        "After an update, the first time you log in: a short list of what changed in that version. Once per version, never in a fight.",
+        function() return db.whatsNew end, function(v) db.whatsNew = v end), "whatsNew")
+    controls.whatsNew.gap = 8
     controls.subtitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     controls.subtitle:SetJustifyH("LEFT")
     controls.subtitle.Load = function(self)
@@ -656,6 +663,7 @@ local function BuildPanel()
         { "english", "English", "INV_Letter_01" },
         { "sound", "Sound", "INV_Misc_Bell_01" },
         { "soundPinned", "Favorites only", "Spell_ChargePositive" },
+        { "whatsNew", "Update notes", "INV_Scroll_05" },
     }
     for _, d in ipairs(SHORT) do Dress(controls[d[1]], d[2], d[3]) end
     ns.SettingsLayout.SHORT = SHORT
@@ -792,7 +800,8 @@ local function BuildPanel()
         elseif key == "sound" then
             Add(controls.sound); Add(controls.soundPinned)
         elseif key == "help" then
-            Add(controls.welcome); controls.bug:Show()
+            Add(controls.welcome); controls.bug:Show(); controls.whatsNewOpen:Show()
+            Add(controls.whatsNew)
             Add(controls.subtitle)
             for _, fs in ipairs({ controls.subtitle, controls.credits, controls.credits2 }) do
                 fs:SetWidth(W - 2 * LEFT_X)
