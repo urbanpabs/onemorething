@@ -513,7 +513,7 @@ local function Posting(ns)
       caption = "Right-click a row for a short menu: a waypoint, a star, hide it, a link for the chat, its Wowhead link and the map. Every button on the row works as before.",
       match = { "Right-click a row", "Row menu" }, whatsNew = true,
       list = function() return Ready({
-        Vendor(66, 6328, { rank = 60, bind = "equip" }),
+        Vendor(66, 6328, { rank = 60, bind = "equip", demoCollection = { 22, 118 } }),
         Vendor(66, 6325, { rank = 60, bind = "equip" }),
       }) end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
