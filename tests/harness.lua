@@ -7867,6 +7867,154 @@ do
   print("ISSUE 166 WHAT'S NEW PASSED")
 end
 
+-- ISSUE 168: where the addon's memory goes, measured before anything is changed (Paula, Dec 31:
+-- "measure before we change anything"). A fresh copy of the addon is loaded here, file by file,
+-- and the real Lua heap is read after each step (collectgarbage("count"), after a full clean
+-- up). Then the same split /omt mem prints in game: after load, after one vendor visit, after 50.
+-- This measures only: it sets no limit yet. The next issue picks one from these numbers.
+do
+  local function Heap() collectgarbage("collect"); collectgarbage("collect"); return collectgarbage("count") end
+  local savedDB, savedSlash, savedMerchant = OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT
+  local savedMap, savedZone, savedPX, savedPY, savedName, savedGUID = MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID
+  local savedUpdate, savedGet = UpdateAddOnMemoryUsage, GetAddOnMemoryUsage
+  MERCHANT = {
+    { id = 101, name = "Formula: Enchant Bracer - Lesser Strength", price = 646, avail = -1, sub = "Enchanting", class = 9, req = 140 },
+    { id = 102, name = "Formula: Enchant Cloak - Minor Agility", price = 650, avail = 1, sub = "Enchanting", class = 9, req = 205 },
+    { id = 106, name = "Healing Potion", price = 100, avail = -1, sub = "Potion", class = 0 },
+  }
+  OneMoreThingDB = nil
+  local mem = {}
+  local firstFrame = #frames + 1
+  local base = Heap()
+  local loads = {}
+  for _, file in ipairs(ADDON_FILES) do
+    local start = Heap()
+    assert(loadfile(ROOT .. file))("OneMoreThing", mem)
+    loads[#loads + 1] = { name = file, kb = Heap() - start }
+  end
+  local ev = frames[firstFrame]
+  local start = Heap()
+  ev._scripts.OnEvent(ev, "ADDON_LOADED", "OneMoreThing")
+  ev._scripts.OnEvent(ev, "PLAYER_ENTERING_WORLD"); RunTimers()
+  loads[#loads + 1] = { name = "logging in (saved variables, first scans)", kb = Heap() - start }
+  -- The game's count for the addon, faked as the heap's growth since this copy started loading
+  local gcOn = true
+  UpdateAddOnMemoryUsage = function() end
+  GetAddOnMemoryUsage = function(name)
+    assert(name == "OneMoreThing", "asks for its own memory: " .. tostring(name))
+    return collectgarbage("count") - base
+  end
+  local function Visit()
+    MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
+    NPC_NAME, NPC_GUID = "Dalria", "Creature-0-1-2-3-3954-0000"
+    mem.Check()
+    ev._scripts.OnEvent(ev, "MERCHANT_SHOW"); RunTimers()
+    ev._scripts.OnEvent(ev, "MERCHANT_CLOSED"); RunTimers()
+    MAPID, ZONE, PX, PY = 1429, "Elwynn Forest", 0.10, 0.10
+    mem.Check(); RunTimers()
+  end
+  local function Show(label, r)
+    print(string.format("MEMORY %s: %d KB in all, %d KB was waiting to be cleaned up", label, r.total, r.garbage or 0))
+    for i, p in ipairs(r.parts) do
+      if p.kb >= 1 or p.rest then print(string.format("  %s%s: %d KB", i <= 5 and "* " or "", p.name, math.floor(p.kb + 0.5))) end
+    end
+  end
+  print("MEMORY LOADING, file by file (real heap growth):")
+  local loaded = 0
+  for _, l in ipairs(loads) do loaded = loaded + l.kb; print(string.format("  %s: %d KB", l.name, math.floor(l.kb + 0.5))) end
+  local after = mem.MemReport(true)
+  Show("AFTER LOAD", after)
+  -- the split adds up: the parts and the rest are the total, and the rest is never negative
+  local sum = 0
+  for _, p in ipairs(after.parts) do sum = sum + p.kb; assert(p.kb >= 0, p.name) end
+  assert(math.abs(sum - after.total) < 1, "the parts add up to the total: " .. sum .. " vs " .. after.total)
+  -- the estimate is close to the real thing: recipe data against what loading Data.lua grew the heap by
+  local dataReal, dataEst
+  for _, l in ipairs(loads) do if l.name == "Data.lua" then dataReal = l.kb end end
+  for _, p in ipairs(after.parts) do if p.name == "recipe data" then dataEst = p.kb end end
+  print(string.format("MEMORY CHECK: recipe data estimated %d KB, loading Data.lua grew the heap by %d KB", dataEst, dataReal))
+  assert(dataEst > dataReal * 0.75 and dataEst < dataReal * 1.25, "the estimate is within a quarter of the real size")
+  assert(math.abs(after.total - loaded) < 64, "the game's count matches the heap: " .. after.total .. " vs " .. loaded)
+  -- one visit, then 50: does anything keep growing, and how much does a visit leave to clean up?
+  local function Churn(n)
+    collectgarbage("collect"); collectgarbage("stop"); gcOn = false
+    local c0 = collectgarbage("count")
+    for _ = 1, n do Visit() end
+    local made = collectgarbage("count") - c0
+    collectgarbage("restart"); gcOn = true
+    Heap()   -- (the game cleans up as it goes: a stopped clean up isn't garbage it would hold)
+    return made
+  end
+  -- the once-a-second check, for a minute: standing by the vendor with the card up, then out in the wild
+  local function Minute(map, zone, px, py)
+    MAPID, ZONE, PX, PY = map, zone, px, py
+    mem.Check(); RunTimers()
+    collectgarbage("collect"); collectgarbage("stop")
+    local c0 = collectgarbage("count")
+    for _ = 1, 60 do mem.Check(); RunTimers() end
+    local made = collectgarbage("count") - c0
+    collectgarbage("restart"); Heap()
+    return made
+  end
+  local made1 = Churn(1)
+  local one = mem.MemReport(true)
+  Show("AFTER 1 VENDOR VISIT", one)
+  print(string.format("  (one visit made %d KB of short-lived tables)", math.floor(made1 + 0.5)))
+  local made50 = Churn(49)
+  local fifty = mem.MemReport(true)
+  Show("AFTER 50 VENDOR VISITS", fifty)
+  print(string.format("  (49 more visits made %d KB of short-lived tables; kept %d KB more than after one)",
+    math.floor(made50 + 0.5), math.floor(fifty.total - one.total + 0.5)))
+  local town = Minute(1453, "Stormwind City", nil, nil)
+  local wild = Minute(1429, "Elwynn Forest", 0.10, 0.10)
+  print(string.format("MEMORY A MINUTE OF CHECKS: %d KB of short-lived tables standing in town, %d KB out in the wild",
+    math.floor(town + 0.5), math.floor(wild + 0.5)))
+  assert(gcOn and made1 > 0, "a visit did something")
+  -- /omt mem keeps nothing of its own worth noting
+  local said = {}
+  local savedAdd = DEFAULT_CHAT_FRAME.AddMessage
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  local h0 = Heap()
+  SlashCmdList.ONEMORETHING("mem")
+  local kept = Heap() - h0
+  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
+  print(string.format("MEMORY /omt mem kept %.1f KB after cleaning up (its chat lines included)", kept))
+  assert(kept < 8, "/omt mem keeps under 8 KB: " .. kept)
+  local text = table.concat(said, "\n")
+  assert(text:find("memory: %d+ KB after cleaning up") and text:find("recipe data: %d+ KB")
+    and text:find("the rest %(code, frames, other%): %d+ KB") and text:find("saved: chars", 1, true), "/omt mem prints the split:\n" .. text)
+  -- without the game's count it still prints the parts, and never errors
+  GetAddOnMemoryUsage = nil
+  said = {}
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  SlashCmdList.ONEMORETHING("mem")
+  GetAddOnMemoryUsage = function() error("blocked") end
+  SlashCmdList.ONEMORETHING("mem")
+  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
+  text = table.concat(said, "\n")
+  assert(text:find("didn't say how much in all", 1, true) and text:find("recipe data", 1, true), "no count: parts only:\n" .. text)
+  for _, e in ipairs(mem.db.errors or {}) do UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = "memory copy: " .. e.where .. ": " .. e.err end
+  -- every cache a file keeps is named (a new file-level cache needs ns.MemCache, or it hides in "the rest")
+  local named = {}
+  for _, c in ipairs(mem.CACHES) do named[c.name] = true end
+  assert(named["spots by map"] and named["recipes by item"] and named["looks by recipe"] and named["portrait art"], "caches registered")
+  for _, file in ipairs(ADDON_FILES) do
+    if not file:match("^Locales/") and file ~= "Data.lua" then
+      local f = assert(io.open(ROOT .. file)); local src = f:read("*a"); f:close()
+      local regs = {}
+      for v in src:gmatch('ns%.MemCache%("[^"]+", function%(%) return ([%w_]+) end%)') do regs[v] = true end
+      for line in src:gmatch("[^\n]+") do
+        local v = line:match("^local ([%w_]+) *= *{ *} *%-%-.*[Cc]ache") or line:match("^local ([%w_]+[Cc]ache) *= *{ *}")
+        assert(not v or regs[v], file .. ": cache " .. tostring(v) .. " isn't registered with ns.MemCache")
+      end
+    end
+  end
+  OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT = savedDB, savedSlash, savedMerchant
+  MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID = savedMap, savedZone, savedPX, savedPY, savedName, savedGUID
+  UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = savedUpdate, savedGet
+  print("ISSUE 168 MEMORY MEASURED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

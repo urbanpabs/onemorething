@@ -19,6 +19,7 @@ local currentList, currentZone = {}, nil
 local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
 local openGroups = {}                -- variant groups you've opened ("Leggings: 6 versions")
+ns.MemCache("open groups", function() return openGroups end)
 local compactTab                     -- compact card: nil (just the bar), "recipes" or "mail"
 local TABS_HEIGHT = 44               -- the row of category buttons under the compact bar
 local Layout                        -- defined below; the card's buttons call it
@@ -1420,6 +1421,7 @@ ns.FUTURE_RACE_ART = {
 
 -- Whether the client has this file. nil: it can't say (no GetFileIDFromPath), which counts as no.
 local artSeen = {}
+ns.MemCache("portrait art", function() return artSeen end)
 function ns.ArtExists(path)
     if type(path) ~= "string" or path == "" then return false end
     if artSeen[path] ~= nil then return artSeen[path] end

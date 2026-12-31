@@ -50,6 +50,7 @@ C_TransmogCollection.GetAppearanceSources	SecretArguments=AllowedWhenUntainted
 C_TransmogCollection.GetItemInfo	SecretArguments=AllowedWhenUntainted
 C_TransmogCollection.PlayerCanCollectSource	SecretArguments=AllowedWhenUntainted
 C_TransmogCollection.PlayerHasTransmog	SecretArguments=AllowedWhenUntainted
+GetAddOnMemoryUsage	SecretArguments=AllowedWhenUntainted
 GetBuildInfo	none
 GetFileIDFromPath	SecretArguments=AllowedWhenUntainted
 GetLocale	none
@@ -69,6 +70,7 @@ UnitName	SecretArguments=AllowedWhenTainted,SecretWhenUnitNameIdentityRestricted
 UnitOnTaxi	SecretArguments=AllowedWhenUntainted
 UnitRace	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
 UnitSex	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
+UpdateAddOnMemoryUsage	none
 event:ADDON_LOADED	none
 event:BAG_UPDATE_DELAYED	none
 event:BANKFRAME_OPENED	none
