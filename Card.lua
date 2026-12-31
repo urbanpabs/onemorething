@@ -15,6 +15,12 @@ local BAR_WIDTH = 50     -- the collection bar on a profession heading
 
 local card, pill
 local rows, groups = {}, {}
+ns.MemFrames("card rows", function() return rows end)   -- (issue #175, /omt mem)
+ns.MemFrames("card rows", function()
+    local buttons = {}
+    for _, text in ipairs(groups) do buttons[#buttons + 1] = text.button end
+    return buttons
+end)
 local currentList, currentZone = {}, nil
 local collapseTimer
 local expanded, offset = false, 0   -- "Show all" view and how far it's scrolled
@@ -733,6 +739,7 @@ end
 -- A waypoint button on a heading: everything under that profession or section, so it's
 -- neither one row nor the whole card
 local heads = {}
+ns.MemFrames("card rows", function() return heads end)
 local function GetHeadWay(index)
     local b = heads[index]
     if b then return b end
@@ -1664,6 +1671,11 @@ end
 
 local cardTab                         -- the tabbed card's open tab (nil: the default one)
 local ctabs = {}                      -- its tab buttons
+ns.MemFrames("card tabs", function() return ctabs end)
+ns.MemFrames("card tabs", function() return card and card.tabs end)
+ns.MemFrames("the card", function() return card end)      -- (after its rows and tabs)
+ns.MemFrames("others", function() return pill end)
+ns.MemFrames("others", function() return recipeTip end)
 local lastCardTabs = {}
 local function GetCardTab(index)
     local tab = ctabs[index]
@@ -2399,6 +2411,8 @@ function ns._BannerWay() return card.bannerWay end
 local RM = {}
 ns.RowMenu = RM
 local menu, copyFrame
+ns.MemFrames("row menu", function() return menu end)
+ns.MemFrames("others", function() return copyFrame end)
 local MENU_PAD, ITEM_HEIGHT, MENU_MIN, MENU_MAX = 8, 18, 120, 240
 -- Wowhead's classic site (the addon had no Wowhead links before); ids from here up are Forever's
 -- own items and spells, which Wowhead doesn't have, so those rows get no link

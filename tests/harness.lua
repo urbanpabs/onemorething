@@ -18,6 +18,12 @@ for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture S
 -- Text is measured with the game's own fonts, and placed by its anchors (issue #42)
 assert(loadfile(ROOT .. "tests/fontmeasure.lua"))(ROOT)
 local SPECIAL   -- (the methods below, built once: the sweeps call them millions of times)
+local OBJECT_TYPES = { tex = "Texture", fs = "FontString", ag = "AnimationGroup", anim = "Animation", tooltip = "GameTooltip" }
+local function AddRegion(s, r) local list = rawget(s, "_regions") or {}; rawset(s, "_regions", list); list[#list + 1] = r end
+local function AddChild(parent, f)
+  if type(parent) ~= "table" then return end
+  local list = rawget(parent, "_children") or {}; rawset(parent, "_children", list); list[#list + 1] = f
+end
 local function Obj(kind)
   local o = { _kind = kind, _shown = false, _scripts = {}, _points = {} }
   return setmetatable(o, { __index = function(t, k)
@@ -45,8 +51,12 @@ local function Obj(kind)
       SetScale = function(s, v) s._scale = v end,
       GetScale = function(s) return s._scale or 1 end,
       GetHighlightTexture = function(s) return Obj("tex") end,
-      CreateTexture = function(s) local t = Obj("tex"); t._parent = s; return t end,
-      CreateFontString = function(s, name, layer, template) local fs = Obj("fs"); FontMeasure.NewString(fs, s, template); return fs end,
+      CreateTexture = function(s) local t = Obj("tex"); t._parent = s; AddRegion(s, t); return t end,
+      CreateFontString = function(s, name, layer, template) local fs = Obj("fs"); FontMeasure.NewString(fs, s, template); AddRegion(s, fs); return fs end,
+      -- what a frame holds, as the game says it (issue #175: /omt mem walks them by owner)
+      GetChildren = function(s) return unpack(rawget(s, "_children") or {}) end,
+      GetRegions = function(s) return unpack(rawget(s, "_regions") or {}) end,
+      GetObjectType = function(s) return OBJECT_TYPES[s._kind] or s._kind end,
       SetMaxLines = function(s, n) s._maxLines = n end,
       CreateAnimationGroup = function(s) return Obj("ag") end,
       CreateAnimation = function(s) return Obj("anim") end,
@@ -70,7 +80,7 @@ local function Obj(kind)
   end })
 end
 frames = {}
-function CreateFrame(kind, name, parent, template) local f = Obj(kind); FontMeasure.NewFrame(f, parent); frames[#frames+1] = f; if name then _G[name] = f end; return f end
+function CreateFrame(kind, name, parent, template) local f = Obj(kind); FontMeasure.NewFrame(f, parent); AddChild(parent, f); frames[#frames+1] = f; if name then _G[name] = f end; return f end
 UIParent = Obj("UIParent")
 GameTooltip = Obj("tooltip")
 assert(loadfile(ROOT .. "tests/render.lua"))()   -- what the card draws, for its pictures (issue #42)
@@ -7925,6 +7935,9 @@ do
     print(string.format("MEMORY %s: %d KB in all, %d KB was waiting to be cleaned up", label, r.total, r.garbage or 0))
     for i, p in ipairs(r.parts) do
       if p.kb >= 1 or p.rest then print(string.format("  %s%s: %d KB", i <= 5 and "* " or "", p.name, math.floor(p.kb + 0.5))) end
+      for _, q in ipairs(p.split or {}) do   -- (issue #175: the rest, split)
+        print(string.format("      %s: %d KB%s", q.name, math.floor(q.kb + 0.5), q.count and string.format(" (%d)", q.count) or ""))
+      end
     end
   end
   print("MEMORY LOADING, file by file (real heap growth):")
@@ -8017,6 +8030,88 @@ do
       end
     end
   end
+  -- ISSUE 175 (step 1, measuring only): "the rest" splits into our code, frames by owner, fonts
+  -- and textures, and anything else, and the split adds up to the rest.
+  GetAddOnMemoryUsage = function() return collectgarbage("count") - base end
+  MAPID, ZONE, PX, PY = 1453, "Stormwind City", nil, nil
+  NPC_NAME, NPC_GUID = "Dalria", "Creature-0-1-2-3-3954-0000"
+  mem.Check(true)                       -- the card, with rows and tabs
+  mem.WhatsNew.Open()                   -- the What's new card
+  mem.RowMenu.Frame()                   -- the row menu
+  local counted = {}
+  local r = mem.MemReport(true, counted)
+  Show("ISSUE 175 SPLIT", r)
+  print("  (here, anything else is mostly the fake game's own fields on each frame, which the game doesn't have)")
+  local rest = r.parts[#r.parts]
+  assert(rest.rest and rest.split, "the rest has a split")
+  local by, sum = {}, 0
+  for _, q in ipairs(rest.split) do by[q.name] = q; sum = sum + q.kb; assert(q.kb >= 0, q.name) end
+  assert(math.abs(sum - rest.kb) < 1, "the split adds up to the rest: " .. sum .. " vs " .. rest.kb)
+  for _, name in ipairs({ "frames: card rows", "frames: card tabs", "frames: the card", "frames: What's new card",
+      "frames: row menu", "frames: settings page", "frames: others" }) do
+    assert(by[name] and by[name].kb > 0 and (by[name].count or 0) > 0, "the split names " .. name)
+  end
+  assert(by["fonts and textures"] and by["fonts and textures"].count > 0, "the split names fonts and textures")
+  assert(by["our code"] and by["our code"].kb > 0 and by["anything else"], "the split names our code and anything else")
+  -- every frame this copy made is counted under an owner (a new one registers with ns.MemFrames)
+  local missing = {}
+  for i = firstFrame, #frames do
+    local f = frames[i]
+    if not counted[f] then missing[#missing + 1] = tostring(rawget(f, "_kind")) .. " " .. tostring(f.name) end
+  end
+  assert(#missing == 0, "frames no owner counts:\n" .. table.concat(missing, "\n"))
+  -- the walk skips a frame's fields named with _ (the fake game's own): the addon never sets one
+  local MODULES = { ns = true, L = true, W = true, G = true, C = true, RM = true, Calm = true }
+  for _, file in ipairs(ADDON_FILES) do
+    if not file:match("^Locales/") and file ~= "Data.lua" then
+      local f = assert(io.open(ROOT .. file)); local src = f:read("*a"); f:close()
+      local n = 0
+      for line in src:gmatch("[^\n]+") do
+        n = n + 1
+        local code = line:gsub("%-%-.*", "")
+        for owner in code:gmatch("([%w_%)%]]+)%._[%a_][%w_]*%s*=[^=]") do   -- (ns._Name, L._x: test hooks on modules)
+          assert(MODULES[owner], file .. ":" .. n .. " sets a field named with _, which /omt mem leaves to the test game: " .. line)
+        end
+        assert(not code:find("rawset%([^,]+,%s*\"_"), file .. ":" .. n .. " sets a field named with _: " .. line)
+      end
+    end
+  end
+  -- our code is an estimate from the tests: what loading our code files keeps (every file but the
+  -- recipe data, the translations' words and the What's new notes, which have their own parts)
+  local code = 0
+  for _, l in ipairs(loads) do
+    if l.name:match("%.lua$") and l.name ~= "Data.lua" and l.name ~= "WhatsNewData.lua"
+        and not l.name:match("^Locales/%a%a%u%u%.lua$") then code = code + l.kb end
+  end
+  print(string.format("MEMORY CHECK: our code estimated %d KB, loading our code grew the heap by %d KB", mem.MEM_CODE_KB, code))
+  assert(math.abs(mem.MEM_CODE_KB - code) < code * 0.15,
+    "ns.MEM_CODE_KB (Core.lua) is more than 15% off: set it to " .. math.floor(code + 0.5))
+  -- guarded: an owner that errors, a frame that can't list what it holds, and no game count
+  local nOwners = #mem.FRAME_OWNERS
+  local broken = setmetatable({}, { __index = { GetObjectType = function() return "Frame" end,
+    GetChildren = function() error("blocked") end } })
+  mem.MemFrames("others", function() error("blocked") end)
+  mem.MemFrames("others", function() return broken end)
+  mem.MemFrames("others", function() return { broken, 7, "x" } end)
+  r = mem.MemReport(true)
+  rest = r.parts[#r.parts]
+  sum = 0
+  for _, q in ipairs(rest.split) do sum = sum + q.kb end
+  assert(math.abs(sum - rest.kb) < 1, "the split still adds up with broken frames")
+  for i = #mem.FRAME_OWNERS, nOwners + 1, -1 do mem.FRAME_OWNERS[i] = nil end
+  GetAddOnMemoryUsage = nil
+  r = mem.MemReport(true)
+  assert(not r.total and not r.parts[#r.parts].rest, "no game count: no rest to split, and no error")
+  GetAddOnMemoryUsage = function() return collectgarbage("count") - base end
+  said = {}
+  DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+  SlashCmdList.ONEMORETHING("mem")
+  DEFAULT_CHAT_FRAME.AddMessage = savedAdd
+  text = table.concat(said, "\n")
+  assert(text:find("    our code: %d+ KB") and text:find("    frames: card rows: %d+ KB %(%d+ frames, an estimate%)")
+    and text:find("    fonts and textures: %d+ KB") and text:find("    anything else: %d+ KB"), "/omt mem prints the split of the rest:\n" .. text)
+  for _, e in ipairs(mem.db.errors or {}) do UNEXPECTED_ERRORS[#UNEXPECTED_ERRORS + 1] = "memory split: " .. e.where .. ": " .. e.err end
+  print("ISSUE 175 THE REST SPLIT")
   OneMoreThingDB, SlashCmdList.ONEMORETHING, MERCHANT = savedDB, savedSlash, savedMerchant
   MAPID, ZONE, PX, PY, NPC_NAME, NPC_GUID = savedMap, savedZone, savedPX, savedPY, savedName, savedGUID
   UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = savedUpdate, savedGet

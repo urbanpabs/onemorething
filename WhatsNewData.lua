@@ -9,7 +9,7 @@ local ADDON, ns = ...
 ns.WHATS_NEW = {
     { version = "0.10.34", lines = {
         { title = "Row menu", text = "Right-click a row for Waypoint, Hide, a Wowhead link and more." },
-        { title = "What's new", text = "This card shows once after each update; Update notes turns it off." },
+        { title = "What's new", text = "This card shows once after each update; Update notes in Help turns it off." },
         { title = "Your face", text = "Your own tab shows the character you're playing." },
         { title = "Level needed", text = "Rows say \"learn at level 15\" when you're too low." },
         { title = "/omt mem", text = "Shows how much memory the addon uses." },

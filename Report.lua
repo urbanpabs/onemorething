@@ -157,6 +157,7 @@ end
 ---------------------------------------------------------------------------
 
 local frame
+ns.MemFrames("others", function() return frame end)   -- (issue #175, /omt mem)
 
 local function Build()
     frame = CreateFrame("Frame", "OneMoreThingReport", UIParent, "BackdropTemplate")

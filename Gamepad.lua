@@ -125,6 +125,7 @@ function G.CurrentKey()
 end
 
 local catcher
+ns.MemFrames("others", function() return catcher end)   -- (issue #175, /omt mem)
 function G.CaptureKey(done)
     if InCombatLockdown and InCombatLockdown() then
         ns.Print("you can set the key after the fight.")

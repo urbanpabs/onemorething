@@ -8,6 +8,7 @@ local WAITING = "Interface\\RaidFrame\\ReadyCheck-Waiting"
 local WIDTH = 470
 
 local frame
+ns.MemFrames("others", function() return frame end)   -- (issue #175, /omt mem)
 local items = {}
 
 local function Backdrop(f) ns.ApplyStyle(f, 0.96) end   -- (Core.lua: modern or Forever look)

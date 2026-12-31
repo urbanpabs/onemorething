@@ -328,6 +328,7 @@ end
 ---------------------------------------------------------------------------
 
 local panel
+ns.MemFrames("settings page", function() return panel end)   -- (issue #175, /omt mem)
 local controls = {}
 local profBoxes = {}
 local watchBoxes = {}
@@ -990,6 +991,9 @@ end
 local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
 local DBIcon = LibStub and LibStub("LibDBIcon-1.0", true)
 local registered = false
+ns.MemFrames("others", function()   -- the minimap button (issue #175, /omt mem)
+    if registered and DBIcon and DBIcon.GetMinimapButton then return DBIcon:GetMinimapButton("OneMoreThing") end
+end)
 
 local function BuildMinimap()
     if not (LDB and DBIcon) then return end
