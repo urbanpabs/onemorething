@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.10.34
+
 - Right-click a row on the card for a short menu: Waypoint, Star and Hide, the same as the row's buttons, plus Link in chat, its Wowhead link to copy, and Show on map. Every button and click on the row works just as before. On a controller, set the Row menu key binding. Never in a fight. Turn it off with Row menu, in Interface. An idea from EasyFind (thanks, Paula).
 - After an update, the first time you log in, a small "What's new in One More Thing" card shows that version's changes, once for all your characters. It waits until you're out of a fight and done with the card or a vendor, and a new install gets the welcome instead. Skipped a few updates? "and 2 earlier updates" opens them. Turn it off with Update notes, in Help, where What's new opens it again any time. An idea from EasyFind (thanks, Paula).
 - Your own tab on the card now shows the face of the character you're playing, square, over your race's icon. Your other characters keep their race portraits. Skyborne characters keep their class icon for now. Once the game adds Skyborne race portraits, One More Thing is ready to use them, for High Order and Windshaper, and only after the game confirms the picture is there. Turn the face off with Your face, in Interface (thanks, Paula).

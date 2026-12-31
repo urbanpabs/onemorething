@@ -668,7 +668,11 @@ function R.Test(ns)
   local wn, wo = assert(byName["whats-new"], "the What's new state"), assert(byName["whats-new-open"], "and opened")
   local titled
   for _, r in ipairs(wn.regions) do if r.kind == "text" and r.text == ns.T("What's new in One More Thing") then titled = true end end
-  assert(titled and Texts(wo) > Texts(wn), "What's new: its title, and the earlier updates open")
+  -- opened, more shows, or (when the newest notes already fill the card) it says to scroll for
+  -- the rest: never tied to how long the newest release's lines are (v0.10.34's filled it, Dec 31)
+  local scrollHint
+  for _, r in ipairs(wo.regions) do if r.kind == "text" and r.text == ns.T("Scroll for more") then scrollHint = true end end
+  assert(titled and (Texts(wo) > Texts(wn) or scrollHint), "What's new: its title, and the earlier updates open")
   -- a dump of a state that is drawn wrong fails the check (a line moved past the edge)
   local bad = R.Dump(ns._CardFrame())
   bad.regions[#bad.regions + 1] = { kind = "text", text = "past the edge", font = "FRIZQT__.TTF", size = 12, lines = 1, width = 80,

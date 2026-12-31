@@ -7843,7 +7843,9 @@ do
   assert(Make(changelog) == built, "WhatsNewData.lua doesn't match CHANGELOG.md. Rebuild it from the repo root with: lua tools/make_whatsnew.lua (then commit it)")
   local newest = changelog:match("\n## v(%d+%.%d+%.%d+)")
   assert(ns.WHATS_NEW[1].version == newest, "the newest release in the data is CHANGELOG.md's newest: " .. tostring(newest))
-  local unreleased = changelog:match("\n## Unreleased%s*\n(.-)\n## ") or ""
+  -- an empty Unreleased right after a release must read as empty (the old pattern ran on into the
+  -- release's own section and failed every release, Dec 31)
+  local unreleased = changelog:match("\n## Unreleased[ \t]*\n(.-)\n## v") or ""
   for line in unreleased:gmatch("\n?%- ([^\n]+)") do
     for _, rel in ipairs(ns.WHATS_NEW) do
       for _, l in ipairs(rel.lines) do assert(l ~= line, "an Unreleased line is in the data: " .. line) end
