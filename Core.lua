@@ -72,6 +72,8 @@ local DEFAULTS = {
     profOff = {},           -- [profession] = true to leave it out
     minimap = {},           -- LibDBIcon's saved position and hide flag
     welcomed = false,
+    whatsNew = true,        -- after an update, a small card with what's new, once per version (issue #166)
+    whatsNewSeen = nil,     -- ...the last version it showed (or skipped), for the whole account
 }
 
 ---------------------------------------------------------------------------

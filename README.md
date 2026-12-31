@@ -98,8 +98,12 @@ minimap button, or shift-click the small reminder). Six sections, one at a time,
 icons at the top: Pop-ups (when the card appears, the small reminder, the reopen key, the
 minimap button), Recipes (which sources to list, how far ahead and below your skill to look),
 Characters (your professions, your other characters, a character you haven't made yet), Selling
-(auction prices and resale), Look (how the card looks) and Help (getting started, report a bug,
-credits). It remembers the section you last opened.
+(auction prices and resale), Look (how the card looks) and Help (getting started, what's new,
+report a bug, credits). It remembers the section you last opened.
+
+After an update, the first time you log in, a small "What's new in One More Thing" card shows
+that version's changes, once for your whole account (never in a fight, or over the card or a
+vendor). Turn it off with Update notes in Help, where What's new opens it again any time.
 
 ### Languages
 The settings page speaks German, Spanish and French when your game does, with the card and
@@ -142,6 +146,8 @@ ForeverDB addon by Fatedfr (GPL-3.0). Trainer skills and Forever's new trainer r
 ForeverDB.net](https://foreverdb.net), partly via RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder, GPL-3.0).
 Forever's level requirements, quests and boss drops from What's Training? by Sveng (MIT), and
 AllTheThings (MIT) as a second witness. Corrections from players' own exports (`/omt export`).
+The What's new card after an update is an idea from EasyFind (all rights reserved: the idea
+only, none of its code).
 
 ## Development
 - `lua tests/harness.lua` runs the test suite against a mock WoW client (Lua 5.1).
