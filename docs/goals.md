@@ -37,7 +37,7 @@ The daily factory review judges every recommendation against these goals: which 
 - **Small changes, shipped often, safely.** DORA on the factory page: release frequency, lead time for changes, change failure rate, time to restore.
   - Tripwire: change failure rate over 1 in 5 releases in a month, or banked work waiting over 7 days. Then: ship smaller packages; tell Paula once in the package.
 - **Every test, every time.** Test count goes up and every run ends with "NO HIDDEN ERRORS" (harness; factory page tests by day). `luacheck *.lua` passes.
-  - Tripwire: waiting on checks takes over a quarter of the time from issue to merged. Then: speed up or split the tests (the suite runs in about 75 seconds locally).
+  - Tripwire: waiting on checks takes over a quarter of the time from issue to merged. Then: speed up or split the tests (the suite runs in about 3 minutes locally, Dec 31).
   - Tripwire: a rule in AGENTS.md broken again after it was written. Then: the rule isn't working; enforce it with a check in the suite.
 - **Paula's call is easy.** Each package she gets has notes as players see them, who asked, and the suite result. [no measure yet] for how long she spends on one.
   - [no tripwire yet]

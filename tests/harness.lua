@@ -8549,6 +8549,76 @@ do
   print("ISSUE 183 HYPOTHESIS BEFORE BUILDING PASSED")
 end
 
+-- ISSUE 181: AGENTS.MD'S RULES CARRY A DATE AND A SOURCE (Dec 31). Every rule line outside
+-- Layout says when it was made and where it came from, so a run can tell a stale rule from a new
+-- one; AGENTS.md opens with an index and who outranks whom; a replaced rule is retired to
+-- docs/agents-retired.md with its date and what replaced it, and isn't still in AGENTS.md.
+do
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local function Dated(line)
+    for _, month in ipairs({ "Nov", "Dec", "Jan", "Feb" }) do
+      if line:find("%f[%a]" .. month .. " %d") then return true end
+    end
+  end
+  local function Sourced(line)
+    for _, pat in ipairs({ "#%d", "Paula", "%f[%w]PR%f[%W]", "v0%.%d", "%f[%w]P%d%f[%W]" }) do
+      if line:find(pat) then return true end
+    end
+  end
+  local function Undated(text)
+    local bad, section = {}, ""
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+      if line:match("^## ") then section = line
+      elseif line:match("^%- ") and not section:match("^## Layout") and not (Dated(line) and Sourced(line)) then
+        bad[#bad + 1] = line:sub(1, 80)
+      end
+    end
+    return bad
+  end
+  local agents = read("AGENTS.md")
+  local bad = Undated(agents)
+  assert(#bad == 0, "ISSUE 181: AGENTS.md rules with no date or no source (add both in the title, like "
+    .. "\"(Dec 31, issue #181)\"; see Change a rule by its clause):\n" .. table.concat(bad, "\n"))
+  -- the check can see one
+  assert(#Undated("## Rules\n- **A rule.** With nothing to say where it came from.\n") == 1, "ISSUE 181: an undated rule fails")
+  assert(#Undated("## Rules\n- **A rule (Dec 31).** No source.\n") == 1, "ISSUE 181: a rule with a date but no source fails")
+  assert(#Undated("## Layout\n- `Core.lua` the code.\n") == 0, "ISSUE 181: Layout lines describe files and are exempt")
+  -- the index names every section, and who outranks whom puts Paula first
+  local head = agents:sub(1, agents:find("\n## ", 1, true))
+  assert(head:find("**Index", 1, true), "ISSUE 181: AGENTS.md opens with an index")
+  local index = head:match("%*%*Index.-\n")
+  for section in agents:gmatch("\n## ([%a']+)") do
+    assert(index:find(section, 1, true), "ISSUE 181: the index names the section " .. section)
+  end
+  local order = head:match("%*%*Who outranks whom.-\n")
+  assert(order, "ISSUE 181: AGENTS.md says who outranks whom")
+  local paula, code, file, jobs = order:find("1%. Paula"), order:find("2%. Merged code"), order:find("3%. This file"), order:find("4%. Comments from jobs")
+  assert(paula and code and file and jobs and paula < code and code < file and file < jobs,
+    "ISSUE 181: the order is Paula, then merged code and tests, then this file, then job comments")
+  assert(order:find("never overrides Paula", 1, true) and order:find("don't pick", 1, true), "ISSUE 181: ask, don't pick")
+  assert(agents:find("Change a rule by its clause", 1, true), "ISSUE 181: AGENTS.md says to change a rule by its clause")
+  -- retired rules: dated, replaced, and gone from AGENTS.md
+  local retired = read("docs/agents-retired.md")
+  local entries = 0
+  local starts = {}
+  for at in retired:gmatch("()\n## ") do starts[#starts + 1] = at end
+  for i, at in ipairs(starts) do
+    local entry = retired:sub(at + 1, (starts[i + 1] or #retired + 1) - 1)
+    local name, body = entry:match("^## ([^\n]+)\n(.*)$")
+    entries = entries + 1
+    assert(body:find("%*%*Retired:%*%* %a+ %d+") and body:find("**Replaced by:**", 1, true),
+      "ISSUE 181: the retired rule " .. name .. " says when and what replaced it")
+    assert(not agents:find("- **" .. name, 1, true), "ISSUE 181: the retired rule " .. name .. " is still in AGENTS.md")
+  end
+  assert(entries >= 3, "ISSUE 181: docs/agents-retired.md lists the retired rules (" .. entries .. ")")
+  print("ISSUE 181 RULES DATED AND SOURCED PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
