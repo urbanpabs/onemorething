@@ -40,8 +40,14 @@ Judge a change against [goals.md](goals.md); check a new ask with [research.md](
 23. **Nothing lives only in a chat; learn from friction in the same session.** Why: chats don't see each other. (AGENTS.md, CLAUDE.md)
 24. **Iterate forward.** Describe what the code does now. (AGENTS.md)
 
+## The product, added later
+
+Numbered after the rest so the numbers above, which other files cite, stay the same.
+
+25. **We add ways to do things. We don't take away ones people use.** A new way to do something (a menu, a shortcut, a controller binding) sits beside the old one; every button and click players have keeps working the same way, and a switch that turns the new way off brings back exactly what was there. Why: people would be mad, and a missing button costs more trust than a new one earns. (Paula, Dec 31, issue #167: "I love a good right click menu but we don't want to remove functionality that exists today, people would be mad.")
+
 ## Where AGENTS.md's rules land
 
 Every rule in AGENTS.md is either one of the principles above or a how-to that serves them.
-- Principles: Why it exists (1); Working with Paula (15, 16, 20 to 24); Do one thing well (7); We are not a data source (8); Data sources, best first and What players saw (9); Two witnesses and Built-in data is a guess (5); Learning from other addons (11, 12); Game client data (14); Rules: Blackthornes (10), taint (18), words (19); Only call what Forever has and Blizzard's API changes (17).
+- Principles: Why it exists (1); Working with Paula (15, 16, 20 to 24); The row menu (25); Do one thing well (7); We are not a data source (8); Data sources, best first and What players saw (9); Two witnesses and Built-in data is a guess (5); Learning from other addons (11, 12); Game client data (14); Rules: Blackthornes (10), taint (18), words (19); Only call what Forever has and Blizzard's API changes (17).
 - How-to, staying in AGENTS.md: Layout, how issues drive the work (hold label, GitHub as the one inbox, CurseForge comments, timing, test builds), Shipping, the test harness and its sweeps, the data build and audit, recipe tooltips, resale checks, settings sections, the tabbed card, zone borders, ranks, pictures, the CurseForge page, releases and the factory log.

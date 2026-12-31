@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Right-click a row on the card for a short menu: Waypoint, Star and Hide, the same as the row's buttons, plus Link in chat, its Wowhead link to copy, and Show on map. Every button and click on the row works just as before. On a controller, set the Row menu key binding. Never in a fight. Turn it off with Row menu, in Interface. An idea from EasyFind (thanks, Paula).
 - Your own tab on the card now shows the face of the character you're playing, square, over your race's icon. Your other characters keep their race portraits. Skyborne characters keep their class icon for now. Once the game adds Skyborne race portraits, One More Thing is ready to use them, for High Order and Windshaper, and only after the game confirms the picture is there. Turn the face off with Your face, in Interface (thanks, Paula).
 - Rows now say the character level they need. A recipe that asks a higher level to learn says "learn at level 15" next to the skill it needs, or "at level 15" when the level is all it waits on, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, "new look" adds "wear at level 15" (thanks, Paula).
 

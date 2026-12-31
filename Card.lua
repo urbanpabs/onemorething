@@ -384,10 +384,48 @@ function ns.FitText(fs, text, room, keep)
     return true
 end
 
+-- What a row's click and buttons do, in one place: the row menu (issue #167) runs the same
+-- functions, so its items always do what the buttons do. g: the row's group of versions.
+local function RowClick(e, g)
+    if ns.Calm then ns.Calm.Clicked() end
+    if g then
+        openGroups[g.key] = not openGroups[g.key] or nil
+        Layout()
+    else
+        ns.Waypoint(e)
+    end
+end
+local function RowHide(e, g)
+    for _, m in ipairs(g and g.members or { e }) do ns.Ignore(m) end
+    GameTooltip_Hide()
+    ns.RefreshCard()
+end
+local function RowStarred(e, g)
+    if not g then return e.pinned and true or false end
+    for _, m in ipairs(g.members) do if not m.pinned then return false end end
+    return true
+end
+local function RowStar(e, g)
+    if g then
+        -- star (or un-star) every version at once
+        local allStarred = RowStarred(e, g)
+        for _, m in ipairs(g.members) do
+            if (m.pinned and true or false) == allStarred then ns.TogglePin(m) end
+        end
+    else
+        ns.TogglePin(e)
+    end
+    GameTooltip_Hide()
+    ns.RefreshCard()
+end
+local hoveredRow   -- the row under the mouse, or the controller's focus (the row menu's binding)
+
 local function GetRow(index)
     local row = rows[index]
     if row then return row end
     row = CreateFrame("Button", nil, card)
+    -- right-click: the row menu (issue #167); with it off, right-click does nothing, as before
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetSize(WIDTH - 20, ROW_HEIGHT)
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     row:GetHighlightTexture():SetAlpha(0.35)
@@ -425,8 +463,10 @@ local function GetRow(index)
     row.sub:SetWordWrap(false)
 
     row:SetScript("OnEnter", function(self)
+        hoveredRow = self
         local e = self.errand
         if not e then return end
+        local menuLine = ns.db.rowMenu and ns.T("Right-click for more.") or nil
         if self.variants then
             local g = self.variants
             HideMakes()
@@ -437,6 +477,7 @@ local function GetRow(index)
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("Click to " .. (openGroups[g.key] and "close the list." or "see them all."), 0.5, 0.8, 1)
             GameTooltip:AddLine("The star stars every version.", 0.5, 0.8, 1)
+            if menuLine then GameTooltip:AddLine(menuLine, 0.5, 0.8, 1) end
             GameTooltip:Show()
             return
         end
@@ -523,6 +564,7 @@ local function GetRow(index)
             end
             tt:AddLine(" ")
             tt:AddLine("Click for a waypoint to " .. (e.who or "them") .. ".", 0.5, 0.8, 1)
+            if menuLine then tt:AddLine(menuLine, 0.5, 0.8, 1) end
         end
         -- where it comes from, by the row's kind (a quest said "Sold by" before the row sweep, #23)
         local function Source()
@@ -569,41 +611,25 @@ local function GetRow(index)
             ns.PlaceTooltips(self, { GameTooltip })
         end
     end)
-    row:SetScript("OnLeave", function(self) self.omtLines = nil; HideMakes(); GameTooltip_Hide() end)
-    row:SetScript("OnClick", function(self)
-        if ns.Calm then ns.Calm.Clicked() end
-        if self.variants then
-            local key = self.variants.key
-            openGroups[key] = not openGroups[key] or nil
-            Layout()
-        else
-            ns.Waypoint(self.errand)
+    row:SetScript("OnLeave", function(self)
+        if hoveredRow == self then hoveredRow = nil end
+        self.omtLines = nil; HideMakes(); GameTooltip_Hide()
+    end)
+    row:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if ns.RowMenu then ns.RowMenu.Toggle(self) end
+            return
         end
+        RowClick(self.errand, self.variants)
     end)
-    row.way:SetScript("OnClick", function(self)
-        if ns.Calm then ns.Calm.Clicked() end
-        ns.Waypoint(self:GetParent().errand)
-    end)
+    row.way:SetScript("OnClick", function(self) RowClick(self:GetParent().errand) end)
     row.hide:SetScript("OnClick", function(self)
         local parent = self:GetParent()
-        for _, m in ipairs(parent.variants and parent.variants.members or { parent.errand }) do ns.Ignore(m) end
-        GameTooltip_Hide()
-        ns.RefreshCard()
+        RowHide(parent.errand, parent.variants)
     end)
     row.pin:SetScript("OnClick", function(self)
         local parent = self:GetParent()
-        if parent.variants then
-            -- star (or un-star) every version at once
-            local allStarred = true
-            for _, m in ipairs(parent.variants.members) do if not m.pinned then allStarred = false end end
-            for _, m in ipairs(parent.variants.members) do
-                if (m.pinned and true or false) == allStarred then ns.TogglePin(m) end
-            end
-        else
-            ns.TogglePin(parent.errand)
-        end
-        GameTooltip_Hide()
-        ns.RefreshCard()
+        RowStar(parent.errand, parent.variants)
     end)
 
     rows[index] = row
@@ -954,6 +980,7 @@ local function Build()
     -- Escape: like "Later" (shrinks to the small reminder if you keep one, else closes)
     if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingCard") end
     card:SetScript("OnHide", function()
+        if ns.RowMenu then ns.RowMenu.Close() end   -- (issue #167: the menu goes with its card)
         if card.quietHide then return end
         if card:IsShown() then return end   -- the whole interface hid (Alt+Z), not the card
         if ns.Calm then ns.Calm.Closed() end   -- (Escape)
@@ -1010,6 +1037,8 @@ local function Build()
             Layout()
         end
     end)
+
+    if ns.RowMenu then ns.RowMenu.Frame() end   -- (its own frame, made with the card: issue #167)
 
     card.accent = card:CreateTexture(nil, "ARTWORK")
     card.accent:SetColorTexture(0.85, 0.68, 0.25, 0.9)
@@ -2116,6 +2145,8 @@ function Layout()  -- (the local declared at the top)
     card.foldAll:ClearAllPoints()
     card.foldAll:SetPoint("RIGHT", card.bannerWay:IsShown() and card.bannerWay or card.gear:IsShown() and card.gear or card.close, "LEFT", -4, 0)
     card.foldAll:SetShown(heads > 1)
+    -- the row menu stays only while its row still shows the same recipe (issue #167)
+    if ns.RowMenu then ns.RowMenu.AfterLayout() end
 end
 
 -- Fold every heading on the card (shut = true), or open every one, "Later" too (issue #65)
@@ -2179,6 +2210,7 @@ function ns.ShowCard(list, zone, opened)
 end
 
 function ns.Collapse()
+    if ns.RowMenu then ns.RowMenu.Close() end
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
     card.quietHide = true; card:Hide(); card.quietHide = nil
@@ -2198,6 +2230,7 @@ function ns.Expand()
 end
 
 function ns.HideAll()
+    if ns.RowMenu then ns.RowMenu.Close() end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
     if card then card.quietHide = true; card:Hide(); card.quietHide = nil end
     if pill then pill:Hide() end
@@ -2343,3 +2376,279 @@ function ns._CardTabs()
     return out, lastCardTabs
 end
 function ns._BannerWay() return card.bannerWay end
+
+---------------------------------------------------------------------------
+-- The row menu (issue #167, Paula, Dec 31: "I love a good right click menu but we don't want to
+-- remove functionality that exists today, people would be mad"; an idea from EasyFind, the idea
+-- only). Right-click a row for a short menu: first what the row's click and buttons already do
+-- (see versions, Waypoint, Star, Hide), through the same functions, then what no button does:
+-- Link in chat, Wowhead link, Show on map. It adds a second way in and replaces nothing: every
+-- click and button works as before, and with the setting off (rowMenu) right-click does nothing,
+-- as in v0.10.33. An item that can't work for a row (no spot, no link yet, an item only Forever
+-- has) isn't in its menu. Never in combat; a fight closes it.
+--
+-- Our own small frame, not the game's menus: MenuUtil isn't in Forever's API documentation
+-- (data/sources/api) and UIDropDownMenu is known to taint, so neither is safe to build on. A
+-- controller opens it with the "Row menu" key binding (Gamepad.lua).
+---------------------------------------------------------------------------
+local RM = {}
+ns.RowMenu = RM
+local menu, copyFrame
+local MENU_PAD, ITEM_HEIGHT, MENU_MIN, MENU_MAX = 8, 18, 120, 240
+-- Wowhead's classic site (the addon had no Wowhead links before); ids from here up are Forever's
+-- own items and spells, which Wowhead doesn't have, so those rows get no link
+local WOWHEAD = "https://www.wowhead.com/classic/%s=%d"
+local WOWHEAD_MAX_ID = 200000
+
+local function InCombat() return InCombatLockdown and InCombatLockdown() end
+local function Clean(v)
+    if type(v) ~= "string" or (issecretvalue and issecretvalue(v)) then return nil end
+    return v
+end
+
+-- The row's link for the chat: its recipe item, else its recipe spell. Nil when the game can't
+-- make one yet (an item it hasn't loaded: ask for it, and the next menu has it)
+local function ChatLink(e)
+    if e.itemID then
+        if not (C_Item and C_Item.GetItemInfo) then return nil end
+        local ok, _, link = pcall(C_Item.GetItemInfo, e.itemID)
+        link = ok and Clean(link)
+        if link and link:find("|H", 1, true) then return link end
+        if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, e.itemID) end
+        return nil
+    end
+    if e.learnID and C_Spell and C_Spell.GetSpellLink then
+        local ok, link = pcall(C_Spell.GetSpellLink, e.learnID)
+        link = ok and Clean(link)
+        if link and link:find("|H", 1, true) then return link end
+    end
+    return nil
+end
+local function CanSendLink()
+    if ChatFrameUtil and (ChatFrameUtil.InsertLink or ChatFrameUtil.OpenChat) then return true end
+    if ChatEdit_InsertLink then return true end
+    if ChatFrame_OpenChat then return true end
+    return false
+end
+-- Into the chat box you're typing in, or a new one with the link in it
+local function SendLink(link)
+    local done = false
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then
+        local ok, v = pcall(ChatFrameUtil.InsertLink, link)
+        done = ok and v
+    elseif ChatEdit_InsertLink then
+        local ok, v = pcall(ChatEdit_InsertLink, link)
+        done = ok and v
+    end
+    if done then return true end
+    if ChatFrameUtil and ChatFrameUtil.OpenChat then return (pcall(ChatFrameUtil.OpenChat, link)) end
+    if ChatFrame_OpenChat then return (pcall(ChatFrame_OpenChat, link)) end
+    return false
+end
+
+function ns.WowheadURL(e)
+    local id, kind = e.itemID, "item"
+    if type(id) ~= "number" then id, kind = e.learnID, "spell" end
+    if type(id) ~= "number" or id <= 0 or id >= WOWHEAD_MAX_ID then return nil end
+    return string.format(WOWHEAD, kind, id)
+end
+
+local function HasSpot(e) return e.mapID and e.x and e.y and true or false end
+local function CanShowMap(e)
+    if not HasSpot(e) then return false end
+    if OpenWorldMap then return true end
+    if WorldMapFrame and WorldMapFrame.SetMapID and ShowUIPanel then return true end
+    return false
+end
+local function ShowMap(e)
+    if OpenWorldMap then
+        if pcall(OpenWorldMap, e.mapID) then return true end
+    end
+    if WorldMapFrame and WorldMapFrame.SetMapID and ShowUIPanel then
+        return (pcall(function() ShowUIPanel(WorldMapFrame); WorldMapFrame:SetMapID(e.mapID) end))
+    end
+    return false
+end
+
+-- A small window with the link selected: an addon can't write the clipboard, so you press Ctrl+C
+function ns.ShowCopyLink(url)
+    if InCombat() or type(url) ~= "string" then return false end
+    if not copyFrame then
+        local f = CreateFrame("Frame", "OneMoreThingCopyLink", UIParent, "BackdropTemplate")
+        f:SetFrameStrata("DIALOG")
+        f:SetSize(360, 86)
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+        f:SetClampedToScreen(true)
+        f:EnableMouse(true)
+        f:Hide()
+        ns.ApplyStyle(f, 0.96)
+        if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingCopyLink") end
+        f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.title:SetPoint("TOPLEFT", 12, -12)
+        f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        f.close:SetSize(24, 24)
+        f.close:SetPoint("TOPRIGHT", -3, -3)
+        f.close:SetScript("OnClick", function() f:Hide() end)
+        f.box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        f.box:SetSize(328, 20)
+        f.box:SetPoint("TOPLEFT", 18, -34)
+        f.box:SetAutoFocus(false)
+        f.box:SetFontObject(ChatFontNormal)
+        f.box:SetScript("OnEscapePressed", function() f:Hide() end)
+        f.box:SetScript("OnEnterPressed", function() f:Hide() end)
+        -- whatever is typed, the link stays as it was, selected
+        f.box:SetScript("OnTextChanged", function(self, userInput)
+            if userInput and f.url and self:GetText() ~= f.url then self:SetText(f.url); self:HighlightText() end
+        end)
+        f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        f.hint:SetPoint("TOPLEFT", 12, -62)
+        f:SetScript("OnHide", function() if f.box.ClearFocus then f.box:ClearFocus() end end)
+        copyFrame = f
+    end
+    local f = copyFrame
+    f.title:SetText(T("Wowhead link"))
+    f.hint:SetText(T("Press Ctrl+C to copy, then Escape."))
+    f.url = url
+    f.box:SetText(url)
+    f:Show()
+    f.box:SetFocus()
+    f.box:HighlightText()
+    return true
+end
+function ns._CopyLink() return copyFrame end   -- (tests)
+
+-- What this row's menu offers: { key = English words, text = in your language, run = function }
+local function MenuItems(e, g)
+    local out = {}
+    local function Add(key, run) out[#out + 1] = { key = key, text = T(key), run = run } end
+    if g then Add(openGroups[g.key] and "Close versions" or "See versions", function() RowClick(e, g) end) end
+    if HasSpot(e) then Add("Waypoint", function() RowClick(e) end) end
+    Add(RowStarred(e, g) and "Remove star" or "Star", function() RowStar(e, g) end)
+    Add("Hide", function() RowHide(e, g) end)
+    if not g then   -- (a group's versions are different items: link one from its own row)
+        local link = CanSendLink() and ChatLink(e)
+        if link then Add("Link in chat", function() SendLink(link) end) end
+        local url = ns.WowheadURL(e)
+        if url then Add("Wowhead link", function() ns.ShowCopyLink(url) end) end
+    end
+    if CanShowMap(e) then Add("Show on map", function() ShowMap(e) end) end
+    return out
+end
+
+local function MenuItem(i)
+    local b = menu.items[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, menu)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetPoint("LEFT", 4, 0)
+    b.text:SetJustifyH("LEFT")
+    b:SetScript("OnClick", function(self)
+        local run = self.run
+        RM.Close()
+        if run and not InCombat() then run() end
+    end)
+    menu.items[i] = b
+    return b
+end
+
+local function MenuFrame()
+    if menu then return menu end
+    menu = CreateFrame("Frame", "OneMoreThingRowMenu", UIParent, "BackdropTemplate")
+    menu:SetFrameStrata("DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    menu:Hide()
+    ns.ApplyStyle(menu, 0.96)
+    if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingRowMenu") end   -- (Escape)
+    menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    menu.title:SetPoint("TOPLEFT", MENU_PAD, -MENU_PAD)
+    menu.title:SetPoint("TOPRIGHT", -MENU_PAD, -MENU_PAD)
+    menu.title:SetJustifyH("LEFT")
+    menu.title:SetWordWrap(false)
+    menu.items = {}
+    menu:RegisterEvent("PLAYER_REGEN_DISABLED")
+    pcall(menu.RegisterEvent, menu, "GLOBAL_MOUSE_DOWN")
+    menu:SetScript("OnEvent", function(self, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            RM.Close()
+            if copyFrame then copyFrame:Hide() end
+        elseif event == "GLOBAL_MOUSE_DOWN" and RM.IsOpen() then
+            -- a click anywhere else closes it (its own row toggles it on the click itself)
+            if not self:IsMouseOver() and not (self.row and self.row:IsMouseOver()) then RM.Close() end
+        end
+    end)
+    menu:SetScript("OnHide", function() RM.Close() end)   -- (Escape, or the controller's B)
+    return menu
+end
+
+function RM.Open(row)
+    if not (ns.db and ns.db.rowMenu) or InCombat() then return false end
+    local e = row and row.errand
+    if not e then return false end
+    local g = row.variants
+    local list = MenuItems(e, g)
+    local m = MenuFrame()
+    HideMakes()
+    GameTooltip_Hide()
+    m.row, m.errandKey, m.groupKey = row, e.ignoreKey, g and g.key
+    m.shown = {}
+    local widest = 0
+    for i, it in ipairs(list) do
+        local b = MenuItem(i)
+        b.run, b.key = it.run, it.key
+        b.text:SetText(it.text)
+        widest = math.max(widest, TextWidth(b.text))
+        m.shown[i] = { key = it.key, text = it.text, button = b }
+    end
+    for i = #list + 1, #m.items do m.items[i]:Hide() end
+    local title = g and g.base or e.recipe or e.name or ""
+    m.title:SetText(title)
+    local w = math.floor(math.min(MENU_MAX, math.max(MENU_MIN, widest + 2 * MENU_PAD + 8, TextWidth(m.title) + 2 * MENU_PAD)) + 0.5)
+    m:SetSize(w, MENU_PAD + 16 + #list * ITEM_HEIGHT + MENU_PAD - 2)
+    ns.FitText(m.title, title, w - 2 * MENU_PAD)
+    for i, it in ipairs(m.shown) do
+        local b = it.button
+        b:ClearAllPoints()
+        b:SetSize(w - 2 * (MENU_PAD - 4), ITEM_HEIGHT)
+        b:SetPoint("TOPLEFT", m, "TOPLEFT", MENU_PAD - 4, -(MENU_PAD + 16 + (i - 1) * ITEM_HEIGHT))
+        b:Show()
+    end
+    if card and card.GetScale then m:SetScale(card:GetScale() or 1) end
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", row, "TOPRIGHT", 14, 2)
+    m:Show()
+    if ns.Gamepad then ns.Gamepad.MenuShown(m, m.shown[1] and m.shown[1].button) end
+    return true
+end
+
+function RM.Close()
+    if not menu then return end
+    local was = menu.row ~= nil
+    menu.row, menu.errandKey, menu.groupKey, menu.shown = nil, nil, nil, {}
+    if menu:IsShown() then menu:Hide() end
+    if was and ns.Gamepad then ns.Gamepad.MenuHidden(menu) end
+end
+
+function RM.IsOpen() return (menu and menu.row and menu:IsShown()) and true or false end
+function RM.Toggle(row)
+    if RM.IsOpen() and menu.row == row then RM.Close() return end
+    RM.Close()
+    RM.Open(row)
+end
+-- The controller's "Row menu" binding: the row it's on (it shows that row's tooltip, like the mouse)
+function RM.ToggleFocused()
+    if RM.IsOpen() then RM.Close() return end
+    local row = hoveredRow
+    if row and row:IsShown() and row.errand then RM.Open(row) end
+end
+-- After the card redraws: the menu stays only while its row still shows the same recipe
+function RM.AfterLayout()
+    if not RM.IsOpen() then return end
+    local row = menu.row
+    local g = row.variants
+    if not (row:IsShown() and row.errand and row.errand.ignoreKey == menu.errandKey and (g and g.key) == menu.groupKey) then RM.Close() end
+end
+function RM.Frame() return MenuFrame() end   -- (tests and pictures)
+function RM.Row() return menu and menu.row end
+function RM.Items() return (menu and menu.shown) or {} end

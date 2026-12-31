@@ -36,6 +36,7 @@ C_MerchantFrame.GetItemInfo	SecretArguments=AllowedWhenUntainted
 C_QuestLog.IsQuestFlaggedCompleted	SecretArguments=AllowedWhenUntainted
 C_Reputation.GetFactionDataByID	SecretArguments=AllowedWhenUntainted
 C_SettingsUtil.OpenSettingsPanel	HasRestrictions=true,SecretArguments=AllowedWhenUntainted
+C_Spell.GetSpellLink	SecretArguments=AllowedWhenTainted
 C_Spell.IsCurrentSpell	SecretArguments=AllowedWhenTainted
 C_SuperTrack.SetSuperTrackedUserWaypoint	SecretArguments=AllowedWhenUntainted
 C_Timer.After	SecretArguments=AllowedWhenUntainted
@@ -75,6 +76,7 @@ event:CHAT_MSG_LOOT	none
 event:CHAT_MSG_SYSTEM	SecretInChatMessagingLockdown=true
 event:CURRENT_SPELL_CAST_CHANGED	none
 event:GET_ITEM_INFO_RECEIVED	none
+event:GLOBAL_MOUSE_DOWN	none
 event:LEARNED_SPELL_IN_SKILL_LINE	none
 event:MAIL_FAILED	none
 event:MAIL_INBOX_UPDATE	none

@@ -88,11 +88,26 @@ function G.Rescan()
     C_Timer.After(0, function() pcall(nav.RefreshButtonGroups, nav) end)
 end
 
+-- The row menu (issue #167): with the "Row menu" binding, the controller opens it on the row it's
+-- on; the menu then takes the controller, starting on its first item: the D-pad moves between
+-- items, A chooses one and B closes it, as in the game's own windows. Never in combat.
+function G.MenuShown(menu, first)
+    if not G.InUse() or not Manager() or InCombat() then return end
+    pcall(Manager().FrameShown, Manager(), menu, true, true)
+    if first and SmartNavigation and SmartNavigation.SetTargetButtonForFrame then
+        pcall(SmartNavigation.SetTargetButtonForFrame, SmartNavigation, menu, first)
+    end
+end
+function G.MenuHidden(menu)
+    if G.InUse() and Manager() then pcall(Manager().FrameHidden, Manager(), menu) end
+end
+
 -- Key bindings (Key Bindings > One More Thing). They also work on a controller:
 -- bind them in the game's gamepad bindings.
 BINDING_HEADER_ONEMORETHING = "One More Thing"
 BINDING_NAME_ONEMORETHING_TOGGLE = "Show or hide the card"
 BINDING_NAME_ONEMORETHING_WAYPOINTS = "Waypoints to all"
+BINDING_NAME_ONEMORETHING_MENU = ns.T and ns.T("Row menu") or "Row menu"   -- (issue #167)
 
 -- Setting the reopen key from our own settings page: the next key or controller button
 -- you press becomes "Show or hide the card". Escape cancels; never in combat.
@@ -168,7 +183,7 @@ function G.ClearKey()
     end
 end
 
-function OneMoreThing_Binding(action)
+function G.Binding(action)
     if action == "toggle" then
         local card = _G.OneMoreThingCard
         if card and card:IsShown() then
@@ -178,5 +193,9 @@ function OneMoreThing_Binding(action)
         end
     elseif action == "waypoints" then
         if ns.WaypointCurrent then ns.WaypointCurrent() end
+    elseif action == "menu" then
+        if ns.RowMenu then ns.RowMenu.ToggleFocused() end
     end
 end
+-- (Bindings.xml calls the global; tests call this load's own through ns.Gamepad)
+OneMoreThing_Binding = G.Binding

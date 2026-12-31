@@ -142,6 +142,7 @@ ForeverDB addon by Fatedfr (GPL-3.0). Trainer skills and Forever's new trainer r
 ForeverDB.net](https://foreverdb.net), partly via RecipeFinder by quaantax (https://github.com/quaantax/RecipeFinder, GPL-3.0).
 Forever's level requirements, quests and boss drops from What's Training? by Sveng (MIT), and
 AllTheThings (MIT) as a second witness. Corrections from players' own exports (`/omt export`).
+The right-click menu on card rows is an idea from EasyFind (all rights reserved: the idea only, none of its code).
 
 ## Development
 - `lua tests/harness.lua` runs the test suite against a mock WoW client (Lua 5.1).
