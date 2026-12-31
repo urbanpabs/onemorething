@@ -8788,9 +8788,9 @@ do
   -- the real notes, as players see them: v0.10.35 and v0.10.34 each box with its own icon
   ns.WHATS_NEW = saved.data
   local want = {
-    ["0.10.35"] = { ns.ICON, "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver", BANDAGE },
+    ["0.10.35"] = { ns.ICON, "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold", BANDAGE },
     ["0.10.34"] = { "Interface\\Icons\\INV_Misc_Note_02", ns.ICON, "Interface\\Icons\\INV_Misc_Head_Human_01",
-      "Interface\\Icons\\Achievement_Level_10", "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver" },
+      "Interface\\Icons\\Achievement_GarrisonFollower_LevelUp", "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold" },
   }
   for version, icons in pairs(want) do
     C_AddOns = { GetAddOnMetadata = function(name, field) if name == "OneMoreThing" and field == "Version" then return version end end }

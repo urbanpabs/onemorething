@@ -5,7 +5,7 @@
 Interface\AddOns\OneMoreThing\Media\Icon
 Interface\Icons\Ability_DualWield
 Interface\Icons\Achievement_Character_Human_Female
-Interface\Icons\Achievement_Level_10
+Interface\Icons\Achievement_GarrisonFollower_LevelUp
 Interface\Icons\INV_Chest_Cloth_17
 Interface\Icons\INV_Chest_Cloth_21
 Interface\Icons\INV_Letter_01
@@ -40,7 +40,7 @@ Interface\Icons\INV_Misc_PocketWatch_01
 Interface\Icons\INV_Misc_PocketWatch_02
 Interface\Icons\INV_Misc_Spyglass_01
 Interface\Icons\INV_Misc_Spyglass_02
-Interface\Icons\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver
+Interface\Icons\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold
 Interface\Icons\INV_Scroll_02
 Interface\Icons\INV_Scroll_03
 Interface\Icons\INV_Scroll_04

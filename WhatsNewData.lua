@@ -10,15 +10,15 @@ local ADDON, ns = ...
 ns.WHATS_NEW = {
     { version = "0.10.35", lines = {
         { title = "What's new", text = "Each change is a short box, and Show me opens its setting.", icon = "Interface\\AddOns\\OneMoreThing\\Media\\Icon" },
-        { title = "/omt mem", text = "Now splits the rest into our code, frames by owner, and fonts and textures.", icon = "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver" },
+        { title = "/omt mem", text = "Now splits the rest into our code, frames by owner, and fonts and textures.", icon = "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold" },
         { title = "Every profession shows", text = "First Aid and others show before you open their window, saying you may know them already.", icon = "Interface\\Icons\\INV_Misc_Bandage_15" },
     } },
     { version = "0.10.34", lines = {
         { title = "Row menu", text = "Right-click a row for Waypoint, Hide, a Wowhead link and more.", icon = "Interface\\Icons\\INV_Misc_Note_02" },
         { title = "What's new", text = "This card shows once after each update; Update notes in Help turns it off.", icon = "Interface\\AddOns\\OneMoreThing\\Media\\Icon" },
         { title = "Your face", text = "Your own tab shows the character you're playing.", icon = "Interface\\Icons\\INV_Misc_Head_Human_01" },
-        { title = "Level needed", text = "Rows say \"learn at level 15\" when you're too low.", icon = "Interface\\Icons\\Achievement_Level_10" },
-        { title = "/omt mem", text = "Shows how much memory the addon uses.", icon = "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver" },
+        { title = "Level needed", text = "Rows say \"learn at level 15\" when you're too low.", icon = "Interface\\Icons\\Achievement_GarrisonFollower_LevelUp" },
+        { title = "/omt mem", text = "Shows how much memory the addon uses.", icon = "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold" },
     } },
     { version = "0.10.33", lines = {
         "Food and potion recipes that give attack power, spell power or mana now say which of your characters they suit, by class, like \"attack power: good for Aeriis (rogue)\", and come first among that character's recipes. Food every class wants, like stamina and spirit, says nothing. Turn it off with Buff food, in Interface (thanks, Paula).",

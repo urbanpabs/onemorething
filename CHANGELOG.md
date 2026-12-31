@@ -7,7 +7,7 @@
 ## v0.10.35
 
 - **What's new** [icon: Interface\AddOns\OneMoreThing\Media\Icon]: Each change is a short box, and Show me opens its setting. (thanks, Paula)
-- **/omt mem** [icon: Interface\Icons\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver]: Now splits the rest into our code, frames by owner, and fonts and textures. (thanks, Paula)
+- **/omt mem** [icon: Interface\Icons\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold]: Now splits the rest into our code, frames by owner, and fonts and textures. (thanks, Paula)
 - **Every profession shows** [icon: Interface\Icons\INV_Misc_Bandage_15]: First Aid and others show before you open their window, saying you may know them already. (thanks, Paula)
 
 ## v0.10.34
@@ -15,8 +15,8 @@
 - **Row menu** [icon: Interface\Icons\INV_Misc_Note_02]: Right-click a row for Waypoint, Hide, a Wowhead link and more. (an idea from EasyFind, thanks, Paula)
 - **What's new** [icon: Interface\AddOns\OneMoreThing\Media\Icon]: This card shows once after each update; Update notes in Help turns it off. (an idea from EasyFind, thanks, Paula)
 - **Your face** [icon: Interface\Icons\INV_Misc_Head_Human_01]: Your own tab shows the character you're playing. (thanks, Paula)
-- **Level needed** [icon: Interface\Icons\Achievement_Level_10]: Rows say "learn at level 15" when you're too low. (thanks, Paula)
-- **/omt mem** [icon: Interface\Icons\INV_Professions_Inscription_ScribesMagnifyingGlass_Silver]: Shows how much memory the addon uses. (thanks, Paula)
+- **Level needed** [icon: Interface\Icons\Achievement_GarrisonFollower_LevelUp]: Rows say "learn at level 15" when you're too low. (thanks, Paula)
+- **/omt mem** [icon: Interface\Icons\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold]: Shows how much memory the addon uses. (thanks, Paula)
 
 ## v0.10.33
 
