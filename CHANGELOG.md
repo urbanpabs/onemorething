@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Rows now say the character level they need. A recipe that asks a higher level to learn says "at level 15" next to the skill it needs, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, "new look" adds "wear at level 15" (thanks, Paula).
+- Rows now say the character level they need. A recipe that asks a higher level to learn says "learn at level 15" next to the skill it needs, or "at level 15" when the level is all it waits on, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, "new look" adds "wear at level 15" (thanks, Paula).
 
 ## v0.10.33
 

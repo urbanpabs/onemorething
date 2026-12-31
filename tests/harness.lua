@@ -6947,6 +6947,13 @@ do
   sub = ns._SubLine(row)
   assert(sub:find("new look", 1, true) and not sub:find("wear at level", 1, true), "level 15: nothing to say: " .. sub)
   level = 14
+  -- (the picture review) learning it already waits on level 15: the level is said once, and
+  -- says what it's for
+  row.levelAhead = 15
+  sub = ns._SubLine(row)
+  local _, times = sub:gsub("level 15", "")
+  assert(times == 1 and sub:find("learn at level 15", 1, true) and sub:find("new look", 1, true), "once, to learn: " .. sub)
+  row.levelAhead = nil
   -- an alt's row goes by the alt's level
   ns.db.chars["Rime-Test160"] = { name = "Rime", level = 20 }
   row.forAlt, row.alts = "Rime", { { name = "Rime", key = "Rime-Test160", rank = 65 } }

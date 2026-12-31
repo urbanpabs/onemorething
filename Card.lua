@@ -858,6 +858,8 @@ local function SubLine(e)
     if ns.Looks and ns.Looks.RowIsNew(e) then
         parts[#parts + 1] = NEW_LOOK
         local wear = ns.WearLevel(e)
+        -- learning it already waits on that level or more: said once, there (the picture review)
+        if wear and e.levelAhead and wear <= e.levelAhead then wear = nil end
         if wear then parts[#parts + 1] = string.format("|cffffb347wear at level %d|r", wear) end
     end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
@@ -916,7 +918,7 @@ local function SubLine(e)
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
     elseif e.levelAhead and e.req and e.rank and e.req > e.rank then
         -- waiting on your skill and your level: both (issue #160)
-        line = string.format("|cffffb347%d to go (needs %s%d), at level %d|r  ·  ", e.req - e.rank,
+        line = string.format("|cffffb347%d to go (needs %s%d), learn at level %d|r  ·  ", e.req - e.rank,
             e.reqSure and "" or "~", e.req, e.levelAhead) .. line
     elseif e.levelAhead then
         -- waiting on your level, not your skill
