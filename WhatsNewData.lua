@@ -9,7 +9,7 @@ ns.WHATS_NEW = {
     { version = "0.10.33", lines = {
         "Food and potion recipes that give attack power, spell power or mana now say which of your characters they suit, by class, like \"attack power: good for Aeriis (rogue)\", and come first among that character's recipes. Food every class wants, like stamina and spirit, says nothing. Turn it off with Buff food, in Interface (thanks, Paula).",
         "Recipes sold where you stand that one of your other characters can learn with a little more skill now show on that character's tab, with the skill they need (\"learn at 50\") and the price, and the card's top line counts them. Before, they were folded away under Later, so Longjaw Mud Snapper for a cook at 3 was easy to miss. Recipes more than 100 points off, limited stock, soulbound recipes, drops and quests stay under Later. Turn it off with Buy ahead, in Alts (thanks, Paula).",
-        "The card's \"A new character\" tab now shows a plus instead of a grey silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).",
+        "The card's \"A new character\" tab now shows a plus instead of a gray silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).",
     } },
     { version = "0.10.32", lines = {
         "A book that raises a skill cap, like the Expert Cookbook, no longer shows as available now before you reach the level it asks. Two levels short it says the level, the same as a trainer's rank. Found by the property tests, which now check the card's rules for 2,000 made-up characters on every test run.",

@@ -7350,6 +7350,16 @@ do
     end
   end
   for i = 2, #ns.WHATS_NEW do assert(W.Compare(ns.WHATS_NEW[i - 1].version, ns.WHATS_NEW[i].version) > 0, "newest first") end
+  -- 13. players now read the changelog in game, so every line of it is player text: US English,
+  -- no em dashes (the picture review caught "grey" in a v0.10.33 line).
+  local UK = { "grey", "colour", "favourite", "behaviour", "centre", "organise", "realise", "cancelled", "travelled", "armour" }
+  local n = 0
+  for line in changelog:gmatch("[^\n]+") do
+    n = n + 1
+    local low = line:lower()
+    for _, w in ipairs(UK) do assert(not low:find("%f[%a]" .. w), "CHANGELOG.md line " .. n .. " says '" .. w .. "': players read it in game, use US English") end
+    assert(not line:find("\226\128\148", 1, true), "CHANGELOG.md line " .. n .. " has an em dash")
+  end
   -- tidy up
   C_AddOns, db.whatsNewSeen, db.whatsNew, db.onboarded, ns.WHATS_NEW = saved.meta, saved.seen, saved.on, saved.onboarded, saved.data
   InCombatLockdown = saved.combat

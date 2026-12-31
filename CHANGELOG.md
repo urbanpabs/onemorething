@@ -10,7 +10,7 @@
 
 - Food and potion recipes that give attack power, spell power or mana now say which of your characters they suit, by class, like "attack power: good for Aeriis (rogue)", and come first among that character's recipes. Food every class wants, like stamina and spirit, says nothing. Turn it off with Buff food, in Interface (thanks, Paula).
 - Recipes sold where you stand that one of your other characters can learn with a little more skill now show on that character's tab, with the skill they need ("learn at 50") and the price, and the card's top line counts them. Before, they were folded away under Later, so Longjaw Mud Snapper for a cook at 3 was easy to miss. Recipes more than 100 points off, limited stock, soulbound recipes, drops and quests stay under Later. Turn it off with Buy ahead, in Alts (thanks, Paula).
-- The card's "A new character" tab now shows a plus instead of a grey silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).
+- The card's "A new character" tab now shows a plus instead of a gray silhouette, so it no longer looks like a character whose picture didn't load. The same plus marks New character in the settings (thanks, Paula).
 
 ## v0.10.32
 
@@ -73,7 +73,7 @@
 - Drops in this zone now only lists mobs really in the zone you're in, not ones just over the border (thanks, Paula).
 - Healing potions are a First Aid recipe in Forever, so the card no longer sends you to an alchemy trainer for them (thanks, Paula).
 - The card is shorter and easier to read: one list at a time instead of one long scroll. Up top, how many things are here for you and the top thing to do, with a waypoint button ("Kendor Kabonka has 2 Cooking recipes for you"). Under it, a row of tabs with a count on each: you first, then each of your characters with something here (the 3 with the most, the rest under "Other characters"), the mail, selling and later, plus the Collections journal and settings. Your tab opens by default, or the first one with something in it; point at a tab to see what's in it. Untick "Card: tabs, one list at a time" under Look in the settings for the one long list (thanks, Paula).
-- Resale tips no longer promise sales nobody makes. A price on the auction house is only what a seller hopes for, so a recipe counts as worth reselling only once one of your characters has sold one. Until then it stays off the Selling tab, and a row that's there for another reason says "listed at about 7g, no sales seen yet" in grey instead of "make 5g". After your first sale, the tip comes back from the low end of what it sold for. Untick "Only items I've seen sell" under Selling in the settings to see every tip again; those without a sale yet say "try one first" (thanks, Paula).
+- Resale tips no longer promise sales nobody makes. A price on the auction house is only what a seller hopes for, so a recipe counts as worth reselling only once one of your characters has sold one. Until then it stays off the Selling tab, and a row that's there for another reason says "listed at about 7g, no sales seen yet" in gray instead of "make 5g". After your first sale, the tip comes back from the low end of what it sold for. Untick "Only items I've seen sell" under Selling in the settings to see every tip again; those without a sale yet say "try one first" (thanks, Paula).
 
 ## v0.10.21
 
