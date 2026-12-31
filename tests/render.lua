@@ -466,6 +466,13 @@ local function Posting(ns)
           demoCollection = { 23, 61 } }),
         Trainer(5564, 2178, { rank = 65, ready = true, demoCollection = { 23, 61 } }),
       }) end },
+    { key = "first-aid-unread", file = "new-first-aid-unread", width = 420, zone = "Stormwind City", hover = "Wool Bandage",
+      caption = "Kaldares in Stormwind with First Aid 87, its window never opened: Wool Bandage is ready at Shaina Fuller and says you may know it already; Heavy Wool Bandage is coming soon.",
+      match = { "Every profession shows" }, whatsNew = true,
+      list = function() return Ready({
+        Trainer(2327, 3282, { rank = 87, ready = true, mayKnow = true }),
+        Trainer(2327, 3283, { rank = 87, req = 115, ready = false }),
+      }) end },
     { key = "new-look", file = "new-look-recipes", width = 420, zone = "Darnassus", hover = "Blue Linen Robe",
       caption = "At the tailoring vendor: two patterns make robes with looks you haven't collected, and the card says new look.",
       match = { "new look" }, whatsNew = true,

@@ -1778,13 +1778,21 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             if (prof.rank or 0) >= max - ns.CAP_SOON then return end
         end
         if kind == "trainer" and not db.includeTrainers then return end
+        local mayKnow
         if builtIn and not me.knownProf[entry.prof] then
             -- We don't know which of these you have yet: ask for the window once
             if not unreadSeen[entry.prof] then
                 unreadSeen[entry.prof] = true
                 list.unread[#list.unread + 1] = entry.prof
             end
-            return
+            -- but never drop the profession (issue #176: First Aid 87 in Stormwind, and no First
+            -- Aid at all): one that needs more skill than you have can't be known yet; one you
+            -- have the skill for shows while it still gives skill, saying you may know it; only
+            -- the gray ones wait for the window
+            if (entry.req or 0) <= (prof.rank or 0) then
+                if entry.grayAt and entry.grayAt > 0 and entry.grayAt <= (prof.rank or 0) then return end
+                mayKnow = true
+            end
         end
         if ns.IsKnown(entry) then return end
         local req = entry.req or 0
@@ -1823,7 +1831,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID or (makes and makes.learnID),
             pinned = db.pins[ignoreKey] or nil, only = only,
             reqSure = (not builtIn) or entry.reqSure or (kind ~= "trainer") or nil,
-            section = entry.section, rankUp = bookCap or nil,
+            section = entry.section, rankUp = bookCap or nil, mayKnow = mayKnow,
             dist = (px and py and place.mapID == mapID and place.x and place.y)
                 and ((place.x - px) ^ 2 + (place.y - py) ^ 2) or nil,
         }

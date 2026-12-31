@@ -911,6 +911,8 @@ local function SubLine(e)
     if e.capped then parts[#parts + 1] = "|cff80ff80you're at your cap: this raises it|r" end
     -- the data says a higher level, but no player has seen it: worth a look, not a promise
     if e.levelUnsure then parts[#parts + 1] = "|cffffb347may need level " .. e.levelUnsure .. "|r" end
+    -- its profession's window hasn't been read yet (issue #176): said, never hidden
+    if e.mayKnow then parts[#parts + 1] = "|cff9d9d9dmay know it already|r" end
     if e.untrained then parts[#parts + 1] = "|cff80ff80you can't gather until you train this|r"
     elseif e.learnProf then parts[#parts + 1] = "|cff80ff80doesn't use a profession slot|r"
     elseif e.rankUp then parts[#parts + 1] = "cap " .. e.rankUp end

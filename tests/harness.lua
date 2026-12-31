@@ -331,7 +331,8 @@ SlashCmdList.ONEMORETHING("list"); SlashCmdList.ONEMORETHING("soon 20"); SlashCm
 print("ALL TESTS PASSED")
 ns.db.lowWindow = 40
 local filtered = ns.Errands(1453, "Stormwind City")
-for _, e in ipairs(filtered) do assert(e.rankUp or (e.req or 0) >= 150, "low filter: " .. e.recipe) end
+-- each row within 40 of its own profession's skill (First Aid's unread rows show too, issue #176)
+for _, e in ipairs(filtered) do assert(e.rankUp or (e.req or 0) >= ns.Professions()[e.prof].rank - 40, "low filter: " .. e.recipe) end
 print("SW with low filter 40: " .. #filtered .. " rows; first: " .. (filtered[1] and (filtered[1].recipe .. " " .. filtered[1].req) or "none"))
 -- learned via spell ID even when names differ
 ns.me.knownIDs[7428] = true
@@ -8358,6 +8359,125 @@ do
   local agents = assert(io.open(ROOT .. "AGENTS.md")):read("*a")
   assert(agents:find("- **Short title:** One plain sentence. (thanks, name)", 1, true), "AGENTS.md has the changelog format")
   print("ISSUE 174 WHAT'S NEW BOXES PASSED")
+end
+
+-- Paula, Dec 31 (issue #176), on Aeriis in Stormwind: First Aid 87 of 150, and First Aid was
+-- missing from the card altogether, though Shaina Fuller in the Cathedral teaches Wool Bandage
+-- (80). Until a profession's own window has been read, its recipes were dropped from the card
+-- (only a "Tip: open your window" line stood for them), and a rank row (Journeyman, on Zephras
+-- Isle) was all First Aid ever showed. A recipe you can't know yet (it needs more skill than you
+-- have) shows as usual; one at or below your skill that still gives skill shows too, saying you
+-- may know it already; only the gray ones wait for the window.
+do
+  local db = ns.db
+  local S = ns.SEED
+  local saved = { ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, ns.HolidayOpen, db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers }
+  db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers = {}, {}, {}, {}, true
+  UnitLevel = function() return 40 end
+  UnitFactionGroup = function() return "Alliance" end
+  ns.Professions = function()
+    return { ["First Aid"] = { rank = 87, max = 150 }, Leatherworking = { rank = 100, max = 150 }, Cooking = { rank = 80, max = 150 } }
+  end
+  ns.me.known = { ["linen bandage"] = true, ["heavy linen bandage"] = true }
+  ns.me.knownIDs = {}
+  ns.me.knownProf = { Leatherworking = true, Cooking = true }   -- First Aid's window never read
+  db.soonWindow, db.lowWindow = 30, -1
+  local function FirstAid(list)
+    local got = {}
+    for _, e in ipairs(list) do if e.prof == "First Aid" then got[e.recipe] = e end end
+    return got
+  end
+  -- Trade District: in a city, "here" is the whole city
+  local fa = FirstAid(ns.Errands(1453, "Stormwind City", 0.62, 0.70))
+  local wool = fa["Wool Bandage"]
+  assert(wool and wool.who == "Shaina Fuller" and wool.ready, "Wool Bandage is Available now at Shaina Fuller, First Aid 87, window never read")
+  assert(ns._SubLine(wool):find("may know it already", 1, true), "it says you may know it already: " .. ns._SubLine(wool))
+  local heavy = fa["Heavy Wool Bandage"]
+  assert(heavy and not heavy.ready and heavy.who == "Shaina Fuller", "Heavy Wool Bandage is Coming soon")
+  assert(not ns._SubLine(heavy):find("may know", 1, true), "Coming soon can't be known yet, so no note: " .. ns._SubLine(heavy))
+  assert(not fa["Linen Bandage"] and not fa["Heavy Linen Bandage"], "what you know by name still doesn't show")
+  -- a gray recipe (no skill left in it) waits for the window: likely known, and no use if not
+  for name, e in pairs(fa) do
+    assert(not (e.grayAt and e.grayAt > 0 and e.grayAt <= 87), name .. " is gray at 87 and the window wasn't read")
+  end
+  -- once the window is read, the note goes
+  ns.me.knownProf["First Aid"] = true
+  local read = FirstAid(ns.Errands(1453, "Stormwind City", 0.62, 0.70))
+  assert(read["Wool Bandage"] and not ns._SubLine(read["Wool Bandage"]):find("may know", 1, true), "read: no note")
+  -- and on the card itself, under First Aid, with Leatherworking and Cooking
+  ns.me.knownProf["First Aid"] = nil
+  ns.ShowCard(ns.Errands(1453, "Stormwind City", 0.62, 0.70), "Stormwind City")
+  ns._ShowAll(true)
+  local onCard = false
+  for _, it in ipairs(ns._CardItems()) do
+    if it.kind == "row" and it.e and it.e.recipe == "Wool Bandage" and it.e.prof == "First Aid" then onCard = true end
+  end
+  assert(onCard, "Wool Bandage is on the card")
+  for _, p in ipairs(FontMeasure.CardProblems(ns._CardFrame())) do error("issue 176 card: " .. p) end
+  ns.HideAll()
+
+  -- Fix the class: every profession, the secondary ones too, at every trainer in every capital,
+  -- window read or not, at each skill the trainer's recipes ask: a recipe learnable here (your
+  -- skill is enough, it still gives skill, you don't know it) is on the card
+  ns.me.known, ns.me.knownIDs = {}, {}
+  UnitLevel = function() return 60 end
+  ns.HolidayOpen = function() return true end
+  local tried, misses = 0, {}
+  for npc, t in pairs(S.trainers) do
+    local spot = t[3] and t[3][1]
+    if spot and S.cities[spot[1]] then
+      UnitFactionGroup = function() return t[2] == "H" and "Horde" or "Alliance" end
+      -- a master trainer turns away students below the rank they teach (the game does: below it,
+      -- Ainethil sends you to Sylvanna), so those are tried from that rank up
+      local byProf, gate = {}, {}
+      for _, sid in ipairs(t[4]) do
+        local sp = S.spells[sid]
+        local prof = sp and S.profs[sp[2]]
+        if prof and (sp[9] or 0) >= 225 and not ns.NO_WINDOW[prof] and prof ~= "Mining" then
+          gate[prof] = math.max(gate[prof] or 0, sp[3] or 0)
+        end
+      end
+      for _, sid in ipairs(t[4]) do
+        local sp = S.spells[sid]
+        if sp and (sp[9] or 0) == 0 and ns.SpellFactionOK(sid) then
+          local prof = S.profs[sp[2]]
+          byProf[prof] = byProf[prof] or {}
+          table.insert(byProf[prof], sp)
+        end
+      end
+      for prof, spells in pairs(byProf) do
+        for _, at in ipairs(spells) do
+          local rank = math.max(at[3], 1, gate[prof] or 0)
+          ns.Professions = function() return { [prof] = { rank = rank, max = 300 } } end
+          for _, isRead in ipairs({ false, true }) do
+            ns.me.knownProf = isRead and { [prof] = true } or {}
+            local got = {}
+            for _, e in ipairs(ns.Errands(spot[1], "Sweep", spot[2] / 10000, spot[3] / 10000)) do
+              if e.prof == prof and e.who == t[1] then got[e.recipe] = true end
+            end
+            for _, sp in ipairs(spells) do
+              local gray = sp[8] or 0
+              if sp[3] <= rank and (gray == 0 or gray > rank) and (sp[5] or 0) <= 60 then
+                tried = tried + 1
+                if not got[sp[1]] and #misses < 20 then
+                  misses[#misses + 1] = string.format("%s %d (%s) at %s: no %s (needs %d)", prof, rank,
+                    isRead and "window read" or "window not read", t[1], sp[1], sp[3])
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  assert(tried > 500, "the sweep tried city trainer recipes: " .. tried)
+  assert(#misses == 0, "learnable recipes missing from the card:\n" .. table.concat(misses, "\n"))
+  print("ISSUE 176 SWEEP: " .. tried .. " learnable recipes at capital trainers, every profession, all on the card")
+
+  ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, ns.HolidayOpen, db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers = unpack(saved, 1, 14)
+  print("ISSUE 176 FIRST AID IN STORMWIND PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
