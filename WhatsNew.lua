@@ -78,6 +78,7 @@ local frame
 local releases = {}     -- what it shows: the newest first, then the earlier ones
 local open = false      -- the earlier ones unfolded
 local offset = 1        -- the first item shown, when the lines scroll
+local jumpToMore = false   -- (just opened: scroll to the earlier updates when they don't all fit)
 local boxes, heads = {}, {}
 local shownBoxes = {}   -- (tests: the boxes on the card now, top to bottom)
 
@@ -186,6 +187,7 @@ local function Build()
     frame.more:SetScript("OnClick", function()
         open = not open
         offset = 1
+        jumpToMore = open   -- opened and too long to fit: start at the earlier updates
         Layout()
         if ns.Gamepad then ns.Gamepad.Rescan() end
     end)
@@ -276,6 +278,12 @@ function Layout()
             if room > BODY_MAX then last = i + 1; break end
         end
     end
+    if jumpToMore then
+        jumpToMore = false
+        if scrolls then
+            for i, it in ipairs(items) do if it.kind == "more" then offset = i end end
+        end
+    end
     offset = math.max(1, math.min(offset, last))
 
     local y, used = BODY_TOP, 0
@@ -326,7 +334,7 @@ end
 
 local function Show(list)
     if not frame then Build() end
-    releases, open, offset = list, false, 1
+    releases, open, offset, jumpToMore = list, false, 1, false
     frame:Show()
     Layout()
 end

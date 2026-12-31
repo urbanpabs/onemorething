@@ -8210,6 +8210,15 @@ do
   for _, b in ipairs(boxes) do if Shown(b.show) then withShow[#withShow + 1] = b.title:GetText() end end
   assert(table.concat(withShow, ", ") == "Row menu, What's new, Your face", "Show me where a line names a setting: " .. table.concat(withShow, ", "))
   Fits("v0.10.34")
+  -- opening the earlier updates when they don't all fit starts at them: the heading and its
+  -- first line show, not a heading left alone over an empty space (the picture review, Dec 31)
+  Win().more._scripts.OnClick(Win().more)
+  local firstOld = ns.WHATS_NEW[2].lines[1]
+  firstOld = type(firstOld) == "table" and firstOld.text or firstOld
+  local sawOld = false
+  for _, b in ipairs(W._Boxes()) do if b.text:GetText() == firstOld then sawOld = true end end
+  assert(sawOld, "opened: the first earlier line shows at once")
+  Fits("v0.10.34, earlier opened")
   Win().close._scripts.OnClick(Win().close)
 
   C_AddOns, db.whatsNewSeen, db.whatsNew, db.onboarded, ns.WHATS_NEW = saved.meta, saved.seen, saved.on, saved.onboarded, saved.data
