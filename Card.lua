@@ -1481,6 +1481,8 @@ function ns.CardTabs(list)
             local a = byAlt[charKey]
             if not a then
                 local char = ns.CharByKey and ns.CharByKey(charKey)
+                -- a row that names the character but not its key: find them by name (issue #163)
+                if not char and ns.CharKeyByName and ns.CharByKey then char = ns.CharByKey(ns.CharKeyByName(name)) end
                 a = { key = "alt:" .. charKey, kind = "alt", charKey = charKey, name = name, icon = ns.PortraitIcon(char), entries = {} }
                 byAlt[charKey] = a
                 alts[#alts + 1] = a

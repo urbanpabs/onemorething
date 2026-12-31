@@ -6761,6 +6761,11 @@ do
   assert(me.button.iconPath == ns.PortraitIcon(ns.me), "your race icon stays under it")
   assert(rime.button.iconPath == "Interface\\Icons\\Achievement_Character_Nightelf_Female"
     and not (rime.button.portrait and rime.button.portrait:IsShown()), "Rime keeps her icon, no face")
+  -- a row that names Rime but not her key still finds her portrait, never the silhouette (found by eye)
+  ns.ShowCard({ R("Test 163 Mine"), R("Test 163 Named", { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } }) }, "Stormwind City")
+  local named
+  for _, t in ipairs(ns._CardTabs()) do if t.kind == "alt" then named = t end end
+  assert(named and named.icon == "Interface\\Icons\\Achievement_Character_Nightelf_Female", "Rime by name: " .. tostring(named and named.icon))
   -- the game can't draw it (missing, or it errors): your icon, no face, no error
   for _, fn in ipairs({ false, function() error("restricted") end }) do
     _G.SetPortraitTexture = fn or nil

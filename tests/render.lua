@@ -529,7 +529,8 @@ local function PostingShots(ns, write)
     icons = ns.db.profIcons, tabs = ns.db.cardTabs, name = ns.me.name }
   local shots, problems = {}, {}
   GetCoinTextureString = Coins
-  ns.db.chars = { ["Rime-Realm"] = { name = "Rime" } }
+  -- Rime is a mage; her race isn't on file, so her tab wears the mage icon (demo rows tell the truth)
+  ns.db.chars = { ["Rime-Realm"] = { name = "Rime", class = "MAGE" } }
   ns.db.profIcons = nil   -- (the game's own profession icons, not the test world's)
   ns.me.name = "Kaldares"
   for _, st in ipairs(Posting(ns)) do
