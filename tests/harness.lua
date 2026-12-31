@@ -5313,11 +5313,15 @@ do
     and icon.settings == "Interface\\Icons\\INV_Misc_Gear_01" and c.icon._texture == nil or true, "the game's icons")
   -- yours: the same square race-and-gender portrait as the alts' (Paula, Dec 20: the game's live
   -- portrait is round and read as a blue blob, "show the character icon like in our mock up")
+  -- (Paula, Dec 31, issue #163: the live face, square, over that icon; ISSUE 163 tests it)
+  local savedFace = ns.db.liveFace
+  ns.db.liveFace = false
   local portraitOf
   SetPortraitTexture = function(tex, unit) portraitOf = unit end
   ns.RefreshCardList(list)
   assert(portraitOf == nil and ns._CardTabs()[1].icon == ns.PortraitIcon(ns.me), "your tab: your race's square portrait")
   SetPortraitTexture = nil
+  ns.db.liveFace = savedFace
   -- every category is always there, dimmed when empty: the menu never shifts (Paula, Dec 20)
   ns.RefreshCardList({ list[1] })
   local keys, empties = {}, {}
@@ -6668,6 +6672,136 @@ do
       "a Skyborne hunter: the hunter icon")
   end
   print("ISSUE 151 NEW CHARACTER TAB PASSED")
+end
+
+-- ISSUE 163 (Paula, Dec 31: race portraits make the card "more personal"): a Skyborne character wore
+-- their class icon because Forever's client has no Skyborne portrait; the 1.60.2 PTR is said to add
+-- one per faction. The class of miss: art the client may or may not have. Art that isn't in every
+-- client (ns.FUTURE_RACE_ART) is used only when GetFileIDFromPath says the file is there, so the
+-- patch turns it on with no release, and no path is used on a guess. And your own tab wears your
+-- live face (SetPortraitTexture, square), over the race icon. Setting liveFace.
+do
+  local savedFile, savedPortrait, savedFace, savedTabs = _G.GetFileIDFromPath, _G.SetPortraitTexture, ns.db.liveFace, ns.db.cardTabs
+  local asked, files = {}, {}
+  _G.GetFileIDFromPath = function(path) asked[#asked + 1] = path; return files[path] end
+  local SKY = "Skyborne"
+  -- 1. no icon in the client: the class icon, and every path tried was checked first
+  ns.ForgetArt()
+  for _, faction in ipairs({ "Alliance", "Horde", nil }) do
+    for _, sex in ipairs({ 2, 3 }) do
+      local icon = ns.PortraitIcon({ race = SKY, sex = sex, class = "HUNTER", faction = faction })
+      assert(icon == "Interface\\Icons\\ClassIcon_Hunter", "no Skyborne art yet: the hunter icon, not " .. icon)
+    end
+  end
+  assert(#asked > 0, "the client was asked before any Skyborne art was used")
+  -- 2. the icon in the client: the race portrait, by faction and body type
+  local list = ns.FUTURE_RACE_ART.Skyborne
+  local function PathOf(pattern, sex) return "Interface\\Icons\\" .. string.format(pattern, sex) end
+  for _, faction in ipairs({ "Alliance", "Horde" }) do
+    for _, sex in ipairs({ { 2, "Male" }, { 3, "Female" } }) do
+      ns.ForgetArt(); files = {}
+      local want = PathOf(list[faction][1], sex[2])
+      files[want] = 1000 + sex[1]
+      local icon = ns.PortraitIcon({ race = SKY, sex = sex[1], class = "MAGE", faction = faction })
+      assert(icon == want, faction .. " " .. sex[2] .. ": " .. icon)
+      -- the other faction's art never shows for this one
+      local other = faction == "Alliance" and "Horde" or "Alliance"
+      ns.ForgetArt()
+      assert(ns.PortraitIcon({ race = SKY, sex = sex[1], class = "MAGE", faction = other }) == "Interface\\Icons\\ClassIcon_Mage",
+        other .. " doesn't wear " .. faction .. "'s art")
+    end
+  end
+  -- one icon for both factions: used when there is no faction one
+  ns.ForgetArt(); files = { [PathOf(list.any[1], "Female")] = 7 }
+  assert(ns.PortraitIcon({ race = SKY, sex = 3, class = "MAGE", faction = "Horde" }) == PathOf(list.any[1], "Female"), "the shared icon")
+  -- 3. no path is used unless the check says it exists: no GetFileIDFromPath, or it errors, or 0
+  for _, fn in ipairs({ false, function() error("restricted") end, function() return 0 end, function() return nil end }) do
+    _G.GetFileIDFromPath = fn or nil
+    ns.ForgetArt()
+    for _, faction in ipairs({ "Alliance", "Horde" }) do
+      for _, sex in ipairs({ 2, 3 }) do
+        assert(ns.PortraitIcon({ race = SKY, sex = sex, class = "PRIEST", faction = faction }) == "Interface\\Icons\\ClassIcon_Priest",
+          "can't confirm the art: the class icon")
+      end
+    end
+  end
+  -- every future pattern names its race and fills in the gender, so it can't land on another file
+  for race, byFaction in pairs(ns.FUTURE_RACE_ART) do
+    for _, patterns in pairs(byFaction) do
+      for _, pattern in ipairs(patterns) do
+        assert(select(2, pattern:gsub("%%s", "")) == 1, race .. ": one gender slot in " .. pattern)
+      end
+    end
+  end
+  _G.GetFileIDFromPath = function(path) return files[path] end
+  ns.ForgetArt(); files = {}
+  -- 4. your own tab: your live face, square, over your icon; the alts keep their icons
+  ns.db.cardTabs = true
+  local faced, masking = {}, nil
+  _G.SetPortraitTexture = function(tex, unit, noMask) faced[#faced + 1] = { tex = tex, unit = unit }; masking = noMask end
+  ns.db.liveFace = true
+  ns.db.chars["Rime-Test163"] = { name = "Rime", class = "DRUID", race = "NightElf", sex = 3, faction = ns.me.faction,
+    profs = {}, knownProf = {}, known = {}, knownIDs = {} }
+  local function R(name, extra)
+    local e = { kind = "vendor", recipe = name, prof = "Cooking", rank = 80, req = 75, ready = true, who = "Kendor Kabonka",
+      mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "t163:" .. name, quality = 1 }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return e
+  end
+  local rows = { R("Test 163 Mine"), R("Test 163 Rime", { forAlt = "Rime", alts = { { key = "Rime-Test163", name = "Rime", rank = 100 } } }) }
+  ns.ShowCard(rows, "Stormwind City")
+  local me, rime
+  for _, t in ipairs(ns._CardTabs()) do
+    if t.key == "me" then me = t elseif t.key == "alt:Rime-Test163" then rime = t end
+  end
+  assert(me and rime, "your tab and Rime's")
+  assert(#faced == 1 and faced[1].unit == "player" and faced[1].tex == me.button.portrait, "one face: yours, on your tab")
+  assert(masking == true, "square, not the round mask")
+  assert(me.button.portrait:IsShown(), "your face shows")
+  assert(me.button.iconPath == ns.PortraitIcon(ns.me), "your race icon stays under it")
+  assert(rime.button.iconPath == "Interface\\Icons\\Achievement_Character_Nightelf_Female"
+    and not (rime.button.portrait and rime.button.portrait:IsShown()), "Rime keeps her icon, no face")
+  -- a row that names Rime but not her key still finds her portrait, never the silhouette (found by eye)
+  ns.ShowCard({ R("Test 163 Mine"), R("Test 163 Named", { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } }) }, "Stormwind City")
+  local named
+  for _, t in ipairs(ns._CardTabs()) do if t.kind == "alt" then named = t end end
+  assert(named and named.icon == "Interface\\Icons\\Achievement_Character_Nightelf_Female", "Rime by name: " .. tostring(named and named.icon))
+  -- two characters named Rime (Forever's first names repeat): no guess, never the other one's face
+  ns.db.chars["Rime-Other163"] = { name = "Rime", class = "WARRIOR", race = "Orc", sex = 2, profs = {}, knownProf = {}, known = {}, knownIDs = {} }
+  ns.ShowCard({ R("Test 163 Mine"), R("Test 163 Named", { forAlt = "Rime", alts = { { name = "Rime", rank = 100 } } }) }, "Stormwind City")
+  for _, t in ipairs(ns._CardTabs()) do if t.kind == "alt" then named = t end end
+  assert(named.icon == ns.PORTRAIT_FALLBACK, "two Rimes: the plain silhouette, not a guess: " .. tostring(named.icon))
+  ns.db.chars["Rime-Other163"] = nil
+  -- and never the face of the character you're playing
+  assert(ns.OnlyAltNamed(ns.me.name or "") == nil or ns.db.chars[ns.charKey] ~= ns.OnlyAltNamed(ns.me.name), "not yourself")
+  -- the game can't draw it (missing, or it errors): your icon, no face, no error
+  for _, fn in ipairs({ false, function() error("restricted") end }) do
+    _G.SetPortraitTexture = fn or nil
+    ns.ShowCard(rows, "Stormwind City")
+    for _, t in ipairs(ns._CardTabs()) do
+      if t.key == "me" then assert(not t.button.portrait:IsShown() and t.button.iconPath == ns.PortraitIcon(ns.me), "no face: your icon") end
+    end
+  end
+  -- 5. off: no face, and the game isn't asked
+  _G.SetPortraitTexture = function(tex, unit) faced[#faced + 1] = { tex = tex, unit = unit } end
+  faced = {}
+  ns.db.liveFace = false
+  ns.ShowCard(rows, "Stormwind City")
+  for _, t in ipairs(ns._CardTabs()) do
+    if t.key == "me" then assert(not t.button.portrait:IsShown(), "off: no face") end
+  end
+  assert(#faced == 0, "off: the game isn't asked for a face")
+  -- switching it from the settings page updates the open card at once
+  ns.db.liveFace = true
+  ns.RefreshCard()
+  for _, t in ipairs(ns._CardTabs()) do
+    if t.key == "me" then assert(t.button.portrait:IsShown(), "back on: the face shows on the open card") end
+  end
+  ns.HideAll()
+  ns.db.chars["Rime-Test163"] = nil
+  _G.GetFileIDFromPath, _G.SetPortraitTexture, ns.db.liveFace, ns.db.cardTabs = savedFile, savedPortrait, savedFace, savedTabs
+  ns.ForgetArt()
+  print("ISSUE 163 SKYBORNE PORTRAITS AND YOUR FACE PASSED")
 end
 
 -- ISSUE 154 (Paula, Dec 30, at Tharynn Bouden outside Goldshire with Rime: "wasn't notified there

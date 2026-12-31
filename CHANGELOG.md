@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your own tab on the card now shows the face of the character you're playing, square, over your race's icon. Your other characters keep their race portraits. And Skyborne characters will get their own race portrait, for High Order and Windshaper, as soon as the game has one, with no update needed. Until then they keep their class icon. Turn the face off with Your face, in Interface (thanks, Paula).
 - Rows now say the character level they need. A recipe that asks a higher level to learn says "learn at level 15" next to the skill it needs, or "at level 15" when the level is all it waits on, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, "new look" adds "wear at level 15" (thanks, Paula).
 
 ## v0.10.33

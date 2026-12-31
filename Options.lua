@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "uncollected", "lookVendor", "calmCount", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "uncollected", "lookVendor", "calmCount", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -583,6 +583,10 @@ local function BuildPanel()
     controls.foodFor = Saves(Checkbox(panel, "Say who food and potions suit",
         "Food and potion recipes that give attack power, spell power or mana say which of your characters it suits, by class, and come first among their recipes.",
         function() return db.foodFor end, function(v) db.foodFor = v; if ns.RefreshCard then ns.RefreshCard() end end), "foodFor")
+    -- (issue #163) your own tab shows your character's face
+    controls.liveFace = Saves(Checkbox(panel, "Show your face on your tab",
+        "Your own tab on the card shows the face of the character you're playing. Off, it shows your race's icon.",
+        function() return db.liveFace end, function(v) db.liveFace = v; if ns.RefreshCard then ns.RefreshCard() end end), "liveFace")
     controls.openAll = Saves(Checkbox(panel, "Always show the full list",
         "The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter.",
         function() return db.openAll end, function(v) db.openAll = v; if ns.RefreshCard then ns.RefreshCard() end end), "openAll")
@@ -645,6 +649,7 @@ local function BuildPanel()
         { "makes", "Crafted item", "INV_Misc_Food_15" },
         { "compare", "Compare gear", "INV_Chest_Cloth_17" },
         { "foodFor", "Buff food", "INV_Misc_Food_15" },
+        { "liveFace", "Your face", "Achievement_Character_Human_Female" },
         { "uncollected", "Unlearned", "INV_Misc_Book_11" },
         { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
         { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },
