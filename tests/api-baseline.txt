@@ -50,6 +50,7 @@ C_TransmogCollection.GetItemInfo	SecretArguments=AllowedWhenUntainted
 C_TransmogCollection.PlayerCanCollectSource	SecretArguments=AllowedWhenUntainted
 C_TransmogCollection.PlayerHasTransmog	SecretArguments=AllowedWhenUntainted
 GetBuildInfo	none
+GetFileIDFromPath	SecretArguments=AllowedWhenUntainted
 GetLocale	none
 GetNormalizedRealmName	none
 GetRealZoneText	SecretArguments=AllowedWhenUntainted
@@ -58,6 +59,7 @@ GetTime	none
 IsAltKeyDown	none
 IsControlKeyDown	none
 IsShiftKeyDown	none
+SetPortraitTexture	SecretArguments=AllowedWhenUntainted
 UnitClass	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true
 UnitFactionGroup	SecretArguments=AllowedWhenUntainted
 UnitGUID	SecretArguments=AllowedWhenUntainted,SecretWhenUnitIdentityRestricted=true

@@ -1370,16 +1370,66 @@ ns.BANNER_ICON = ns.ICON or "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
 ns.PORTRAIT_FALLBACK = "Interface\\Icons\\INV_Misc_GroupLooking"
 local CLASS_ART = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
     SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
--- the game's race tokens, as its achievement portraits name them. Forever's client has no
--- Skyborne portrait (issue #151), so a Skyborne character keeps their class icon.
+-- the game's race tokens, as its achievement portraits name them
 local RACE_ART = { Human = "Human", Dwarf = "Dwarf", Gnome = "Gnome", NightElf = "Nightelf", Orc = "Orc",
     Tauren = "Tauren", Troll = "Troll", Scourge = "Undead", Undead = "Undead", BloodElf = "Bloodelf", Draenei = "Draenei" }
+
+-- Art that may not be in the player's client yet (issue #163). Each race here lists the icons it
+-- could have, by faction ("Alliance", "Horde" or "any") and gender, best first; one is used only
+-- when the client says the file is there (ns.ArtExists), so a new patch turns it on with no release.
+-- Forever's live client has no Skyborne portrait (issue #151); the 1.60.2 PTR is said to add one per
+-- faction (High Order, Windshaper). Their real names aren't known yet (the community listfile,
+-- wowdev/wow-listfile, had none on Dec 31): until a build shows them, this lists only the game's
+-- usual pattern, which a client without the art never confirms. Add the real names here when known.
+ns.FUTURE_RACE_ART = {
+    Skyborne = {
+        Alliance = { "Achievement_Character_Skyborne_HighOrder_%s", "Achievement_Character_HighOrder_%s" },
+        Horde = { "Achievement_Character_Skyborne_Windshaper_%s", "Achievement_Character_Windshaper_%s" },
+        any = { "Achievement_Character_Skyborne_%s" },
+    },
+}
+
+-- Whether the client has this file. nil: it can't say (no GetFileIDFromPath), which counts as no.
+local artSeen = {}
+function ns.ArtExists(path)
+    if type(path) ~= "string" or path == "" then return false end
+    if artSeen[path] ~= nil then return artSeen[path] end
+    local fn = _G.GetFileIDFromPath
+    local found = false
+    if type(fn) == "function" then
+        local ok, id = pcall(fn, path)
+        found = ok and type(id) == "number" and id > 0 or false
+    end
+    artSeen[path] = found
+    return found
+end
+function ns.ForgetArt() artSeen = {} end
+
+-- A race's portrait that may not be in this client yet: the first one the client has, or nil
+local function FutureArt(race, faction, sex)
+    local future = ns.FUTURE_RACE_ART[race]
+    if not future then return nil end
+    local lists = {}
+    if faction == "Alliance" or faction == "Horde" then lists[#lists + 1] = future[faction] end
+    lists[#lists + 1] = future.any
+    for _, list in ipairs(lists) do
+        for _, pattern in ipairs(list or {}) do
+            local path = "Interface\\Icons\\" .. string.format(pattern, sex)
+            if ns.ArtExists(path) then return path end
+        end
+    end
+    return nil
+end
 
 -- A character's portrait icon from their race and gender, or the game's blank portrait
 function ns.PortraitIcon(char)
     local race = char and RACE_ART[char.race or ""]
     local sex = char and ((char.sex == 3 and "Female") or (char.sex == 2 and "Male"))
     if race and sex then return "Interface\\Icons\\Achievement_Character_" .. race .. "_" .. sex end
+    if sex and char.race then
+        local art = FutureArt(char.race, char.faction, sex)
+        if art then return art end
+    end
     -- not logged in since we started saving race and gender: their class icon, if we know it
     local class = char and CLASS_ART[tostring(char.class or ""):upper()]
     if class then return "Interface\\Icons\\ClassIcon_" .. class end
@@ -1549,6 +1599,19 @@ function ns.OpenCollections()
     return false
 end
 
+-- Your own tab wears the face of the character you're playing (issue #163), square (the game's
+-- round mask read as a blue blob, Dec 20), over the race icon, which stays when the game can't
+-- draw it. Setting liveFace. Returns whether the face is showing.
+function ns.LiveFace(tex, empty)
+    if not tex then return false end
+    tex:Hide()
+    if not (ns.db and ns.db.liveFace) or type(_G.SetPortraitTexture) ~= "function" then return false end
+    if not pcall(_G.SetPortraitTexture, tex, "player", true) then return false end
+    if tex.SetDesaturated then tex:SetDesaturated(empty and true or false) end
+    tex:Show()
+    return true
+end
+
 local cardTab                         -- the tabbed card's open tab (nil: the default one)
 local ctabs = {}                      -- its tab buttons
 local lastCardTabs = {}
@@ -1556,8 +1619,8 @@ local function GetCardTab(index)
     local tab = ctabs[index]
     if tab then return tab end
     tab = IconTab.Create(card)
-    -- the player's own face (SetPortraitTexture), over the icon
-    tab.portrait = tab:CreateTexture(nil, "ARTWORK")
+    -- the player's own face (ns.LiveFace), over the icon
+    tab.portrait = tab:CreateTexture(nil, "ARTWORK", nil, 1)
     tab.portrait:SetAllPoints()
     tab.portrait:Hide()
     -- right-click: the settings for what's in it (issue #85)
@@ -1615,6 +1678,7 @@ local function LayoutTabs(tabs, headExtra)
         b.portrait:Hide()
         -- an empty category: dimmed, and its tooltip says so
         IconTab.Look(b, t.portrait and ns.PortraitIcon(ns.me) or t.icon, b.open, t.empty)
+        if t.portrait then ns.LiveFace(b.portrait, t.empty) end
         b.count:SetText((t.entries and t.count > 0) and tostring(t.count) or "")
         b:Show()
     end
