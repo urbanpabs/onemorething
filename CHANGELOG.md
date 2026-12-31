@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rows now say the character level they need. A recipe that asks a higher level to learn says "at level 15" next to the skill it needs, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, "new look" adds "wear at level 15" (thanks, Paula).
+
 ## v0.10.33
 
 - Food and potion recipes that give attack power, spell power or mana now say which of your characters they suit, by class, like "attack power: good for Aeriis (rogue)", and come first among that character's recipes. Food every class wants, like stamina and spirit, says nothing. Turn it off with Buff food, in Interface (thanks, Paula).

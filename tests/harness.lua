@@ -6851,6 +6851,128 @@ do
   print("ISSUE 155 WHO BUFF FOOD SUITS PASSED")
 end
 
+-- ISSUE 160 (Paula, Dec 30, on Aeriis at level 14 at Simon Tanner): Gray Leather Boots read
+-- "10 to go (needs 75)" with "new look", and in the game it also needs level 15. Any row that needs
+-- a character level above yours says it: to learn the recipe (what the trainer's window showed,
+-- which beats the data at every trainer; a recipe item's own level) or to wear what it makes, for
+-- its look.
+do
+  local savedT, savedName, savedGUID, savedLevelReq = TRAINER, NPC_NAME, NPC_GUID, GetTrainerServiceLevelReq
+  local savedUL, savedProfs, savedKnownProf = UnitLevel, ns.Professions, ns.me.knownProf.Leatherworking
+  local savedMap, savedZone, savedPX, savedPY = MAPID, ZONE, PX, PY
+  local level = 14
+  UnitLevel = function() return level end
+  local profs = { Leatherworking = { rank = 65, max = 75 } }
+  ns.Professions = function() return profs end
+  ns.me.knownProf.Leatherworking = true
+  -- the trainer's window, as the game shows it: the boots need Leatherworking 75 and level 15
+  TRAINER = {
+    { "Gray Leather Boots", "unavailable", "Leatherworking", 75, 650, 15 },
+    { "Handstitched Leather Belt", "available", "Leatherworking", 25, 100, 0 },
+  }
+  GetTrainerServiceLevelReq = function(i) return TRAINER[i][6] end
+  NPC_NAME, NPC_GUID = "Simon Tanner", "Creature-0-1-2-3-5564-0000"
+  MAPID, ZONE, PX, PY = 1453, "Stormwind City", 0.7171, 0.6304
+  ns.ScanTrainer()
+  local svc = ns.db.trainers.npc5564 and ns.db.trainers.npc5564.services["Gray Leather Boots"]
+  assert(svc and svc.level == 15, "the scan saves the level the game shows: " .. tostring(svc and svc.level))
+  local function At(map, zone, x, y, who, recipe)
+    for _, e in ipairs(ns.Errands(map, zone, x, y)) do
+      if (not who or e.who == who) and e.recipe == recipe and not e.forAlt and not e.newChar then return e end
+    end
+  end
+  -- level 14, the boots need 15 and 10 more skill: both are said
+  local e = At(1453, "Stormwind City", 0.7171, 0.6304, "Simon Tanner", "Gray Leather Boots")
+  assert(e and not e.ready and e.levelAhead == 15, "needs level 15: " .. tostring(e and e.levelAhead))
+  local sub = ns._SubLine(e)
+  assert(sub:find("at level 15", 1, true) and sub:find("10 to go (needs 75)", 1, true), "says the level and the skill: " .. sub)
+  -- with the skill, only the level is left
+  profs.Leatherworking.rank = 75
+  sub = ns._SubLine(At(1453, "Stormwind City", 0.7171, 0.6304, "Simon Tanner", "Gray Leather Boots"))
+  assert(sub:find("at level 15 (1 to go)", 1, true) and not sub:find("to go (needs", 1, true), "only the level: " .. sub)
+  level = 15
+  e = At(1453, "Stormwind City", 0.7171, 0.6304, "Simon Tanner", "Gray Leather Boots")
+  assert(e.ready and not ns._SubLine(e):find("level", 1, true), "level 15: ready, nothing about level: " .. ns._SubLine(e))
+  level = 14
+  -- what the window showed beats the data at every trainer who teaches it: Telonis in Darnassus,
+  -- (and Faldron beside him), never opened, have the data's level 0 for the boots
+  local S = ns.SEED
+  local bootsID
+  for id, sp in pairs(S.spells) do if sp[1] == "Gray Leather Boots" and S.profs[sp[2]] == "Leatherworking" then bootsID = id end end
+  assert(bootsID and (S.spells[bootsID][5] or 0) == 0, "the data has no level for the boots")
+  assert(not ns.db.trainers.npc4212 and not ns.db.trainers.npc11081, "Telonis and Faldron not opened")
+  e = At(1438, nil, 0.3061, 0.5143, nil, "Gray Leather Boots")
+  assert(e and e.levelAhead == 15 and ns._SubLine(e):find("at level 15", 1, true), "built-in trainer: the seen level: "
+    .. tostring(e and ns._SubLine(e)))
+  -- and the window's "no level" beats the data's guess too
+  local savedDataLevel = S.spells[bootsID][5]
+  S.spells[bootsID][5] = 20
+  svc.level = 0
+  e = At(1438, nil, 0.3061, 0.5143, nil, "Gray Leather Boots")
+  assert(e and not e.levelAhead and not e.levelUnsure, "the window said no level: no level note")
+  -- with no scan, the data's guess stays a "may need"
+  local scanned = ns.db.trainers.npc5564
+  ns.db.trainers.npc5564 = nil
+  e = At(1438, nil, 0.3061, 0.5143, nil, "Gray Leather Boots")
+  assert(e and e.levelUnsure == 20, "the data alone: may need level 20")
+  S.spells[bootsID][5] = savedDataLevel
+  ns.db.trainers.npc5564 = scanned
+  svc.level = 15
+  -- a recipe item asks the level the game says for it: said, never hidden
+  local savedInfo = C_Item.GetItemInfo
+  local recipeItem = 990160
+  C_Item.GetItemInfo = function(id)
+    if id == recipeItem then return "Pattern: Test Boots", nil, 1, 20, 20, "Recipe", "Leatherworking", 1, "", 134939, 100, 9, 0, 0 end
+    return savedInfo(id)
+  end
+  ns.db.vendors.npc990160 = { name = "Test Tanner", mapID = 1453, x = 0.7171, y = 0.6304, zone = "Stormwind City", seen = 1,
+    items = { [recipeItem] = { name = "Pattern: Test Boots", recipe = "Test Boots", prof = "Leatherworking", req = 60, cost = "1s" } } }
+  e = At(1453, "Stormwind City", 0.7171, 0.6304, "Test Tanner", "Test Boots")
+  assert(e and not e.ready and e.levelAhead == 20 and ns._SubLine(e):find("at level 20", 1, true),
+    "a pattern that needs level 20 says it: " .. tostring(e and ns._SubLine(e)))
+  level = 20
+  e = At(1453, "Stormwind City", 0.7171, 0.6304, "Test Tanner", "Test Boots")
+  assert(e and e.ready and not e.levelAhead, "level 20: ready")
+  level = 14
+  ns.db.vendors.npc990160 = nil
+  C_Item.GetItemInfo = savedInfo
+  -- what it makes needs level 15 to wear: "new look" stays, and says the level
+  local boots = 2315
+  local Restore = FakeLooks({ [boots] = { loc = "INVTYPE_FEET", app = 7160, level = 15 } }, {})
+  local row = { kind = "trainer", recipe = "Gray Leather Boots", prof = "Leatherworking", rank = 65, req = 75, reqSure = true,
+    product = boots, who = "Simon Tanner", cost = "6s 50c", exactPrice = true }
+  sub = ns._SubLine(row)
+  assert(sub:find("new look", 1, true) and sub:find("wear at level 15", 1, true), "new look, and the level to wear it: " .. sub)
+  level = 15
+  sub = ns._SubLine(row)
+  assert(sub:find("new look", 1, true) and not sub:find("wear at level", 1, true), "level 15: nothing to say: " .. sub)
+  level = 14
+  -- an alt's row goes by the alt's level
+  ns.db.chars["Rime-Test160"] = { name = "Rime", level = 20 }
+  row.forAlt, row.alts = "Rime", { { name = "Rime", key = "Rime-Test160", rank = 65 } }
+  assert(not ns._SubLine(row):find("wear at level", 1, true), "Rime is 20: nothing to say")
+  ns.db.chars["Rime-Test160"].level = 10
+  assert(ns._SubLine(row):find("wear at level 15", 1, true), "Rime is 10: says it")
+  ns.db.chars["Rime-Test160"] = nil
+  row.forAlt, row.alts = nil, nil
+  -- the game doesn't know the item yet: no level, no guess
+  Restore()
+  Restore = FakeLooks({ [boots] = { loc = "INVTYPE_FEET", app = 7160, level = 15, uncached = true } }, {})
+  assert(not ns._SubLine(row):find("wear at level", 1, true), "not loaded: nothing said")
+  -- new looks off: nothing about wearing either
+  Restore()
+  Restore = FakeLooks({ [boots] = { loc = "INVTYPE_FEET", app = 7160, level = 15 } }, {})
+  ns.db.lookNew = false
+  assert(not ns._SubLine(row):find("wear at level", 1, true) and not ns._SubLine(row):find("new look", 1, true), "switch off: nothing")
+  ns.db.lookNew = true
+  Restore()
+  ns.db.trainers.npc5564 = nil
+  TRAINER, NPC_NAME, NPC_GUID, GetTrainerServiceLevelReq = savedT, savedName, savedGUID, savedLevelReq
+  UnitLevel, ns.Professions, ns.me.knownProf.Leatherworking = savedUL, savedProfs, savedKnownProf
+  MAPID, ZONE, PX, PY = savedMap, savedZone, savedPX, savedPY
+  print("ISSUE 160 ROWS SAY THE LEVEL THEY NEED PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

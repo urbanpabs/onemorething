@@ -779,6 +779,26 @@ end
 local NEW_LOOK = "|cffff80ffnew look|r"
 ns.NEW_LOOK = NEW_LOOK
 
+-- The level what a row makes asks to wear, when it's above the level of whoever the row is for
+-- (issue #160: Gray Leather Boots at level 14, they ask 15); nil when it's no obstacle, the game
+-- doesn't say yet, or the row is for a character you haven't made
+function ns.WearLevel(e)
+    if type(e) ~= "table" or e.newChar or e.sale then return nil end
+    if e.demoWearLevel ~= nil then return e.demoWearLevel or nil end   -- posting pictures only
+    if not (ns.Looks and ns.Looks.MadeItem and ns.ItemMinLevel) then return nil end
+    local need = ns.ItemMinLevel(ns.Looks.MadeItem(e))
+    if type(need) ~= "number" then return nil end
+    local theirs
+    if e.forAlt then
+        local a = e.alts and e.alts[1]
+        local char = a and a.key and ns.db and ns.db.chars and ns.db.chars[a.key]
+        theirs = a and (tonumber(a.level) or (char and tonumber(char.level)))
+    else
+        theirs = UnitLevel and tonumber(UnitLevel("player"))
+    end
+    if theirs and need > theirs then return need end
+end
+
 local function SubLine(e)
     -- in the mail, away from any vendor: just that
     if e.kind == "mail" then return ns.MailedLine(e) end
@@ -833,8 +853,13 @@ local function SubLine(e)
     -- short with "…" (Paula, Dec 20: Filet of Redgill showed "listed at about 2g 40s, no sal…"
     -- and never its 1g 60s price)
     if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
-    -- what it makes has a look you haven't collected (issue #123): a note, never a new row
-    if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = NEW_LOOK end
+    -- what it makes has a look you haven't collected (issue #123): a note, never a new row;
+    -- and when it asks a higher level to wear, the level (issue #160)
+    if ns.Looks and ns.Looks.RowIsNew(e) then
+        parts[#parts + 1] = NEW_LOOK
+        local wear = ns.WearLevel(e)
+        if wear then parts[#parts + 1] = string.format("|cffffb347wear at level %d|r", wear) end
+    end
     -- an auction margin only when it's worth the trip: the same minimum as "Buy to resell"
     -- (Paula, Dec 14: "13s is nothing ... it would be meaningless in 5 min")
     if ns.WorthNoting(e.margin) and ns.Money and e.noBuy ~= "expired" then
@@ -889,6 +914,10 @@ local function SubLine(e)
         if e.blockedBy then line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line end
     elseif e.blockedBy then
         line = "|cffff7070" .. e.blockedBy .. "|r  ·  " .. line
+    elseif e.levelAhead and e.req and e.rank and e.req > e.rank then
+        -- waiting on your skill and your level: both (issue #160)
+        line = string.format("|cffffb347%d to go (needs %s%d), at level %d|r  ·  ", e.req - e.rank,
+            e.reqSure and "" or "~", e.req, e.levelAhead) .. line
     elseif e.levelAhead then
         -- waiting on your level, not your skill
         local gap = e.levelAhead - ((UnitLevel and tonumber(UnitLevel("player"))) or e.levelAhead)

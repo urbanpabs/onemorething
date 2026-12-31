@@ -458,6 +458,14 @@ local function Posting(ns)
       list = function() return Ready({
         Trainer(1458, 11994, { rank = 201, ready = false, levelAhead = 35, demoCollection = { 40, 118 } }),
       }) end },
+    { key = "row-level", file = "new-row-level", width = 420, zone = "Stormwind City", hover = "Gray Leather Boots",
+      caption = "Leatherworking 65 at level 14, at Simon Tanner: Gray Leather Boots says the skill and the level it needs, and that the boots ask level 15 to wear.",
+      match = { "character level" }, whatsNew = true,
+      list = function() return Ready({
+        Trainer(5564, 2181, { rank = 65, req = 75, reqSure = true, ready = false, levelAhead = 15, demoNewLook = true,
+          demoWearLevel = 15, demoCollection = { 65, 75 } }),
+        Trainer(5564, 2178, { rank = 65, ready = true, demoCollection = { 65, 75 } }),
+      }) end },
     { key = "new-look", file = "new-look-recipes", width = 420, zone = "Darnassus", hover = "Blue Linen Robe",
       caption = "At the tailoring vendor: two patterns make robes with looks you haven't collected, and the card says new look.",
       match = { "new look" }, whatsNew = true,
