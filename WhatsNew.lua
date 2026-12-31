@@ -66,6 +66,7 @@ end
 -- The card
 ---------------------------------------------------------------------------
 local frame
+ns.MemFrames("What's new card", function() return frame end)   -- (issue #175, /omt mem)
 local releases = {}     -- what it shows: the newest first, then the earlier ones
 local open = false      -- the earlier ones unfolded
 local offset = 1        -- the first item shown, when the lines scroll
@@ -336,6 +337,7 @@ function W.Open()
 end
 
 local events = CreateFrame("Frame")
+ns.MemFrames("others", function() return events end)
 W.frame = events
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "TRAINER_SHOW", "TRAINER_CLOSED" }) do

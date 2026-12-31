@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **/omt mem:** Now splits the rest into our code, frames by owner, and fonts and textures. (thanks, Paula)
+
 ## v0.10.34
 
 - Right-click a row on the card for a short menu: Waypoint, Star and Hide, the same as the row's buttons, plus Link in chat, its Wowhead link to copy, and Show on map. Every button and click on the row works just as before. On a controller, set the Row menu key binding. Never in a fight. Turn it off with Row menu, in Interface. An idea from EasyFind (thanks, Paula).

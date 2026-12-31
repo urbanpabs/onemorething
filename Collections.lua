@@ -129,6 +129,7 @@ end
 
 local frame = CreateFrame("Frame")
 C.frame = frame
+ns.MemFrames("others", function() return frame end)   -- (issue #175, /omt mem)
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ADDON_LOADED" }) do
     pcall(frame.RegisterEvent, frame, e)
 end

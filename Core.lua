@@ -101,6 +101,16 @@ ns.errors = {}
 -- a way to read it, so the split can name it. Reading only: nothing here changes a cache.
 ns.CACHES = {}
 function ns.MemCache(name, get) ns.CACHES[#ns.CACHES + 1] = { name = name, get = get } end
+-- The frames we make, by owner (issue #175): each file registers what holds its frames, next to
+-- the local that holds them. get returns a frame, a list of frames, or nil (not made yet).
+-- Owners: "card rows", "card tabs", "the card", "What's new card", "row menu", "settings page",
+-- "others". Reading only: nothing here makes or changes a frame.
+ns.FRAME_OWNERS = {}
+function ns.MemFrames(owner, get) ns.FRAME_OWNERS[#ns.FRAME_OWNERS + 1] = { owner = owner, get = get } end
+-- What loading our code files keeps (functions, and the small tables they set up), in KB. The
+-- game can't measure code, so this is the harness's measure; its ISSUE 175 test fails, with the
+-- new number, when this is more than 15% off.
+ns.MEM_CODE_KB = 670
 local shouted = {}
 ns.MemCache("errors said once", function() return shouted end)
 function ns.Guard(label, fn, ...)
@@ -3246,6 +3256,7 @@ local function CacheKnownSoon()
 end
 
 local frame = CreateFrame("Frame")
+ns.MemFrames("others", function() return frame end)   -- (issue #175, /omt mem)
 frame:RegisterEvent("ADDON_LOADED")
 local function OnEvent(self, event, arg1)
     if event == "ADDON_LOADED" then
@@ -3381,23 +3392,36 @@ frame:SetScript("OnEvent", function(...) ns.Guard("events", OnEvent, ...) end)
 -- Where the addon's memory goes (issue #168, /omt mem). Measuring only.
 ---------------------------------------------------------------------------
 
+-- A frame, texture or font string: the game's are tables holding their userdata at [0]
+local function IsWidget(v)
+    if type(rawget(v, 0)) == "userdata" then return true end
+    if getmetatable(v) == nil then return false end
+    local ok, f = pcall(function() return v.GetObjectType end)
+    return ok and type(f) == "function"
+end
+
 -- About how many bytes a value holds in the game's Lua (64-bit Lua 5.1): a table's header, its
 -- array and hash slots, and each string once (strings are shared, so `seen` counts each one
--- the first time any part reaches it). Frames and functions are left to "the rest".
+-- the first time any part reaches it). Frames are counted on their own (own = true walks one
+-- frame's fields); functions are left to "our code".
 local function Pow2(n) local p = 1 while p < n do p = p * 2 end return p end
-local function MemBytes(v, seen)
+local function MemBytes(v, seen, own)
     local kind = type(v)
     if kind == "string" then
         if seen[v] then return 0 end
         seen[v] = true
         return 25 + #v
     end
-    if kind ~= "table" or seen[v] or type(rawget(v, 0)) == "userdata" then return 0 end
+    if kind ~= "table" or seen[v] or (not own and IsWidget(v)) then return 0 end
     seen[v] = true
     local n, bytes = 0, 0
     for k, val in next, v do
-        n = n + 1
-        bytes = bytes + MemBytes(k, seen) + MemBytes(val, seen)
+        -- (on a frame, names starting with _ are the test game's own: the addon never sets one,
+        -- and the ISSUE 175 test checks that)
+        if not (own and type(k) == "string" and k:sub(1, 1) == "_") then
+            n = n + 1
+            bytes = bytes + MemBytes(k, seen) + MemBytes(val, seen)
+        end
     end
     local arr = #v
     local hash = n - arr
@@ -3413,11 +3437,83 @@ local function AddonKB()
     return nil
 end
 
+-- Our frames, by owner (issue #175). Each frame, texture and font string is its table's fields,
+-- as MemBytes counts them, and about WIDGET_BYTES for the game's side of it in Lua (an estimate:
+-- its userdata and the handle the game keeps). A frame's children are its owner's; its textures
+-- and font strings go to "fonts and textures". Every call is guarded: a frame that can't say what
+-- it holds is counted alone.
+local WIDGET_BYTES = 120
+local function Held(obj, method)
+    local f = type(obj) == "table" and obj[method]
+    if type(f) ~= "function" then return {} end
+    local out = { pcall(f, obj) }
+    if not out[1] then return {} end
+    table.remove(out, 1)
+    return out
+end
+local function WalkFrames(seen, counted)
+    local owners, order, regions = {}, {}, { kb = 0, count = 0 }
+    local function Walk(obj, tally, depth)
+        if type(obj) ~= "table" or seen[obj] or depth > 30 or not IsWidget(obj) then return end
+        tally.kb = tally.kb + (WIDGET_BYTES + MemBytes(obj, seen, true)) / 1024
+        tally.count = tally.count + 1
+        if counted then counted[obj] = tally.name end
+        for _, r in ipairs(Held(obj, "GetRegions")) do
+            if type(r) == "table" and not seen[r] and IsWidget(r) then
+                regions.kb = regions.kb + (WIDGET_BYTES + MemBytes(r, seen, true)) / 1024
+                regions.count = regions.count + 1
+            end
+        end
+        for _, child in ipairs(Held(obj, "GetChildren")) do Walk(child, tally, depth + 1) end
+    end
+    for _, o in ipairs(ns.FRAME_OWNERS) do
+        local tally = owners[o.owner]
+        if not tally then
+            tally = { name = o.owner, kb = 0, count = 0 }
+            owners[o.owner] = tally
+            order[#order + 1] = tally
+        end
+        local ok, got = pcall(o.get)
+        if ok and type(got) == "table" then
+            if IsWidget(got) then Walk(got, tally, 0)
+            else for _, f in pairs(got) do Walk(f, tally, 0) end end
+        end
+    end
+    return order, regions
+end
+
+-- The rest, split (issue #175): our frames by owner, fonts and textures, our code (the harness's
+-- measure), then anything else, so the parts always add up to the rest
+local OWNER_NAMES = {
+    ["card rows"] = "frames: card rows", ["card tabs"] = "frames: card tabs", ["the card"] = "frames: the card",
+    ["What's new card"] = "frames: What's new card", ["row menu"] = "frames: row menu",
+    ["settings page"] = "frames: settings page", ["others"] = "frames: others",
+}
+local function SplitRest(restKB, seen, counted)
+    local T = ns.T or function(s, ...) return select("#", ...) > 0 and string.format(s, ...) or s end
+    local owners, regions = WalkFrames(seen, counted)
+    local split, left = {}, restKB
+    local function Add(name, kb, count, note)
+        kb = math.max(0, math.min(kb, left))
+        left = left - kb
+        split[#split + 1] = { name = name, kb = kb, count = count, note = note }
+    end
+    for _, o in ipairs(owners) do
+        Add(T(OWNER_NAMES[o.name] or ("frames: " .. o.name)), o.kb, o.count, T("%d frames, an estimate", o.count))
+    end
+    Add(T("fonts and textures"), regions.kb, regions.count, T("%d fonts and textures, an estimate", regions.count))
+    Add(T("our code"), ns.MEM_CODE_KB or 0, nil, T("an estimate, from the tests"))
+    split[#split + 1] = { name = T("anything else"), kb = left }
+    table.sort(split, function(a, b) return a.kb > b.kb end)
+    return split
+end
+
 -- The split: { total = KB in all (the game's count), garbage = KB waiting to be cleaned up,
 -- parts = { { name, kb }, ... } largest first, ending with "the rest" (code, frames and what
--- no part names) }. clean = true lets the game clean up first, which is how the total and the
--- garbage are told apart.
-function ns.MemReport(clean)
+-- no part names), whose split lists our code, frames by owner, fonts and textures, and anything
+-- else }. clean = true lets the game clean up first, which is how the total and the garbage are
+-- told apart. counted (tests): a table that gets each frame the split counted, by owner.
+function ns.MemReport(clean, counted)
     local before = AddonKB()
     local after = before
     if clean and collectgarbage then
@@ -3431,6 +3527,7 @@ function ns.MemReport(clean)
     end
     Part("recipe data", ns.SEED)
     Part("translations", ns.Locale and ns.Locale.strings)
+    Part(ns.T and ns.T("what's new notes") or "what's new notes", ns.WHATS_NEW)
     local saved = type(OneMoreThingDB) == "table" and OneMoreThingDB or nil
     if saved then
         local keys = {}
@@ -3443,11 +3540,14 @@ function ns.MemReport(clean)
         local ok, value = pcall(c.get)
         if ok then Part("cache: " .. c.name, value) end
     end
-    seen = nil
     table.sort(parts, function(a, b) return a.kb > b.kb end)
     local named = 0
     for _, p in ipairs(parts) do named = named + p.kb end
-    if after then parts[#parts + 1] = { name = "the rest (code, frames, other)", kb = math.max(0, after - named), rest = true } end
+    if after then
+        local rest = math.max(0, after - named)
+        parts[#parts + 1] = { name = "the rest (code, frames, other)", kb = rest, rest = true, split = SplitRest(rest, seen, counted) }
+    end
+    seen = nil
     return { total = after, garbage = (before and after) and math.max(0, before - after) or nil, parts = parts }
 end
 
@@ -3461,6 +3561,9 @@ function ns.PrintMemory()
     end
     for _, p in ipairs(r.parts) do
         if p.kb >= 1 or p.rest then ns.Print("  " .. p.name .. ": " .. KB(p.kb)) end
+        for _, q in ipairs(p.split or {}) do
+            ns.Print("    " .. q.name .. ": " .. KB(q.kb) .. (q.note and (" (" .. q.note .. ")") or ""))
+        end
     end
     if collectgarbage then pcall(collectgarbage, "collect") end   -- (the measuring's own tables)
 end
