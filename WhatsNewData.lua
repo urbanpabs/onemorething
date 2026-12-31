@@ -6,6 +6,13 @@
 local ADDON, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.10.34", lines = {
+        "Right-click a row on the card for a short menu: Waypoint, Star and Hide, the same as the row's buttons, plus Link in chat, its Wowhead link to copy, and Show on map. Every button and click on the row works just as before. On a controller, set the Row menu key binding. Never in a fight. Turn it off with Row menu, in Interface. An idea from EasyFind (thanks, Paula).",
+        "After an update, the first time you log in, a small \"What's new in One More Thing\" card shows that version's changes, once for all your characters. It waits until you're out of a fight and done with the card or a vendor, and a new install gets the welcome instead. Skipped a few updates? \"and 2 earlier updates\" opens them. Turn it off with Update notes, in Help, where What's new opens it again any time. An idea from EasyFind (thanks, Paula).",
+        "Your own tab on the card now shows the face of the character you're playing, square, over your race's icon. Your other characters keep their race portraits. Skyborne characters keep their class icon for now. Once the game adds Skyborne race portraits, One More Thing is ready to use them, for High Order and Windshaper, and only after the game confirms the picture is there. Turn the face off with Your face, in Interface (thanks, Paula).",
+        "Rows now say the character level they need. A recipe that asks a higher level to learn says \"learn at level 15\" next to the skill it needs, or \"at level 15\" when the level is all it waits on, using the level the trainer's window showed you, at every trainer who teaches it. A pattern from a vendor says its level too. And when what a recipe makes asks a higher level to wear, \"new look\" adds \"wear at level 15\" (thanks, Paula).",
+        "New command, /omt mem: it prints how much memory One More Thing uses and where it goes (the recipe data, your saved settings, each thing it remembers to stay quick, and the rest), so the next update can make it smaller where it counts. It only measures: nothing else changes (thanks, Paula).",
+    } },
     { version = "0.10.33", lines = {
         "Food and potion recipes that give attack power, spell power or mana now say which of your characters they suit, by class, like \"attack power: good for Aeriis (rogue)\", and come first among that character's recipes. Food every class wants, like stamina and spirit, says nothing. Turn it off with Buff food, in Interface (thanks, Paula).",
         "Recipes sold where you stand that one of your other characters can learn with a little more skill now show on that character's tab, with the skill they need (\"learn at 50\") and the price, and the card's top line counts them. Before, they were folded away under Later, so Longjaw Mud Snapper for a cook at 3 was easy to miss. Recipes more than 100 points off, limited stock, soulbound recipes, drops and quests stay under Later. Turn it off with Buy ahead, in Alts (thanks, Paula).",
@@ -43,8 +50,5 @@ ns.WHATS_NEW = {
         "Fixed a stray global the card wrote every time it drew its tabs. Blizzard's own UI uses that name, so it could cause \"action blocked\" errors that looked like another addon's fault.",
         "Your bug report (/omt bug) now includes the game build and your class again, and characters remember their class.",
         "Vendors and trainers are now two settings, so you can hide trainer recipes and still see vendor ones (thanks, Antique_Hedgehog1780 on Reddit).",
-    } },
-    { version = "0.10.24", lines = {
-        "The X on the card now does what Later and Escape do: the card shrinks to the small round reminder. Right-click the reminder when you're done for this visit. With \"Keep a small reminder\" off, all three close the card (thanks, Paula).",
     } },
 }
