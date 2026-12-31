@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.10.36
+
 - **Feature icons** [icon: Interface\AddOns\OneMoreThing\Media\Icon]: Each box in What's new shows its feature's own icon. (thanks, Paula)
 
 ## v0.10.35
