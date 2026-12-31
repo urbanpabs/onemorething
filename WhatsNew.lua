@@ -19,7 +19,7 @@ ns.WhatsNew = W
 
 local WIDTH = 460
 local BODY_TOP = -64      -- where the lines start, under the title
-local BODY_MAX = 420      -- the most room the lines take; past it they scroll with the mouse wheel
+local BODY_MAX = 480      -- the most room the lines take; past it they scroll with the mouse wheel
 -- Each line is a box (issue #174, Paula: "I do like the way the visual breaks out the features"):
 -- the feature's icon, its title, its sentence, and "Show me" when it names a setting.
 local BOX_X, BOX_W = 12, WIDTH - 24
@@ -79,9 +79,9 @@ ns.MemFrames("What's new card", function() return frame end)   -- (issue #175, /
 local releases = {}     -- what it shows: the newest first, then the earlier ones
 local open = false      -- the earlier ones unfolded
 local offset = 1        -- the first item shown, when the lines scroll
-local jumpToMore = false   -- (just opened: scroll to the earlier updates when they don't all fit)
 local boxes, heads = {}, {}
 local shownBoxes = {}   -- (tests: the boxes on the card now, top to bottom)
+local shownItems = {}   -- (tests: every item on the card now: kind and version)
 
 local function Box(i)
     local b = boxes[i]
@@ -188,7 +188,6 @@ local function Build()
     frame.more:SetScript("OnClick", function()
         open = not open
         offset = 1
-        jumpToMore = open   -- opened and too long to fit: start at the earlier updates
         Layout()
         if ns.Gamepad then ns.Gamepad.Rescan() end
     end)
@@ -209,14 +208,14 @@ end
 local function Items()
     local items = {}
     local newest = releases[1]
-    for _, line in ipairs(newest.lines) do items[#items + 1] = { kind = "box", line = line } end
+    for _, line in ipairs(newest.lines) do items[#items + 1] = { kind = "box", line = line, version = newest.version } end
     local earlier = #releases - 1
     if earlier > 0 then
         items[#items + 1] = { kind = "more", count = earlier }
         if open then
             for i = 2, #releases do
-                items[#items + 1] = { kind = "head", text = T("Version %s", releases[i].version) }
-                for _, line in ipairs(releases[i].lines) do items[#items + 1] = { kind = "box", line = line } end
+                items[#items + 1] = { kind = "head", text = T("Version %s", releases[i].version), version = releases[i].version }
+                for _, line in ipairs(releases[i].lines) do items[#items + 1] = { kind = "box", line = line, version = releases[i].version } end
             end
         end
     end
@@ -231,7 +230,7 @@ function Layout()
     for _, b in ipairs(boxes) do b.bg:Hide(); b.icon:Hide(); b.title:Hide(); b.text:Hide(); b.show:Hide() end
     for _, h in ipairs(heads) do h:Hide() end
     frame.more:Hide()
-    shownBoxes = {}
+    shownBoxes, shownItems = {}, {}
 
     -- how tall each item is, with the room above it
     local items = Items()
@@ -279,12 +278,6 @@ function Layout()
             if room > BODY_MAX then last = i + 1; break end
         end
     end
-    if jumpToMore then
-        jumpToMore = false
-        if scrolls then
-            for i, it in ipairs(items) do if it.kind == "more" then offset = i end end
-        end
-    end
     offset = math.max(1, math.min(offset, last))
 
     local y, used = BODY_TOP, 0
@@ -292,6 +285,9 @@ function Layout()
         local it = items[i]
         local gap = (i > offset) and it.gap or 0
         if used + gap + it.h > BODY_MAX then break end
+        -- a version's heading never shows without a line under it (the picture review, Dec 31)
+        local nxt = items[i + 1]
+        if it.kind == "head" and not (nxt and used + gap + it.h + nxt.gap + nxt.h <= BODY_MAX) then break end
         y, used = y - gap, used + gap
         if it.kind == "box" then
             local b = it.box
@@ -326,7 +322,13 @@ function Layout()
             frame.more:Show()
         end
         y, used = y - it.h, used + it.h
+        shownItems[#shownItems + 1] = { kind = it.kind, version = it.version }
     end
+    -- the card's own "Version 0.10.34" only over that version's lines; scrolled past them, it
+    -- says these are earlier updates
+    local newestShown = false
+    for _, s in ipairs(shownItems) do if s.kind == "box" and s.version == releases[1].version then newestShown = true end end
+    frame.sub:SetText(newestShown and T("Version %s", releases[1].version) or T("Earlier updates"))
     frame.hint:SetText(T("Scroll for more"))
     frame.hint:SetShown(scrolls and offset < last)
     local body = scrolls and BODY_MAX or used
@@ -335,7 +337,7 @@ end
 
 local function Show(list)
     if not frame then Build() end
-    releases, open, offset, jumpToMore = list, false, 1, false
+    releases, open, offset = list, false, 1
     frame:Show()
     Layout()
 end
@@ -438,3 +440,5 @@ end)
 
 function W._Frame() return frame end   -- (tests)
 function W._Boxes() return shownBoxes end
+function W._Shown() return shownItems end
+function W._Releases() return releases end

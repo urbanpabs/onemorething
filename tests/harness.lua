@@ -8305,14 +8305,45 @@ do
   for _, b in ipairs(boxes) do if Shown(b.show) then withShow[#withShow + 1] = b.title:GetText() end end
   assert(table.concat(withShow, ", ") == "Row menu, What's new, Your face", "Show me where a line names a setting: " .. table.concat(withShow, ", "))
   Fits("v0.10.34")
-  -- opening the earlier updates when they don't all fit starts at them: the heading and its
-  -- first line show, not a heading left alone over an empty space (the picture review, Dec 31)
+  -- the heading rule (the picture review, Dec 31): no version heading on screen without a line
+  -- under it (not the card's own "Version 0.10.34" over earlier updates, not "Version 0.10.32"
+  -- alone at the bottom), at every scroll position, folded and opened. Opening the earlier
+  -- updates keeps this version's boxes in view.
+  local function HeadingRule(where)
+    local shown = assert(W._Shown and W._Shown(), "the card lists what it shows (W._Shown)")
+    for i, it in ipairs(shown) do
+      if it.kind == "head" then
+        local nxt = shown[i + 1]
+        assert(nxt and nxt.kind == "box" and nxt.version == it.version,
+          where .. ": the heading for " .. it.version .. " has a line under it")
+      end
+    end
+    local sub, newest = Win().sub:GetText(), ns.WHATS_NEW and W._Releases()[1].version
+    if sub == ns.T("Version %s", newest) then
+      local any = false
+      for _, it in ipairs(shown) do if it.kind == "box" and it.version == newest then any = true end end
+      assert(any, where .. ": the card says " .. sub .. " with none of its lines under it")
+    end
+  end
+  local function EveryScroll(where)
+    for _ = 1, 200 do Win()._scripts.OnMouseWheel(Win(), 1) end
+    HeadingRule(where .. ", top")
+    for step = 1, 200 do
+      Win()._scripts.OnMouseWheel(Win(), -1)
+      HeadingRule(where .. ", scrolled " .. step)
+      Fits(where .. ", scrolled " .. step)
+    end
+    for _ = 1, 200 do Win()._scripts.OnMouseWheel(Win(), 1) end
+  end
+  EveryScroll("v0.10.34, folded")
   Win().more._scripts.OnClick(Win().more)
-  local firstOld = ns.WHATS_NEW[2].lines[1]
-  firstOld = type(firstOld) == "table" and firstOld.text or firstOld
-  local sawOld = false
-  for _, b in ipairs(W._Boxes()) do if b.text:GetText() == firstOld then sawOld = true end end
-  assert(sawOld, "opened: the first earlier line shows at once")
+  local stay = 0
+  for _, b in ipairs(W._Boxes()) do
+    for _, l in ipairs(ns.WHATS_NEW[1].lines) do if type(l) == "table" and b.text:GetText() == l.text then stay = stay + 1 end end
+  end
+  assert(stay == #ns.WHATS_NEW[1].lines, "opened: this version's boxes stay in view: " .. stay)
+  HeadingRule("v0.10.34, just opened")
+  EveryScroll("v0.10.34, opened")
   Fits("v0.10.34, earlier opened")
   Win().close._scripts.OnClick(Win().close)
 

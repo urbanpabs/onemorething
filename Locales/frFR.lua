@@ -260,6 +260,7 @@ ns.Locale.Register("frFR", {
     ["Scroll for more"] = "Faites défiler pour la suite",
     ["What's new"] = "Nouveautés",
     ["What's new after an update"] = "Nouveautés après une mise à jour",
+    ["Earlier updates"] = "Mises à jour précédentes",
     ["Show me"] = "Montre-moi",
     ["After an update, the first time you log in: a short list of what changed in that version. Once per version, never in a fight."] = "Après une mise à jour, à la première connexion : une courte liste de ce qui a changé dans cette version. Une fois par version, jamais en combat.",
     ["Update notes"] = "Notes de version",
