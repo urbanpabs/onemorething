@@ -80,6 +80,7 @@ event:MAIL_FAILED	none
 event:MAIL_INBOX_UPDATE	none
 event:MAIL_SEND_SUCCESS	none
 event:MAIL_SHOW	none
+event:MERCHANT_CLOSED	none
 event:MERCHANT_SHOW	none
 event:MERCHANT_UPDATE	none
 event:OWNED_AUCTIONS_UPDATED	none
@@ -90,6 +91,7 @@ event:PLAYER_REGEN_ENABLED	none
 event:SKILL_LINES_CHANGED	none
 event:TRADE_SKILL_LIST_UPDATE	none
 event:TRADE_SKILL_SHOW	none
+event:TRAINER_CLOSED	none
 event:TRAINER_SHOW	none
 event:TRAINER_UPDATE	none
 event:TRANSMOG_COLLECTION_UPDATED	none

@@ -33,5 +33,7 @@ Gamepad.lua
 Report.lua
 Options.lua
 Welcome.lua
+WhatsNewData.lua
+WhatsNew.lua
 Collections.lua
 Looks.lua

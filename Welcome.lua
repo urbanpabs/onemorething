@@ -206,6 +206,10 @@ function ns.RefreshWelcome()
     frame:SetHeight(-y + 46)
 end
 
+-- Is the welcome up? (What's new waits until it isn't, issue #166)
+function ns.WelcomeShown() return frame ~= nil and frame:IsShown() or false end
+function ns._WelcomeFrame() return frame end   -- (tests)
+
 function ns.ShowWelcome()
     if not frame then Build() end
     ns.DetectKnown()
