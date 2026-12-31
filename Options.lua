@@ -247,6 +247,83 @@ ns.SETTINGS_SECTIONS = SECTIONS
 local section = "popups"
 
 ---------------------------------------------------------------------------
+-- Short words a player already knows, and a game icon (issue #103). The longer words are
+-- each switch's tooltip.
+local SHORT = {
+    { "autoShow", "On arrival", "INV_Misc_Map_01" },
+    { "hideInCombat", "Hide in combat", "Ability_DualWield" },
+    { "autoShowSoon", "Upcoming recipes", "INV_Misc_PocketWatch_01" },
+    { "autoShowGray", "Grays too", "INV_Scroll_03" },
+    { "keepPill", "Minimize on close", "INV_Misc_Note_02" },
+    { "minimap", "Minimap button", "INV_Misc_Spyglass_01" },
+    { "chatNotes", "Chat notes", "INV_Letter_15" },
+    { "lookNew", "Transmog: new looks", "INV_Chest_Cloth_21" },
+    { "lookSell", "Transmog: before selling", "INV_Misc_Coin_03" },
+    { "openAll", "Show all", "INV_Scroll_02" },
+    { "vendors", "Vendors", "INV_Misc_Coin_01" },
+    { "trainers", "Trainers", "INV_Misc_Book_09" },
+    { "drops", "Mob drops", "INV_Misc_Bag_10" },
+    { "zoneDrops", "Zone-wide drops", "INV_Misc_Map02" },
+    { "ranks", "Next rank", "INV_Scroll_04" },
+    { "only", "Limited supply", "INV_Misc_Gem_Pearl_04" },
+    { "showSoon", "Coming soon", "INV_Misc_PocketWatch_02" },
+    { "showLow", "Gray recipes", "INV_Scroll_03" },
+    { "alts", "Alts", "INV_Misc_GroupNeedMore" },
+    { "buyAhead", "Buy ahead", "INV_Misc_Coin_01" },
+    { "forNew", "New character", "Spell_ChargePositive" },
+    { "margin", "Flip profit", "INV_Misc_Coin_02" },
+    { "forSale", "Worth selling", "INV_Misc_Bag_11" },
+    { "resaleCheck", "Price check", "INV_Misc_Spyglass_02" },
+    { "resaleProven", "Proven sellers", "Spell_Holy_SealOfWisdom" },
+    { "cardTabs", "Tabs", "INV_Misc_Note_04" },
+    { "compact", "Compact", "INV_Misc_Bag_08" },
+    { "style", "Gold trim", "INV_Misc_Gem_Diamond_01" },
+    { "collection", "Collection bars", "INV_Misc_Book_08" },
+    { "makes", "Crafted item", "INV_Misc_Food_15" },
+    { "compare", "Compare gear", "INV_Chest_Cloth_17" },
+    { "foodFor", "Buff food", "INV_Misc_Food_15" },
+    { "liveFace", "Your face", "Achievement_Character_Human_Female" },
+    { "rowMenu", "Row menu", "INV_Misc_Note_02" },
+    { "uncollected", "Unlearned", "INV_Misc_Book_11" },
+    { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
+    { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },
+    { "english", "English", "INV_Letter_01" },
+    { "sound", "Sound", "INV_Misc_Bell_01" },
+    { "soundPinned", "Favorites only", "Spell_ChargePositive" },
+    { "whatsNew", "Update notes", "INV_Scroll_05" },
+}
+
+-- The setting a line of text names, by its short words as the game shows them (issue #174:
+-- What's new's "Show me"): whole words only, the longest name first, the title before the
+-- sentence. Returns { key, name, icon, section }, or nil.
+local function Named(text, name)
+    local from = 1
+    while true do
+        local a, b = text:find(name, from, true)
+        if not a then return false end
+        local before, after = text:sub(a - 1, a - 1), text:sub(b + 1, b + 1)
+        if not before:match("[%w']") and not after:match("[%w']") then return true end
+        from = a + 1
+    end
+end
+function ns.SettingFor(title, text)
+    for _, where in ipairs({ title or "", text or "" }) do
+        local best
+        for _, d in ipairs(SHORT) do
+            if (not best or #d[2] > #best[2]) and Named(where, d[2]) then best = d end
+        end
+        if best then
+            local section
+            for _, def in ipairs(SECTIONS) do
+                for _, c in ipairs(def.controls) do if c == best[1] then section = def.key end end
+            end
+            return { key = best[1], name = best[2], icon = "Interface\\Icons\\" .. best[3], section = section }
+        end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
 -- The page
 ---------------------------------------------------------------------------
 
@@ -626,52 +703,6 @@ local function BuildPanel()
     controls.credits2:SetText(ns.CREDITS2)
     controls.credits2.gap = 4
 
-    ---------------------------------------------------------------------------
-    -- Short words a player already knows, and a game icon (issue #103). The longer words are
-    -- each switch's tooltip.
-    local SHORT = {
-        { "autoShow", "On arrival", "INV_Misc_Map_01" },
-        { "hideInCombat", "Hide in combat", "Ability_DualWield" },
-        { "autoShowSoon", "Upcoming recipes", "INV_Misc_PocketWatch_01" },
-        { "autoShowGray", "Grays too", "INV_Scroll_03" },
-        { "keepPill", "Minimize on close", "INV_Misc_Note_02" },
-        { "minimap", "Minimap button", "INV_Misc_Spyglass_01" },
-        { "chatNotes", "Chat notes", "INV_Letter_15" },
-        { "lookNew", "Transmog: new looks", "INV_Chest_Cloth_21" },
-        { "lookSell", "Transmog: before selling", "INV_Misc_Coin_03" },
-        { "openAll", "Show all", "INV_Scroll_02" },
-        { "vendors", "Vendors", "INV_Misc_Coin_01" },
-        { "trainers", "Trainers", "INV_Misc_Book_09" },
-        { "drops", "Mob drops", "INV_Misc_Bag_10" },
-        { "zoneDrops", "Zone-wide drops", "INV_Misc_Map02" },
-        { "ranks", "Next rank", "INV_Scroll_04" },
-        { "only", "Limited supply", "INV_Misc_Gem_Pearl_04" },
-        { "showSoon", "Coming soon", "INV_Misc_PocketWatch_02" },
-        { "showLow", "Gray recipes", "INV_Scroll_03" },
-        { "alts", "Alts", "INV_Misc_GroupNeedMore" },
-        { "buyAhead", "Buy ahead", "INV_Misc_Coin_01" },
-        { "forNew", "New character", "Spell_ChargePositive" },
-        { "margin", "Flip profit", "INV_Misc_Coin_02" },
-        { "forSale", "Worth selling", "INV_Misc_Bag_11" },
-        { "resaleCheck", "Price check", "INV_Misc_Spyglass_02" },
-        { "resaleProven", "Proven sellers", "Spell_Holy_SealOfWisdom" },
-        { "cardTabs", "Tabs", "INV_Misc_Note_04" },
-        { "compact", "Compact", "INV_Misc_Bag_08" },
-        { "style", "Gold trim", "INV_Misc_Gem_Diamond_01" },
-        { "collection", "Collection bars", "INV_Misc_Book_08" },
-        { "makes", "Crafted item", "INV_Misc_Food_15" },
-        { "compare", "Compare gear", "INV_Chest_Cloth_17" },
-        { "foodFor", "Buff food", "INV_Misc_Food_15" },
-        { "liveFace", "Your face", "Achievement_Character_Human_Female" },
-        { "rowMenu", "Row menu", "INV_Misc_Note_02" },
-        { "uncollected", "Unlearned", "INV_Misc_Book_11" },
-        { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
-        { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },
-        { "english", "English", "INV_Letter_01" },
-        { "sound", "Sound", "INV_Misc_Bell_01" },
-        { "soundPinned", "Favorites only", "Spell_ChargePositive" },
-        { "whatsNew", "Update notes", "INV_Scroll_05" },
-    }
     for _, d in ipairs(SHORT) do Dress(controls[d[1]], d[2], d[3]) end
     ns.SettingsLayout.SHORT = SHORT
     -- the number settings: short words too

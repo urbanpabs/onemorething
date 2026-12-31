@@ -8,6 +8,8 @@
 -- Not on a new install: the welcome covers that. Skipped a few versions: the newest, then
 -- "and 2 earlier updates", which opens them. Setting whatsNew (Help); Help's "What's new"
 -- button opens it any time. (The idea is EasyFind's; this is our own code.)
+-- Each line is a box (issue #174): the feature's icon, a short title, one sentence, and "Show
+-- me" when it names a setting (ns.SettingFor, Options.lua), which opens the settings there.
 
 local ADDON, ns = ...
 local T = ns.T
@@ -17,9 +19,16 @@ ns.WhatsNew = W
 
 local WIDTH = 460
 local BODY_TOP = -64      -- where the lines start, under the title
-local BODY_MAX = 420      -- the most room the lines take; past it they scroll with the mouse wheel
-local TEXT_X = 30         -- each line's words, after its bullet
-local TEXT_W = WIDTH - TEXT_X - 18
+local BODY_MAX = 480      -- the most room the lines take; past it they scroll with the mouse wheel
+-- Each line is a box (issue #174, Paula: "I do like the way the visual breaks out the features"):
+-- the feature's icon, its title, its sentence, and "Show me" when it names a setting.
+local BOX_X, BOX_W = 12, WIDTH - 24
+local PAD, ICON_SIZE = 8, 28
+local TEXT_X = BOX_X + PAD + ICON_SIZE + 10           -- the title and sentence, after the icon
+local TEXT_W = BOX_X + BOX_W - PAD - TEXT_X
+local SHOW_W, SHOW_H = 84, 20                          -- "Show me"
+local TEXT_W_SHOW = TEXT_W - SHOW_W - 8                -- the words beside it
+local TEXT_W_MORE = WIDTH - 16 - 18
 local RETRY = 5           -- seconds between tries while it waits
 
 ---------------------------------------------------------------------------
@@ -70,20 +79,44 @@ ns.MemFrames("What's new card", function() return frame end)   -- (issue #175, /
 local releases = {}     -- what it shows: the newest first, then the earlier ones
 local open = false      -- the earlier ones unfolded
 local offset = 1        -- the first item shown, when the lines scroll
-local lines, heads = {}, {}
+local boxes, heads = {}, {}
+local shownBoxes = {}   -- (tests: the boxes on the card now, top to bottom)
+local shownItems = {}   -- (tests: every item on the card now: kind and version)
 
-local function Line(i)
-    local l = lines[i]
-    if l then return l end
-    l = {}
-    l.bullet = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    l.bullet:SetText("\226\128\162")   -- (a bullet)
-    l.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    l.text:SetJustifyH("LEFT")
-    l.text:SetWidth(TEXT_W)
-    l.text:SetWordWrap(true)
-    lines[i] = l
-    return l
+local function Box(i)
+    local b = boxes[i]
+    if b then return b end
+    b = {}
+    b.bg = frame:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetColorTexture(1, 1, 1, 0.06)
+    b.icon = frame:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(ICON_SIZE, ICON_SIZE)
+    b.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.title:SetJustifyH("LEFT")
+    b.title:SetWordWrap(false)
+    b.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.text:SetJustifyH("LEFT")
+    b.text:SetWordWrap(true)
+    b.show = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    b.show:SetSize(SHOW_W, SHOW_H)
+    b.show:SetScript("OnClick", function()
+        ns.Guard("what's new", function()
+            local setting = b.setting
+            frame:Hide()   -- out of the settings' way
+            if setting and ns.OpenSettings then ns.OpenSettings(setting.section) end
+        end)
+    end)
+    boxes[i] = b
+    return b
+end
+
+-- The setting a line names, for its icon and "Show me" (nil when it names none, or the settings
+-- can't say)
+local function SettingOf(title, text)
+    if type(ns.SettingFor) ~= "function" then return nil end
+    local ok, s = pcall(ns.SettingFor, title, text)
+    if ok and type(s) == "table" and s.section then return s end
+    return nil
 end
 
 local function Head(i)
@@ -148,7 +181,7 @@ local function Build()
 
     -- "+ and 2 earlier updates": click to open them, again to fold them
     frame.more = CreateFrame("Button", nil, frame)
-    frame.more:SetSize(TEXT_W, 20)
+    frame.more:SetSize(TEXT_W_MORE, 20)
     frame.more.text = frame.more:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.more.text:SetPoint("LEFT", 0, 0)
     frame.more.text:SetJustifyH("LEFT")
@@ -175,14 +208,14 @@ end
 local function Items()
     local items = {}
     local newest = releases[1]
-    for _, text in ipairs(newest.lines) do items[#items + 1] = { kind = "line", text = text } end
+    for _, line in ipairs(newest.lines) do items[#items + 1] = { kind = "box", line = line, version = newest.version } end
     local earlier = #releases - 1
     if earlier > 0 then
         items[#items + 1] = { kind = "more", count = earlier }
         if open then
             for i = 2, #releases do
-                items[#items + 1] = { kind = "head", text = T("Version %s", releases[i].version) }
-                for _, text in ipairs(releases[i].lines) do items[#items + 1] = { kind = "line", text = text } end
+                items[#items + 1] = { kind = "head", text = T("Version %s", releases[i].version), version = releases[i].version }
+                for _, line in ipairs(releases[i].lines) do items[#items + 1] = { kind = "box", line = line, version = releases[i].version } end
             end
         end
     end
@@ -194,19 +227,34 @@ function Layout()
     frame.title:SetText(T("What's new in One More Thing"))
     frame.sub:SetText(T("Version %s", releases[1].version))
     frame.gotIt:SetText(T("Got it"))
-    for _, l in ipairs(lines) do l.bullet:Hide(); l.text:Hide() end
+    for _, b in ipairs(boxes) do b.bg:Hide(); b.icon:Hide(); b.title:Hide(); b.text:Hide(); b.show:Hide() end
     for _, h in ipairs(heads) do h:Hide() end
     frame.more:Hide()
+    shownBoxes, shownItems = {}, {}
 
     -- how tall each item is, with the room above it
     local items = Items()
-    local nLine, nHead = 0, 0
+    local nBox, nHead = 0, 0
     for _, it in ipairs(items) do
-        if it.kind == "line" then
-            nLine = nLine + 1
-            it.line = Line(nLine)
-            it.line.text:SetText(it.text)
-            it.h, it.gap = math.max(12, it.line.text:GetStringHeight()), 6
+        if it.kind == "box" then
+            nBox = nBox + 1
+            local b = Box(nBox)
+            it.box = b
+            -- a line from v0.10.34 on is a title and a sentence; older ones are one long line
+            local title = type(it.line) == "table" and it.line.title or nil
+            local text = type(it.line) == "table" and it.line.text or tostring(it.line)
+            b.setting = SettingOf(title, text)
+            b.icon:SetTexture(b.setting and b.setting.icon or ns.ICON)
+            b.title:SetText(title or "")
+            b.show:SetText(T("Show me"))
+            local w = b.setting and TEXT_W_SHOW or TEXT_W
+            b.title:SetWidth(w)
+            b.text:SetWidth(w)
+            b.text:SetText(text)
+            local th = title and (b.title:GetStringHeight() + 3) or 0
+            b.titleH = th
+            local inner = math.max(ICON_SIZE, th + math.max(12, b.text:GetStringHeight()), b.setting and SHOW_H or 0)
+            it.h, it.gap = inner + 2 * PAD, 6
         elseif it.kind == "head" then
             nHead = nHead + 1
             it.fs = Head(nHead)
@@ -237,14 +285,33 @@ function Layout()
         local it = items[i]
         local gap = (i > offset) and it.gap or 0
         if used + gap + it.h > BODY_MAX then break end
+        -- a version's heading never shows without a line under it (the picture review, Dec 31)
+        local nxt = items[i + 1]
+        if it.kind == "head" and not (nxt and used + gap + it.h + nxt.gap + nxt.h <= BODY_MAX) then break end
         y, used = y - gap, used + gap
-        if it.kind == "line" then
-            it.line.bullet:ClearAllPoints()
-            it.line.bullet:SetPoint("TOPLEFT", 18, y)
-            it.line.bullet:Show()
-            it.line.text:ClearAllPoints()
-            it.line.text:SetPoint("TOPLEFT", TEXT_X, y)
-            it.line.text:Show()
+        if it.kind == "box" then
+            local b = it.box
+            b.bg:ClearAllPoints()
+            b.bg:SetPoint("TOPLEFT", BOX_X, y)
+            b.bg:SetSize(BOX_W, it.h)
+            b.bg:Show()
+            b.icon:ClearAllPoints()
+            b.icon:SetPoint("TOPLEFT", BOX_X + PAD, y - PAD)
+            b.icon:Show()
+            if b.titleH > 0 then
+                b.title:ClearAllPoints()
+                b.title:SetPoint("TOPLEFT", TEXT_X, y - PAD)
+                b.title:Show()
+            end
+            b.text:ClearAllPoints()
+            b.text:SetPoint("TOPLEFT", TEXT_X, y - PAD - b.titleH)
+            b.text:Show()
+            if b.setting then
+                b.show:ClearAllPoints()
+                b.show:SetPoint("TOPLEFT", BOX_X + BOX_W - PAD - SHOW_W, y - math.floor((it.h - SHOW_H) / 2))
+                b.show:Show()
+            end
+            shownBoxes[#shownBoxes + 1] = b
         elseif it.kind == "head" then
             it.fs:ClearAllPoints()
             it.fs:SetPoint("TOPLEFT", 16, y)
@@ -255,7 +322,13 @@ function Layout()
             frame.more:Show()
         end
         y, used = y - it.h, used + it.h
+        shownItems[#shownItems + 1] = { kind = it.kind, version = it.version }
     end
+    -- the card's own "Version 0.10.34" only over that version's lines; scrolled past them, it
+    -- says these are earlier updates
+    local newestShown = false
+    for _, s in ipairs(shownItems) do if s.kind == "box" and s.version == releases[1].version then newestShown = true end end
+    frame.sub:SetText(newestShown and T("Version %s", releases[1].version) or T("Earlier updates"))
     frame.hint:SetText(T("Scroll for more"))
     frame.hint:SetShown(scrolls and offset < last)
     local body = scrolls and BODY_MAX or used
@@ -366,3 +439,6 @@ events:SetScript("OnEvent", function(_, event)
 end)
 
 function W._Frame() return frame end   -- (tests)
+function W._Boxes() return shownBoxes end
+function W._Shown() return shownItems end
+function W._Releases() return releases end

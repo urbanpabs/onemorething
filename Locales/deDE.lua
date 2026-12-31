@@ -260,6 +260,8 @@ ns.Locale.Register("deDE", {
     ["Scroll for more"] = "Scrollen für mehr",
     ["What's new"] = "Neuigkeiten",
     ["What's new after an update"] = "Neuigkeiten nach einem Update",
+    ["Earlier updates"] = "Frühere Updates",
+    ["Show me"] = "Zeig es mir",
     ["After an update, the first time you log in: a short list of what changed in that version. Once per version, never in a fight."] = "Nach einem Update, beim ersten Einloggen: eine kurze Liste, was sich in dieser Version geändert hat. Einmal pro Version, nie im Kampf.",
     ["Update notes"] = "Update-Notizen",
     ["frames: card rows"] = "Fenster: Kartenzeilen",
