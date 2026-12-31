@@ -607,6 +607,27 @@ local function PostingShots(ns, write)
       end
     end
   end
+  -- What's new (issue #166): its own small card, from the built-in changelog lines, opened from
+  -- Help as a player would; then its earlier updates opened
+  if ns.WhatsNew then
+    ns.db.cardStyle = "modern"; ns.RestyleAll()
+    ns.WhatsNew.Open()
+    local f = ns.WhatsNew._Frame()
+    local function WShot(suffix)
+      local d = R.Dump(f)
+      d.name, d.key, d.whatsNew = "whats-new" .. suffix, "whats-new", true
+      d.caption = "After an update, the first time you log in: what's new in that version, once. Skipped a few? Open the earlier ones."
+      d.match = { "What's new" }
+      for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = d.name .. ": " .. p end
+      for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = d.name .. ": " .. p end
+      shots[#shots + 1] = d
+      if write then Write("new-whats-new" .. suffix, d) end
+    end
+    WShot("")
+    f.more:GetScript("OnClick")(f.more)
+    WShot("-open")
+    f:Hide()
+  end
   ns.HideAll()
   c:SetWidth(saved.w)
   ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
@@ -642,6 +663,12 @@ function R.Test(ns)
   end
   assert(byName["tooltips"].tooltips[1].lines[2].text:find("Reagents", 1, true), "reagents on the recipe's tooltip")
   assert(byName["compact-compact"] and byName["compact-compact-open"] and byName["compact"].style == "forever", "compact next to full, Forever style")
+  -- What's new (issue #166): its title, then more of it once the earlier updates are open
+  local function Texts(dd) local n = 0 for _, r in ipairs(dd.regions) do if r.kind == "text" then n = n + 1 end end return n end
+  local wn, wo = assert(byName["whats-new"], "the What's new state"), assert(byName["whats-new-open"], "and opened")
+  local titled
+  for _, r in ipairs(wn.regions) do if r.kind == "text" and r.text == ns.T("What's new in One More Thing") then titled = true end end
+  assert(titled and Texts(wo) > Texts(wn), "What's new: its title, and the earlier updates open")
   -- a dump of a state that is drawn wrong fails the check (a line moved past the edge)
   local bad = R.Dump(ns._CardFrame())
   bad.regions[#bad.regions + 1] = { kind = "text", text = "past the edge", font = "FRIZQT__.TTF", size = 12, lines = 1, width = 80,

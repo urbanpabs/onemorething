@@ -2229,6 +2229,9 @@ function ns.Expand()
     StartCollapseTimer()
 end
 
+-- Is the card up? (What's new waits until it isn't, issue #166)
+function ns.CardShown() return card ~= nil and card:IsShown() or false end
+
 function ns.HideAll()
     if ns.RowMenu then ns.RowMenu.Close() end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
