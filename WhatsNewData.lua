@@ -8,6 +8,9 @@
 local ADDON, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.10.36", lines = {
+        { title = "Feature icons", text = "Each box in What's new shows its feature's own icon.", icon = "Interface\\AddOns\\OneMoreThing\\Media\\Icon" },
+    } },
     { version = "0.10.35", lines = {
         { title = "What's new", text = "Each change is a short box, and Show me opens its setting.", icon = "Interface\\AddOns\\OneMoreThing\\Media\\Icon" },
         { title = "/omt mem", text = "Now splits the rest into our code, frames by owner, and fonts and textures.", icon = "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold" },
@@ -49,8 +52,5 @@ ns.WHATS_NEW = {
     } },
     { version = "0.10.27", lines = {
         "The settings' switches are rounder and in WoW Forever's colors: gold when on, dark leather when off, with a parchment knob.",
-    } },
-    { version = "0.10.26", lines = {
-        "A new look for the settings: every choice is a switch with a game icon and one to three words, and the details are in its tooltip. Sound has its own section, and the sections now read Alerts, Recipes, Alts, Auctions, Interface, Sound and Help. The card's Selling tab is now Auctions, to match.",
     } },
 }
