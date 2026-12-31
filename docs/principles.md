@@ -50,6 +50,7 @@ Numbered after the rest so the numbers above, which other files cite, stay the s
 
 ## Where AGENTS.md's rules land
 
-Every rule in AGENTS.md is either one of the principles above or a how-to that serves them.
-- Principles: Why it exists (1); Working with Paula (15, 16, 20 to 24); The row menu (25); The changelog format (26); Test the idea first (27); Do one thing well (7); We are not a data source (8); Data sources, best first and What players saw (9); Two witnesses and Built-in data is a guess (5); Learning from other addons (11, 12); Game client data (14); Rules: Blackthornes (10), taint (18), words (19); Only call what Forever has and Blizzard's API changes (17).
+Every rule in AGENTS.md is either one of the principles above or a how-to that serves them. Rules that only repeated a principle now live here alone; AGENTS.md's retired ones are in [agents-retired.md](agents-retired.md) (Dec 31, issue #181).
+- Principles: Why it exists (1); Working with Paula (20, 21, 23); The row menu (25); The changelog format (26); Test the idea first (27); Data sources, best first and What players saw (9); Two witnesses and Built-in data is a guess (5); Rules: Blackthornes (10), taint (18), words (19); Only call what Forever has and Blizzard's API changes (17).
+- Only here now: Every issue becomes a test (15), Fix the class (16), Be rational (22), Iterate forward (24), Do one thing well (7), We are not a data source (8), Learning from other addons (11, 12), Game client data (14).
 - How-to, staying in AGENTS.md: Layout, how issues drive the work (hold label, GitHub as the one inbox, CurseForge comments, timing, test builds), Shipping, the test harness and its sweeps, the data build and audit, recipe tooltips, resale checks, settings sections, the tabbed card, zone borders, ranks, pictures, the CurseForge page, releases and the factory log.
