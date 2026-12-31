@@ -4,6 +4,7 @@
 
 - **What's new:** Each change is a short box, and Show me opens its setting. (thanks, Paula)
 - **/omt mem:** Now splits the rest into our code, frames by owner, and fonts and textures. (thanks, Paula)
+- **Every profession shows:** First Aid and others show before you open their window, saying you may know them already. (thanks, Paula)
 
 ## v0.10.34
 
