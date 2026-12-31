@@ -8698,6 +8698,125 @@ do
   print("ISSUE 182 ARRIVING AT A TRAINER, AS A PLAYER READS IT, PASSED")
 end
 
+-- ISSUE 188 (Paula, Dec 31): each What's new box shows its feature's own icon. A changelog line
+-- names it: `- **Title** [icon: Interface\Icons\Name]: sentence.`; tools/make_whatsnew.lua
+-- carries it into the data. The icon must be in data/icons.txt, the icons checked against the
+-- game's own art (python3 tools/make_icons.py), never a guess; a line with none shows its
+-- setting's icon, else the pin. Every icon the addon's own code names is in the list too.
+do
+  local W = assert(ns.WhatsNew, "What's new")
+  local db = ns.db
+  local Make, Check, Known = assert(loadfile(ROOT .. "tools/make_whatsnew.lua"))("--module")
+  assert(type(Known) == "function", "ISSUE 188: tools/make_whatsnew.lua reads the known icon list (its third module value)")
+  local function read(path) return assert(io.open(ROOT .. path), path):read("*a") end
+  local listText = read("data/icons.txt")
+  local known = Known(listText)
+  assert(listText:find("Gethe/wow-ui-textures", 1, true) and listText:find("python3 tools/make_icons.py", 1, true),
+    "ISSUE 188: data/icons.txt names the art it was checked against and how to rebuild it")
+  local changelog = read("CHANGELOG.md")
+  local BANDAGE = "Interface\\Icons\\INV_Misc_Bandage_15"
+
+  -- 1. the line names an icon; the data carries it; no icon, no field
+  local log = "## Unreleased\n\n## v0.10.36\n\n- **First Aid** [icon: " .. BANDAGE .. "]: Bandages show. (thanks, Paula)\n"
+    .. "- **Short name** [icon: INV_Misc_Bandage_15]: A bare name is an icon too.\n"
+    .. "- **No icon:** This one has none.\n"
+  local fake = {}
+  assert(loadstring(Make(log)))("OneMoreThing", fake)
+  local lines = fake.WHATS_NEW[1].lines
+  assert(lines[1].title == "First Aid" and lines[1].text == "Bandages show." and lines[1].icon == BANDAGE,
+    "ISSUE 188: a named icon reaches the data, and the title and sentence stay clean: " .. tostring(lines[1].title) .. " / " .. tostring(lines[1].icon))
+  assert(lines[2].icon == BANDAGE, "ISSUE 188: a bare name means Interface\\Icons: " .. tostring(lines[2].icon))
+  assert(lines[3].title == "No icon" and lines[3].icon == nil, "ISSUE 188: a line with no icon has none")
+
+  -- 2. the check: a known icon passes, an unknown one fails by name with how to fix it
+  assert(#Check(log, known) == 0, "ISSUE 188: known icons pass:\n" .. table.concat(Check(log, known), "\n"))
+  local bad = Check("## Unreleased\n\n- **Guess** [icon: Interface\\Icons\\INV_Not_A_Real_Icon]: A guessed icon.\n", known)
+  assert(#bad == 1 and bad[1]:find("INV_Not_A_Real_Icon", 1, true) and bad[1]:find("data/icons.txt", 1, true)
+    and bad[1]:find("python3 tools/make_icons.py", 1, true), "ISSUE 188: an unknown icon fails the suite, by name: " .. table.concat(bad, "\n"))
+  assert(#Check("## Unreleased\n\n- **Case** [icon: interface\\icons\\inv_misc_bandage_15]: Case doesn't matter.\n", known) == 0,
+    "ISSUE 188: the game's paths ignore case")
+  -- the real changelog: every icon it names is known
+  local p = Check(changelog, known)
+  assert(#p == 0, "ISSUE 188: CHANGELOG.md's icons are all known:\n" .. table.concat(p, "\n"))
+
+  -- 3. every icon the addon's code names is known (the class: a guessed path anywhere)
+  local missing = {}
+  for _, file in ipairs({ "Card.lua", "Core.lua", "Options.lua", "Welcome.lua", "WhatsNew.lua", "Looks.lua", "Collections.lua",
+      "Calm.lua", "Gamepad.lua", "Report.lua" }) do
+    local f = io.open(ROOT .. file)
+    if f then
+      local text = f:read("*a"); f:close()
+      for name in text:gmatch("Interface\\\\+Icons\\\\+([%w_]+)") do
+        if not name:match("_$") and not known[("interface\\icons\\" .. name):lower()] then missing[#missing + 1] = file .. ": " .. name end
+      end
+      if file == "Options.lua" then
+        for name in text:gmatch('{ "%w+", "[^"]*", "([%w_]+)" }') do
+          if not known[("interface\\icons\\" .. name):lower()] then missing[#missing + 1] = "Options.lua short words: " .. name end
+        end
+      end
+    end
+  end
+  assert(#missing == 0, "ISSUE 188: icons the addon names that aren't in data/icons.txt (check them with python3 tools/make_icons.py):\n"
+    .. table.concat(missing, "\n"))
+  assert(known[ns.ICON:lower()], "ISSUE 188: the pin is a known icon")
+
+  -- 4. the card: the named icon shows; none named, the setting's; neither, the pin
+  local saved = { meta = C_AddOns, seen = db.whatsNewSeen, on = db.whatsNew, onboarded = db.onboarded, data = ns.WHATS_NEW }
+  C_AddOns = { GetAddOnMetadata = function(name, field) if name == "OneMoreThing" and field == "Version" then return "0.10.36" end end }
+  db.onboarded, db.whatsNew = true, true
+  ns.HideAll()
+  ns.WHATS_NEW = { { version = "0.10.36", lines = {
+    { title = "First Aid", text = "Bandages show.", icon = BANDAGE },
+    { title = "Row menu", text = "Right-click a row for more." },
+    { title = "/omt mem", text = "Shows memory." },
+    { title = "Row menu", text = "A named icon wins over the setting's.", icon = BANDAGE },
+  } } }
+  W.Open()
+  local boxes = W._Boxes()
+  local function Tex(b) return rawget(b.icon, "_tex") end
+  assert(#boxes == 4, "ISSUE 188: four boxes: " .. #boxes)
+  assert(Tex(boxes[1]) == BANDAGE, "ISSUE 188: the named icon shows: " .. tostring(Tex(boxes[1])))
+  assert(Tex(boxes[2]) == "Interface\\Icons\\INV_Misc_Note_02", "ISSUE 188: no icon named: the setting's: " .. tostring(Tex(boxes[2])))
+  assert(Tex(boxes[3]) == ns.ICON, "ISSUE 188: no icon and no setting: the pin: " .. tostring(Tex(boxes[3])))
+  assert(Tex(boxes[4]) == BANDAGE and boxes[4].show:GetText() == ns.T("Show me"), "ISSUE 188: a named icon wins, and Show me stays")
+  W._Frame().close._scripts.OnClick(W._Frame().close)
+  -- older lines (one long string, no icon) still show the pin
+  ns.WHATS_NEW = { { version = "0.10.36", lines = { "An older line, written the old way." } } }
+  W.Open()
+  assert(Tex(W._Boxes()[1]) == ns.ICON, "ISSUE 188: an old-style line: the pin")
+  W._Frame().close._scripts.OnClick(W._Frame().close)
+  -- the real notes, as players see them: v0.10.35 and v0.10.34 each box with its own icon
+  ns.WHATS_NEW = saved.data
+  local want = {
+    ["0.10.35"] = { ns.ICON, "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold", BANDAGE },
+    ["0.10.34"] = { "Interface\\Icons\\INV_Misc_Note_02", ns.ICON, "Interface\\Icons\\INV_Misc_Head_Human_01",
+      "Interface\\Icons\\Achievement_GarrisonFollower_LevelUp", "Interface\\Icons\\INV_Professions_Inscription_ScribesMagnifyingGlass_Gold" },
+  }
+  for version, icons in pairs(want) do
+    C_AddOns = { GetAddOnMetadata = function(name, field) if name == "OneMoreThing" and field == "Version" then return version end end }
+    W.Open()
+    boxes = W._Boxes()
+    for i, icon in ipairs(icons) do
+      assert(boxes[i] and Tex(boxes[i]) == icon, "ISSUE 188: v" .. version .. " box " .. i .. " shows " .. icon .. ": " .. tostring(boxes[i] and Tex(boxes[i])))
+    end
+    local problems = FontMeasure.CardProblems(W._Frame())
+    assert(#problems == 0, "ISSUE 188: v" .. version .. " fits:\n" .. table.concat(problems, "\n"))
+    W._Frame().close._scripts.OnClick(W._Frame().close)
+  end
+  -- turned off: no card, no icons
+  db.whatsNew, db.whatsNewSeen = false, "0.10.34"
+  W.frame._scripts.OnEvent(W.frame, "PLAYER_ENTERING_WORLD"); RunTimers()
+  assert(not (W._Frame() and W._Frame():IsShown()), "ISSUE 188: What's new turned off: nothing shows")
+  C_AddOns, db.whatsNewSeen, db.whatsNew, db.onboarded, ns.WHATS_NEW = saved.meta, saved.seen, saved.on, saved.onboarded, saved.data
+  ns.HideAll(); RunTimers()
+
+  -- 5. the rule, written down
+  local agents = read("AGENTS.md")
+  assert(agents:find("[icon:", 1, true) and agents:find("data/icons.txt", 1, true) and agents:find("issue #188", 1, true),
+    "ISSUE 188: AGENTS.md says a release line names an icon when one fits, from data/icons.txt")
+  print("ISSUE 188 WHAT'S NEW ICONS PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
