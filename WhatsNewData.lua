@@ -7,6 +7,11 @@
 local ADDON, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.10.35", lines = {
+        { title = "What's new", text = "Each change is a short box, and Show me opens its setting." },
+        { title = "/omt mem", text = "Now splits the rest into our code, frames by owner, and fonts and textures." },
+        { title = "Every profession shows", text = "First Aid and others show before you open their window, saying you may know them already." },
+    } },
     { version = "0.10.34", lines = {
         { title = "Row menu", text = "Right-click a row for Waypoint, Hide, a Wowhead link and more." },
         { title = "What's new", text = "This card shows once after each update; Update notes in Help turns it off." },
@@ -46,10 +51,5 @@ ns.WHATS_NEW = {
     } },
     { version = "0.10.26", lines = {
         "A new look for the settings: every choice is a switch with a game icon and one to three words, and the details are in its tooltip. Sound has its own section, and the sections now read Alerts, Recipes, Alts, Auctions, Interface, Sound and Help. The card's Selling tab is now Auctions, to match.",
-    } },
-    { version = "0.10.25", lines = {
-        "Fixed a stray global the card wrote every time it drew its tabs. Blizzard's own UI uses that name, so it could cause \"action blocked\" errors that looked like another addon's fault.",
-        "Your bug report (/omt bug) now includes the game build and your class again, and characters remember their class.",
-        "Vendors and trainers are now two settings, so you can hide trainer recipes and still see vendor ones (thanks, Antique_Hedgehog1780 on Reddit).",
     } },
 }
