@@ -613,7 +613,8 @@ def tooltip_layout(tip):
             laid.append((part, size))
     width = max([line_width(p, fnt, s) for p, s in laid] + [width])
     height = sum(s for _, s in laid) + TIP_GAP * (len(laid) - 1)
-    return laid, width + 2 * TIP_PAD, height + 2 * TIP_PAD
+    pad = tip.get("pad") or TIP_PAD   # (the row menu says where its words start, issue #205)
+    return laid, width + 2 * pad, height + 2 * TIP_PAD, pad
 
 
 def tooltip_rects(d):
@@ -622,23 +623,23 @@ def tooltip_rects(d):
     out, prev = [], None
     hover = d.get("hover") or {"x": d["w"], "y": 0, "w": 0, "h": 0}
     for tip in d.get("tooltips") or []:
-        laid, w, h = tooltip_layout(tip)
+        laid, w, h, pad = tooltip_layout(tip)
         if tip.get("anchor") == "BESIDE" and prev:
             x, y = prev[0] + prev[2] + 2, prev[1]
         else:
             x, y = hover["x"] + hover["w"], hover["y"] - h
         prev = (x, y, w, h)
-        out.append((tip, laid, x, y, w, h))
+        out.append((tip, laid, x, y, w, h, pad))
     return out
 
 
-def draw_tooltip(canvas, laid, x, y, w, h):
+def draw_tooltip(canvas, laid, x, y, w, h, pad=TIP_PAD):
     edge_backdrop(canvas, x, y, w, h, "Interface\\Tooltips\\UI-Tooltip-Background", "Interface\\Tooltips\\UI-Tooltip-Border",
                   16, 4, 16, (0.09, 0.09, 0.19, 0.92), (1, 1, 1, 1))
     fnt = font("FRIZQT__.TTF")
     ty = y + TIP_PAD
     for part, size in laid:
-        draw_line(canvas, part, x + TIP_PAD, ty, fnt, size)
+        draw_line(canvas, part, x + pad, ty, fnt, size)
         ty += size + TIP_GAP
 
 
@@ -686,8 +687,8 @@ def render(d):
                         im.putalpha(load_texture(r["normal"]).getchannel("A"))
                         im = fade(im, 0.35)
                     paste(canvas, fade(im, a), ox + rc["x"], oy + rc["y"], rc["w"], rc["h"])
-    for tip, laid, x, y, w, h in tips:
-        draw_tooltip(canvas, laid, ox + x, oy + y, w, h)
+    for tip, laid, x, y, w, h, pad in tips:
+        draw_tooltip(canvas, laid, ox + x, oy + y, w, h, pad)
     return canvas, problems
 
 

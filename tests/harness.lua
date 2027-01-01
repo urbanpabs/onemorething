@@ -7650,6 +7650,61 @@ do
   print("ISSUE 167 CONTROLLER PASSED")
 end
 
+-- ISSUE 205 (CookieCurse on CurseForge, Dec 31: "put a space or two of padding for the items in
+-- the right-click drop-down. They're right up against the left border"). Every item in the row
+-- menu, and its title, starts at least ROOM pixels inside the border and ends at least ROOM
+-- before the other side, as the game's own menus do: in both card styles (the slim border and
+-- the game's gold one, whose border is wider), for every kind of row, in every language.
+do
+  local H = ROW167
+  local got = H.Fake()
+  local ROOM = 10   -- (the issue asks for at least 6; the game's own menus leave about 10)
+  local savedLocale, savedStyle = GetLocale, ns.db.cardStyle
+  local function Inside(m)
+    -- the border as the game draws it: the backdrop's insets, or its edge when it has none
+    local b = rawget(m, "_backdrop") or {}
+    local ins = b.insets or {}
+    local e = b.edgeSize or 0
+    return ins.left or e, ins.right or e
+  end
+  local checked, langs = 0, {}
+  for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+    GetLocale = function() return code end; ns.Locale.Set(nil)
+    for _, style in ipairs({ "modern", "forever" }) do
+      ns.db.cardStyle = style; ns.RestyleAll()
+      for _, kind in ipairs(H.ORDER) do
+        ns.db.ignored, ns.db.pins = {}, {}
+        local row = H.Show(H.KINDS[kind]())
+        assert(H.Open(row), kind .. ": the menu opens")
+        local m = ns.RowMenu.Frame()
+        local w = rawget(m, "_w")
+        local inL, inR = Inside(m)
+        local texts = { { fs = m.title, what = "the title" } }
+        for _, it in ipairs(ns.RowMenu.Items()) do texts[#texts + 1] = { fs = it.button.text, what = it.key } end
+        for _, t in ipairs(texts) do
+          local r = assert(FontMeasure.Rect(t.fs, m), kind .. ": " .. t.what .. " has a place")
+          local words = t.fs._text or ""
+          local right = r.l + math.min(FontMeasure.Width(t.fs, words), r.r - r.l)
+          local where = string.format("%s, %s style, %s row, %q", code, style, kind, words)
+          assert(r.l - inL >= ROOM, string.format("%s starts %.1f px inside the border (at least %d). To pass: pad the row menu in Card.lua (RM.Open)", where, r.l - inL, ROOM))
+          assert((w - inR) - right >= ROOM, string.format("%s ends %.1f px from the right border (at least %d). To pass: widen the row menu in Card.lua (RM.Open) by the same room on both sides", where, (w - inR) - right, ROOM))
+          if t.fs ~= m.title then
+            -- the words fit whole: never cut short by the padding
+            assert(FontMeasure.Width(t.fs, words) <= r.r - r.l + 0.5, where .. " fits its item. To pass: size each item in Card.lua (RM.Open) from the menu's width minus its border and room")
+          end
+          checked = checked + 1
+        end
+        ns.RowMenu.Close()
+      end
+    end
+    langs[#langs + 1] = code
+  end
+  GetLocale = savedLocale; ns.Locale.Set(nil)
+  ns.db.cardStyle = savedStyle; ns.RestyleAll()
+  got.Restore()
+  print(string.format("ISSUE 205 ROW MENU PADDING PASSED (%d lines, %s, both styles)", checked, table.concat(langs, ", ")))
+end
+
 -- ISSUE 166 (Paula, Dec 31): after an update, the first time you log in, a small "What's new in
 -- One More Thing" card with that release's changelog lines, once per version per account. Never
 -- in a fight, over the card, the welcome or a vendor or trainer window: it waits, and shows

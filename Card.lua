@@ -2416,6 +2416,9 @@ local menu, copyFrame
 ns.MemFrames("row menu", function() return menu end)
 ns.MemFrames("others", function() return copyFrame end)
 local MENU_PAD, ITEM_HEIGHT, MENU_MIN, MENU_MAX = 8, 18, 120, 240
+-- Room between the border and the words, on both sides, like the game's own menus (issue #205);
+-- the highlight stays MENU_EDGE inside the border
+local MENU_TEXT_ROOM, MENU_EDGE = 12, 2
 -- Wowhead's classic site (the addon had no Wowhead links before); ids from here up are Forever's
 -- own items and spells, which Wowhead doesn't have, so those rows get no link
 local WOWHEAD = "https://www.wowhead.com/classic/%s=%d"
@@ -2562,7 +2565,7 @@ local function MenuItem(i)
     b = CreateFrame("Button", nil, menu)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.text:SetPoint("LEFT", 4, 0)
+    b.text:SetPoint("LEFT", MENU_TEXT_ROOM - MENU_EDGE, 0)
     b.text:SetJustifyH("LEFT")
     b:SetScript("OnClick", function(self)
         local run = self.run
@@ -2583,8 +2586,6 @@ local function MenuFrame()
     ns.ApplyStyle(menu, 0.96)
     if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingRowMenu") end   -- (Escape)
     menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    menu.title:SetPoint("TOPLEFT", MENU_PAD, -MENU_PAD)
-    menu.title:SetPoint("TOPRIGHT", -MENU_PAD, -MENU_PAD)
     menu.title:SetJustifyH("LEFT")
     menu.title:SetWordWrap(false)
     menu.items = {}
@@ -2625,14 +2626,20 @@ function RM.Open(row)
     for i = #list + 1, #m.items do m.items[i]:Hide() end
     local title = g and g.base or e.recipe or e.name or ""
     m.title:SetText(title)
-    local w = math.floor(math.min(MENU_MAX, math.max(MENU_MIN, widest + 2 * MENU_PAD + 8, TextWidth(m.title) + 2 * MENU_PAD)) + 0.5)
+    -- the words start MENU_TEXT_ROOM inside the border in either style, and end as far from the other side
+    local inset = ns.StyleInset and ns.StyleInset() or 1
+    local room = inset + MENU_TEXT_ROOM
+    local w = math.floor(math.min(MENU_MAX + 2 * room, math.max(MENU_MIN, widest + 2 * room, TextWidth(m.title) + 2 * room)) + 0.5)
     m:SetSize(w, MENU_PAD + 16 + #list * ITEM_HEIGHT + MENU_PAD - 2)
-    ns.FitText(m.title, title, w - 2 * MENU_PAD)
+    m.title:ClearAllPoints()
+    m.title:SetPoint("TOPLEFT", room, -MENU_PAD)
+    m.title:SetPoint("TOPRIGHT", -room, -MENU_PAD)
+    ns.FitText(m.title, title, w - 2 * room)
     for i, it in ipairs(m.shown) do
         local b = it.button
         b:ClearAllPoints()
-        b:SetSize(w - 2 * (MENU_PAD - 4), ITEM_HEIGHT)
-        b:SetPoint("TOPLEFT", m, "TOPLEFT", MENU_PAD - 4, -(MENU_PAD + 16 + (i - 1) * ITEM_HEIGHT))
+        b:SetSize(w - 2 * (inset + MENU_EDGE), ITEM_HEIGHT)
+        b:SetPoint("TOPLEFT", m, "TOPLEFT", inset + MENU_EDGE, -(MENU_PAD + 16 + (i - 1) * ITEM_HEIGHT))
         b:Show()
     end
     if card and card.GetScale then m:SetScale(card:GetScale() or 1) end
