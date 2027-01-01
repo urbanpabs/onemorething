@@ -38,6 +38,7 @@ local DEFAULTS = {
     buyAhead = true,        -- ...and ones sold here they can learn with a little more skill, on their own tab (issue #154)
     liveFace = true,        -- your own tab on the card wears your character's live face (issue #163)
     rowMenu = true,         -- right-click a card row for a short menu; its buttons work as before (issue #167)
+    fadeCard = true,        -- the card fades in and out; off, it shows and goes at once (issue #204)
     foodFor = true,         -- food and potion rows say which of your characters their stat suits, by class (issue #155)
     trainRanks = true,      -- trainers who can raise your skill cap, or teach a free profession you don't have
     autoShowSoon = false,   -- ...even when only "coming soon" recipes are there
@@ -3369,7 +3370,7 @@ local function OnEvent(self, event, arg1)
         ns.Guard("where it is", ns.ObserveSent)
         if ns.RefreshCard then ns.RefreshCard() end      -- "in your bags" on alt rows
     elseif event == "PLAYER_REGEN_DISABLED" then
-        if db.hideInCombat and ns.Collapse then ns.Collapse() end
+        if db.hideInCombat and ns.Collapse then ns.Collapse(true) end   -- (at once: never a fading card in a fight, #204)
     else
         if event == "PLAYER_ENTERING_WORLD" then
             ClaimLegacyKnown()

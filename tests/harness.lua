@@ -28,7 +28,7 @@ NOOP_FN = function() return nil end
 FAKE_NOW = os.time({ year = 2026, month = 12, day = 13, hour = 10 })
 date = function(fmt, t) return os.date(fmt, t or FAKE_NOW) end
 NOOP = {}
-for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture SetVertexColor UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
+for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture SetVertexColor UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetTexCoord GetNormalTexture SetAlpha SetEnabled SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
 -- Text is measured with the game's own fonts, and placed by its anchors (issue #42)
 assert(loadfile(ROOT .. "tests/fontmeasure.lua"))(ROOT)
 local SPECIAL   -- (the methods below, built once: the sweeps call them millions of times)
@@ -72,8 +72,22 @@ local function Obj(kind)
       GetRegions = function(s) return unpack(rawget(s, "_regions") or {}) end,
       GetObjectType = function(s) return OBJECT_TYPES[s._kind] or s._kind end,
       SetMaxLines = function(s, n) s._maxLines = n end,
-      CreateAnimationGroup = function(s) return Obj("ag") end,
-      CreateAnimation = function(s) return Obj("anim") end,
+      -- Animations take time, as in the game (issue #204): Play starts one, and it ends (its
+      -- OnFinished) only when a test lets the time pass with FinishAnimations()
+      CreateAnimationGroup = function(s)
+        local g = Obj("ag"); rawset(g, "_owner", s)
+        local l = rawget(s, "_groups") or {}; rawset(s, "_groups", l); l[#l + 1] = g
+        return g
+      end,
+      SetFromAlpha = function(s, a) s._from = a end,
+      SetToAlpha = function(s, a) s._to = a end,
+      CreateAnimation = function(s, kind) local a = Obj("anim"); local l = rawget(s, "_anims") or {}; rawset(s, "_anims", l); l[#l + 1] = a; return a end,
+      Play = function(s) if rawget(s, "_kind") == "ag" then s._playing = true; PLAYING_ANIMS[s] = true end end,
+      Stop = function(s) s._playing = false; PLAYING_ANIMS[s] = nil end,
+      IsPlaying = function(s) return s._playing or false end,
+      SetDuration = function(s, d) s._duration = d end,
+      GetDuration = function(s) return s._duration or 0 end,
+      GetAnimations = function(s) return unpack(rawget(s, "_anims") or {}) end,
       IsMouseOver = function() return false end,
       SetBackdrop = function(s, b) s._backdrop = b end,
       -- measured with the game's fonts at their sizes (tests/fontmeasure.lua): a line per line
@@ -92,6 +106,18 @@ local function Obj(kind)
     if STRICT_LOG then STRICT_LOG[k] = true end
     return nil
   end })
+end
+-- (the animations playing now; FinishAnimations() ends them, as the time they take passes)
+PLAYING_ANIMS = setmetatable({}, { __mode = "k" })
+function FinishAnimations()
+  local list = {}
+  for g in pairs(PLAYING_ANIMS) do list[#list + 1] = g end
+  for _, g in ipairs(list) do
+    g._playing = false; PLAYING_ANIMS[g] = nil
+    local f = g._scripts.OnFinished
+    if f then f(g) end
+  end
+  return #list
 end
 frames = {}
 function CreateFrame(kind, name, parent, template) local f = Obj(kind); FontMeasure.NewFrame(f, parent); AddChild(parent, f); frames[#frames+1] = f; if name then _G[name] = f end; return f end
@@ -205,6 +231,10 @@ ns.db.lowWindow = -1; ns.db.soonWindow = 15
 -- own tests and sweeps (search "ISSUE 75"), which run every state of the card sweep through it.
 assert(ns.db.cardTabs == true, "the tabbed card is on by default (issue #75)")
 ns.db.cardTabs = false
+-- The card fades in and out by default (issue #204). The tests before its own check what closing
+-- does, so they close at once; the "ISSUE 204" tests turn it on and let the fade's time pass.
+assert(ns.db.fadeCard == true, "the card fades by default (issue #204)")
+ns.db.fadeCard = false
 
 -- Pattern helpers
 assert(ns.RecipeFromItemName("Formula: Enchant Bracer - Lesser Strength") == "Enchant Bracer - Lesser Strength")
@@ -9195,6 +9225,136 @@ do
   me.name = saved.name
   ns._ResetCollection()
   print("ISSUE 197 OVERVIEW PASSED")
+end
+
+-- ISSUE 204 (Kal66 on CurseForge, Jan 1: "could the window fade out the same way that it fades
+-- in?"). Every way the card closes (Later, the X, Escape, walking away) fades it out, the same
+-- length as it fades in; it stays there to click while it fades and is gone after, with the small
+-- reminder then. Tucking away as a fight starts stays instant, and so does any close in a fight.
+-- Opening it again while it fades keeps it up. Setting fadeCard ("Fade the card in and out",
+-- Interface), on by default; off, it opens and closes at once.
+do
+  local function read(path) local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. path)); local t = f:read("*a"); f:close(); return t end
+  local saved = { fade = ns.db.fadeCard, pill = ns.db.keepPill, combat = ns.db.hideInCombat, tabs = ns.db.cardTabs, inCombat = InCombatLockdown }
+  InCombatLockdown = function() return IN_COMBAT or false end
+  ns.db.fadeCard, ns.db.keepPill, ns.db.hideInCombat, ns.db.cardTabs = true, true, true, false
+  local function List()
+    return { demo = true, { kind = "vendor", recipe = "Fade Recipe", name = "Recipe: Fade Recipe", prof = "Cooking", rank = 80, req = 75,
+      ready = true, who = "Kendor Kabonka", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "t204:1", quality = 1, itemID = 2697 } }
+  end
+  local function Pill() local p = ns._PillFrame(); return p and p:IsShown() end
+  -- which way the card's alpha is going right now (what the player sees): "out", "in" or nil
+  local function Fading(c)
+    for _, g in ipairs(rawget(c, "_groups") or {}) do
+      if g:IsPlaying() then
+        for _, a in ipairs({ g:GetAnimations() }) do
+          if rawget(a, "_to") == 0 then return "out" elseif rawget(a, "_to") == 1 then return "in" end
+        end
+      end
+    end
+  end
+  local function Open()
+    ns.HideAll(true); FinishAnimations()
+    ns.ShowCard(List(), "Stormwind City")
+    local c = ns._CardFrame()
+    assert(c:IsShown() and Fading(c) == "in", "ISSUE 204: the card fades in as it opens")
+    FinishAnimations()
+    assert(c:IsShown() and not Fading(c) and not Pill(), "ISSUE 204: faded in, the card is up")
+    return c
+  end
+  local function FadesOut(c, how, pillAfter)
+    assert(c:IsShown() and Fading(c) == "out", "ISSUE 204: " .. how .. ": the card fades out, still up")
+    local row = ns._Rows()[1]
+    assert(row and row:IsShown() and row:GetScript("OnClick"), "ISSUE 204: " .. how .. ": its rows are still there to click while it fades")
+    assert(not Pill(), "ISSUE 204: " .. how .. ": the small reminder waits for the fade")
+    assert(not ns.CardShown(), "ISSUE 204: " .. how .. ": a card fading out counts as closed (What's new may come)")
+    FinishAnimations()
+    assert(not c:IsShown() and not Fading(c), "ISSUE 204: " .. how .. ": gone once it has faded")
+    assert(Pill() == pillAfter, "ISSUE 204: " .. how .. ": the small reminder after: " .. tostring(Pill()))
+  end
+  assert(ns.CardFades and ns.CardFades(), "ISSUE 204: fading is on by default")
+  -- 1. the same length both ways, from one place
+  local c = Open()
+  local lengths = {}
+  for _, g in ipairs(rawget(c, "_groups") or {}) do
+    for _, a in ipairs({ g:GetAnimations() }) do lengths[#lengths + 1] = a:GetDuration() end
+  end
+  assert(#lengths == 2 and lengths[1] == lengths[2] and lengths[1] == ns.FADE_SECONDS and lengths[1] > 0,
+    "ISSUE 204: one fade in and one fade out, the same length (ns.FADE_SECONDS): " .. table.concat(lengths, ", "))
+  -- 2. every way it closes fades: Later, the X, Escape
+  c.doneButton:GetScript("OnClick")(c.doneButton)
+  FadesOut(c, "Later", true)
+  c = Open()
+  c.close:GetScript("OnClick")(c.close)
+  FadesOut(c, "the X", true)
+  c = Open()
+  c:Hide(); c._scripts.OnHide(c)   -- (Escape: the game hides it; the fake game fires OnHide by hand)
+  FadesOut(c, "Escape", true)
+  -- Escape again while it fades: gone at once, the reminder there
+  c = Open()
+  c:Hide(); c._scripts.OnHide(c)
+  assert(Fading(c) == "out", "ISSUE 204: Escape fades it")
+  c:Hide(); c._scripts.OnHide(c)
+  assert(not c:IsShown() and not Fading(c) and Pill(), "ISSUE 204: Escape twice: gone at once, with the small reminder")
+  -- walking away (the card that popped up by itself goes when you leave): fades, no reminder
+  c = Open()
+  ns.HideAll()
+  FadesOut(c, "walking away", false)
+  -- 3. opening it again while it fades: it stays up, and the close is dropped
+  c = Open()
+  c.doneButton:GetScript("OnClick")(c.doneButton)
+  assert(Fading(c) == "out", "ISSUE 204: fading out")
+  ns.ShowCard(List(), "Stormwind City")
+  assert(c:IsShown() and Fading(c) == "in", "ISSUE 204: opened again while fading: it fades back in")
+  FinishAnimations()
+  assert(c:IsShown() and not Pill(), "ISSUE 204: and stays up: the earlier close never happens")
+  c.doneButton:GetScript("OnClick")(c.doneButton)
+  ns.Expand()
+  FinishAnimations()
+  assert(c:IsShown() and not Pill(), "ISSUE 204: opening it again from the reminder's way in (Expand) while it fades keeps it up too")
+  -- 4. a fight: tucking away as it starts is instant (the game says "in combat" just after the
+  -- event, so the event itself decides), and any close in a fight is instant
+  c = Open()
+  IN_COMBAT = false
+  OnEvent(eventFrame, "PLAYER_REGEN_DISABLED")
+  assert(not c:IsShown() and not Fading(c) and Pill(), "ISSUE 204: a fight starts: tucked away at once, never a fading card")
+  ns.db.hideInCombat = false
+  c = Open()
+  IN_COMBAT = true
+  c.close:GetScript("OnClick")(c.close)
+  assert(not c:IsShown() and not Fading(c), "ISSUE 204: closed in a fight: at once")
+  c = Open()
+  c:Hide(); c._scripts.OnHide(c)
+  assert(not c:IsShown() and not Fading(c), "ISSUE 204: Escape in a fight: at once")
+  IN_COMBAT = false
+  ns.db.hideInCombat = true
+  -- 5. turned off: it opens and closes at once, as before
+  ns.db.fadeCard = false
+  ns.HideAll(true); FinishAnimations()
+  ns.ShowCard(List(), "Stormwind City")
+  c = ns._CardFrame()
+  assert(c:IsShown() and not Fading(c), "ISSUE 204 off: opens at once")
+  c.doneButton:GetScript("OnClick")(c.doneButton)
+  assert(not c:IsShown() and not Fading(c) and Pill(), "ISSUE 204 off: Later: gone at once, with the small reminder")
+  ns.Expand()
+  assert(c:IsShown() and not Fading(c), "ISSUE 204 off: the reminder opens it at once")
+  c:Hide(); c._scripts.OnHide(c)
+  assert(not c:IsShown() and not Fading(c), "ISSUE 204 off: Escape: at once")
+  ns.ShowCard(List(), "Stormwind City")
+  ns.HideAll()
+  assert(not c:IsShown() and not Fading(c) and not Pill(), "ISSUE 204 off: walking away: at once")
+  -- 6. the setting: under Interface, with its own words in every language
+  local opts = read("Options.lua")
+  assert(opts:find('"fade", "Card fade"', 1, true) and opts:find('Saves(Checkbox(panel, "Fade the card in and out"', 1, true), "ISSUE 204: the setting is Card fade, in Interface")
+  for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+    for _, text in ipairs({ "Card fade", "Fade the card in and out" }) do
+      assert(ns.Locale.strings[code][text], "ISSUE 204: " .. code .. " has \"" .. text .. "\"")
+    end
+  end
+  ns.HideAll(true); FinishAnimations()
+  ns.db.fadeCard, ns.db.keepPill, ns.db.hideInCombat, ns.db.cardTabs = saved.fade, saved.pill, saved.combat, saved.tabs
+  InCombatLockdown, IN_COMBAT = saved.inCombat, false
+  print("ISSUE 204 CARD FADE PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

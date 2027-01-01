@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "uncollected", "lookVendor", "calmCount", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "fade", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "uncollected", "lookVendor", "calmCount", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -284,6 +284,7 @@ local SHORT = {
     { "foodFor", "Buff food", "INV_Misc_Food_15" },
     { "liveFace", "Your face", "Achievement_Character_Human_Female" },
     { "rowMenu", "Row menu", "INV_Misc_Note_02" },
+    { "fade", "Card fade", "INV_Misc_PocketWatch_02" },
     { "uncollected", "Unlearned", "INV_Misc_Book_11" },
     { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
     { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },
@@ -670,6 +671,10 @@ local function BuildPanel()
         "Right-click a row on the card for a short menu: a waypoint, a star, hide it, a link for the chat, its Wowhead link and the map. The row's buttons and clicks work as before.",
         function() return db.rowMenu end,
         function(v) db.rowMenu = v; if not v and ns.RowMenu then ns.RowMenu.Close() end; if ns.RefreshCard then ns.RefreshCard() end end), "rowMenu")
+    -- (issue #204) the card fades out the way it fades in; in a fight it always goes at once
+    controls.fade = Saves(Checkbox(panel, "Fade the card in and out",
+        "The card fades in when it opens and out when it closes. In a fight it goes at once.",
+        function() return db.fadeCard end, function(v) db.fadeCard = v end), "fadeCard")
     controls.openAll = Saves(Checkbox(panel, "Always show the full list",
         "The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter.",
         function() return db.openAll end, function(v) db.openAll = v; if ns.RefreshCard then ns.RefreshCard() end end), "openAll")
