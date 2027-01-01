@@ -122,6 +122,46 @@
      "Paula says \"ship it\". The release is logged with her approval.",
      "log:release"
     ]
+   ],
+   "items": [
+    [
+     "Pattern",
+     "Human approval",
+     "",
+     []
+    ],
+    [
+     "Policy",
+     "Nothing ships without the owner's go.",
+     "log:release",
+     [
+      "Human oversight",
+      "NIST AI RMF: Manage"
+     ]
+    ],
+    [
+     "Practice",
+     "When a test needs the owner's pick, the ticket is labeled and work waits.",
+     "labels:needs",
+     [
+      "Human oversight"
+     ]
+    ],
+    [
+     "Standard",
+     "Every change records which run made it and who authorized it, at the point of change.",
+     "file:tools/trace.lua",
+     [
+      "Monitoring and audit",
+      "Agent controls"
+     ]
+    ],
+    [
+     "Principle",
+     "Shorten the wait by deciding sooner, never by skipping the gate.",
+     "",
+     []
+    ]
    ]
   },
   "release": {
@@ -251,6 +291,10 @@
   "AI inventory": {
    "status": "have",
    "note": "docs/agents.md lists every agent, scheduled job and workflow with its owner and what it may touch. The suite fails on one that isn't listed."
+  },
+  "Monitoring and audit": {
+   "status": "partial",
+   "note": "Every run is logged, incidents name who found them, and every change carries its run and who authorized it (tools/trace.lua). The daily review's trace check is next."
   }
  }
 }
