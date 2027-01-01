@@ -20,6 +20,14 @@
      "Guardrail",
      "Issues labeled needs-paula wait for her answer. A reviewer agent never stands in for her.",
      "label:needs-paula"
+    ],
+    [
+     "Practice",
+     "Every issue and pull request carries a risk tier (risk:low, medium, high) that sets how deep its review goes. High waits for Paula's go.",
+     "file:tools/risk.lua",
+     [
+      "Risk assessment"
+     ]
     ]
    ]
   },
@@ -295,6 +303,10 @@
   "Monitoring and audit": {
    "status": "partial",
    "note": "Every run is logged, incidents name who found them, and every change carries its run and who authorized it (tools/trace.lua). The daily review's trace check is next."
+  },
+  "Risk assessment": {
+   "status": "partial",
+   "note": "Every ticket tests its idea first, and carries a risk tier that sets its review depth. Wait and failures by tier on the page are next."
   }
  }
 }
