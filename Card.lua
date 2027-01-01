@@ -972,6 +972,14 @@ end
 -- Building the card
 ---------------------------------------------------------------------------
 
+local FADE_SECONDS = 0.25   -- in and out alike (issue #204)
+
+-- Stops a fade-out under way (the card is coming back): nothing it would have done happens
+local function CancelFadeOut()
+    if card and card.fadeOut and card.fadeOut:IsPlaying() then card.fadeOut:Stop() end
+    if card then card.fadeDone = nil; card:SetAlpha(1) end
+end
+
 local function Build()
     if card then return end
 
@@ -1247,8 +1255,20 @@ local function Build()
     local alpha = card.fade:CreateAnimation("Alpha")
     alpha:SetFromAlpha(0)
     alpha:SetToAlpha(1)
-    alpha:SetDuration(0.25)
+    alpha:SetDuration(FADE_SECONDS)
     card.fade:SetScript("OnFinished", function() card:SetAlpha(1) end)
+    -- ...and out the same way (Kal66, Jan 1, issue #204): same length, the reverse curve. The
+    -- card stays clickable while it fades; in a fight it goes at once.
+    card.fadeOut = card:CreateAnimationGroup()
+    local out = card.fadeOut:CreateAnimation("Alpha")
+    out:SetFromAlpha(1)
+    out:SetToAlpha(0)
+    out:SetDuration(FADE_SECONDS)
+    card.fadeOut:SetScript("OnFinished", function()
+        local done = card.fadeDone
+        card.fadeDone = nil
+        if done then done() end
+    end)
 
     -- The pill: what's left after the card shrinks. A small round button with our pin, like a
     -- minimap button, and a count of what's waiting. Click to open again; hover says what's in it.
@@ -2219,18 +2239,33 @@ function ns.ShowCard(list, zone, opened)
     Layout()
     PlaceAtSaved(card)
     pill:Hide()
+    CancelFadeOut()
     card:SetAlpha(0)
     card:Show()
     card.fade:Play()
     StartCollapseTimer()
 end
 
-function ns.Collapse()
+-- instant: no fade (a fight starting, issue #204: never a fading window in combat)
+function ns.Collapse(instant)
     if ns.RowMenu then ns.RowMenu.Close() end
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
-    card.quietHide = true; card:Hide(); card.quietHide = nil
-    if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
+    local function Gone()
+        card.quietHide = true; card:Hide(); card.quietHide = nil
+        card:SetAlpha(1)
+        if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
+    end
+    local fighting = InCombatLockdown and InCombatLockdown()
+    if instant or fighting or not card.fadeOut then
+        CancelFadeOut()
+        Gone()
+        return
+    end
+    if card.fadeOut:IsPlaying() then return end   -- already on its way out
+    if card.fade:IsPlaying() then card.fade:Stop() end
+    card.fadeDone = Gone
+    card.fadeOut:Play()
 end
 
 function ns.Expand()
@@ -2238,6 +2273,7 @@ function ns.Expand()
     if ns.Calm then ns.Calm.Shown() end
     if ns.Gamepad then ns.Gamepad.WantFocus(card) end
     pill:Hide()
+    CancelFadeOut()
     ns.RefreshCard(true)
     card:SetAlpha(0)
     card:Show()
@@ -2251,6 +2287,7 @@ function ns.CardShown() return card ~= nil and card:IsShown() or false end
 function ns.HideAll()
     if ns.RowMenu then ns.RowMenu.Close() end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+    CancelFadeOut()
     if card then card.quietHide = true; card:Hide(); card.quietHide = nil end
     if pill then pill:Hide() end
 end
