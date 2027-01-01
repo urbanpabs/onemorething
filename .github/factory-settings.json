@@ -64,6 +64,55 @@
      "A picture of the card is checked before merge.",
      "file:tests/render.lua"
     ]
+   ],
+   "items": [
+    [
+     "Pattern",
+     "Evaluator loop",
+     "",
+     []
+    ],
+    [
+     "Standard",
+     "The full test suite passes before merge.",
+     "workflow:{ci}",
+     [
+      "Model assurance",
+      "NIST AI RMF: Measure"
+     ]
+    ],
+    [
+     "Standard",
+     "Every check says how to pass, not just that it failed.",
+     "grep:tests/harness.lua:How.Footer(err, ROOT)",
+     [
+      "Policy and training"
+     ]
+    ],
+    [
+     "Practice",
+     "Test what the user sees, not how the code is built.",
+     "",
+     [
+      "Model assurance"
+     ]
+    ],
+    [
+     "Practice",
+     "A bug fix ships with a test that fails without it.",
+     "",
+     [
+      "Model assurance"
+     ]
+    ],
+    [
+     "Standard",
+     "Third-party pipeline steps are pinned to an exact version.",
+     "pinned",
+     [
+      "OWASP LLM03 Supply chain"
+     ]
+    ]
    ]
   },
   "gate": {
@@ -119,12 +168,20 @@
      "Practice",
      "The run log lives on issue #98, one block a day.",
      "log:run"
+    ],
+    [
+     "Standard",
+     "The AI inventory lists every agent, job and workflow with its owner and scope (docs/agents.md), checked by the suite.",
+     "file:docs/agents.md"
     ]
    ]
   }
  },
-  "owner_name": "Paula",
-  "needs_labels": ["needs-paula", "learning"],
+ "owner_name": "Paula",
+ "needs_labels": [
+  "needs-paula",
+  "learning"
+ ],
  "repo": "urbanpabs/onemorething",
  "title": "One More Thing",
  "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate. This page shows where work flows, where it waits, and what we learned.",
@@ -189,5 +246,11 @@
  "release_workflow": "Release",
  "ci_workflow": "CI",
  "human_gate": true,
- "research_match": "(?i)agents\\.md|\\brule|luacheck"
+ "research_match": "(?i)agents\\.md|\\brule|luacheck",
+ "governance": {
+  "AI inventory": {
+   "status": "have",
+   "note": "docs/agents.md lists every agent, scheduled job and workflow with its owner and what it may touch. The suite fails on one that isn't listed."
+  }
+ }
 }

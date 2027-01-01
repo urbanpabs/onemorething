@@ -1,5 +1,19 @@
 -- Minimal WoW API stubs to exercise One More Thing logic.
 local ROOT = (arg and arg[1]) or "./"   -- run from the repo root: lua tests/harness.lua
+-- Every failure says how to pass (Jan 1, issue #195): the suite runs inside this wrapper, which
+-- prints a failure with tools/howtopass.lua's footer (the AGENTS.md rule the test stands for, where
+-- it is, how to rerun) and exits 1.
+if not OMT_HARNESS_INNER then
+  OMT_HARNESS_INNER = true
+  local ok, err = xpcall(function() dofile(ROOT .. "tests/harness.lua") end,
+    function(e) return debug.traceback(tostring(e), 2) end)
+  if not ok then
+    local found, How = pcall(dofile, ROOT .. "tools/howtopass.lua")
+    io.stderr:write("lua: " .. tostring(err) .. "\n\n" .. (found and How.Footer(err, ROOT) or "") .. "\n")
+    os.exit(1)
+  end
+  return
+end
 local shown = {}
 -- Errors the addon catches by itself (ns.Guard) would otherwise pass silently: collect them
 -- and fail the run at the end.
@@ -8815,6 +8829,94 @@ do
   assert(agents:find("[icon:", 1, true) and agents:find("data/icons.txt", 1, true) and agents:find("issue #188", 1, true),
     "ISSUE 188: AGENTS.md says a release line names an icon when one fits, from data/icons.txt")
   print("ISSUE 188 WHAT'S NEW ICONS PASSED")
+end
+
+-- ISSUE 195: THE AI INVENTORY, AND EVERY FAILURE SAYS HOW TO PASS (Jan 1). docs/agents.md lists
+-- every scheduled job and workflow with its owner, trigger, what it may read and change, what it
+-- never touches and where it logs. It is built by tools/agents.lua from its list and from
+-- .github/workflows, and kept in step: a workflow or a #98 job name with no entry fails, with a
+-- message that says how to pass. Every suite failure ends with tools/howtopass.lua's footer.
+do
+  local A = assert(loadfile(ROOT .. "tools/agents.lua"))("--module")
+  local How = dofile(ROOT .. "tools/howtopass.lua")
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local workflows = A.Workflows(ROOT ~= "./" and ROOT or "")
+  -- 1. the page is what the tool builds, and every workflow and job is in it
+  assert(next(workflows), "ISSUE 195: found the workflows in .github/workflows")
+  assert(read("docs/agents.md") == A.Render(workflows),
+    "ISSUE 195: docs/agents.md doesn't match tools/agents.lua and .github/workflows. To pass: run lua tools/agents.lua from the repo root and commit docs/agents.md")
+  local log = read("tests/fixtures/runlog.txt")
+  local problems = A.Check(workflows, A.JobNames(log))
+  assert(#problems == 0, "ISSUE 195: the AI inventory is missing something:\n" .. table.concat(problems, "\n"))
+  for file, w in pairs(workflows) do
+    assert(w.name and #w.triggers > 0, "ISSUE 195: " .. file .. " has a name and a trigger in the inventory")
+    assert(read("docs/agents.md"):find(file, 1, true), "ISSUE 195: docs/agents.md names " .. file)
+  end
+  for _, j in ipairs(A.JOBS) do
+    for _, field in ipairs({ "reads", "changes", "never" }) do
+      assert(type(j[field]) == "table" and #j[field] > 0, "ISSUE 195: " .. j.id .. " says what it " .. field)
+    end
+    assert(j.logs and j.logs ~= "", "ISSUE 195: " .. j.id .. " says where it logs")
+  end
+  -- 2. an unlisted job fails, and says how to pass (proven on made-up ones)
+  local extra = {}
+  for k, v in pairs(workflows) do extra[k] = v end
+  extra[".github/workflows/mystery.yml"] = { name = "Mystery", triggers = { "push" } }
+  local bad = A.Check(extra, A.JobNames(log .. '\n{"at":"2027-01-01T00:00:00Z","job":"nightly-mystery","ok":true}'))
+  assert(#bad == 2, "ISSUE 195: an unlisted workflow and an unlisted job both fail: " .. #bad)
+  for _, p in ipairs(bad) do
+    assert(p:find("To pass:", 1, true) and p:find("lua tools/agents.lua", 1, true), "ISSUE 195: the failure says how to pass: " .. p)
+  end
+  assert(bad[1]:find("mystery.yml", 1, true) and bad[2]:find("nightly-mystery", 1, true), "ISSUE 195: each failure names what's missing")
+  local gone = A.Check({}, {})
+  assert(#gone == #A.JOBS - 5 and gone[1]:find("doesn't exist", 1, true), "ISSUE 195: an entry whose workflow is gone fails too")
+  -- the YAML reader
+  local w = A.Workflow('name: Demo\non:\n  schedule:\n    - cron: "1 2 * * 3"\n  push:\n    branches: [main]\n  workflow_dispatch:\njobs:\n  x:\n')
+  assert(w.name == "Demo" and table.concat(w.triggers, "|") == "cron 1 2 * * 3 (UTC)|push|by hand", "ISSUE 195: triggers read: " .. table.concat(w.triggers, "|"))
+  -- 3. every failure says how to pass: the footer names the rule, the place and the rerun
+  local foot = How.Footer("tests/harness.lua:123: ISSUE 183: fixture issue x should be write", ROOT)
+  assert(foot:find("How to pass:", 1, true) and foot:find("issue #183", 1, true) and foot:find("Test the idea before we build it", 1, true),
+    "ISSUE 195: the footer names the rule the test stands for:\n" .. foot)
+  assert(foot:find("tests/harness.lua:123", 1, true) and foot:find("lua tests/harness.lua", 1, true), "ISSUE 195: the footer says where and how to rerun:\n" .. foot)
+  local plain = How.Footer("tests/harness.lua:9: something broke", ROOT)
+  assert(plain:find("How to pass:", 1, true) and plain:find("Fix the cause", 1, true), "ISSUE 195: a failure with no issue still gets the footer")
+  -- the wrapper really prints it: its own lines, at the top of a tiny harness that fails, in a fresh Lua
+  local me = read("tests/harness.lua")
+  local top = me:match("\n(%-%- Every failure says how to pass.-\n  return\nend\n)")
+  assert(top, "ISSUE 195: the harness starts with the how-to-pass wrapper")
+  local lua = (arg and arg[-1]) or "lua5.1"
+  local dir = os.tmpname()
+  os.remove(dir)
+  os.execute('mkdir -p "' .. dir .. '/tests" "' .. dir .. '/tools"')
+  local function put(rel, text) local f = assert(io.open(dir .. "/" .. rel, "wb")); f:write(text); f:close() end
+  put("tools/howtopass.lua", read("tools/howtopass.lua"))
+  put("AGENTS.md", read("AGENTS.md"))
+  local function run(body)
+    put("tests/harness.lua", 'local ROOT = (arg and arg[1]) or "./"\n' .. top .. body)
+    local p = io.popen(lua .. ' "' .. dir .. '/tests/harness.lua" "' .. dir .. '/" 2>&1; echo " exit=$?"')
+    local said = p:read("*a")
+    p:close()
+    return said
+  end
+  local said = run('assert(false, "ISSUE 183: probe")\n')
+  assert(said:find("ISSUE 183: probe", 1, true) and said:find("How to pass:", 1, true) and said:find("Test the idea before we build it", 1, true)
+    and said:find("exit=1", 1, true), "ISSUE 195: a failing run prints the failure, How to pass and its rule, and exits 1:\n" .. said)
+  said = run('print("fine")\n')
+  assert(said:find("fine", 1, true) and not said:find("How to pass", 1, true) and said:find("exit=0", 1, true), "ISSUE 195: a passing run is unchanged:\n" .. said)
+  os.execute('rm -rf "' .. dir .. '"')
+  -- 4. the rule, written down, and the kiosk shows the inventory
+  local agents = read("AGENTS.md")
+  assert(agents:find("docs/agents.md", 1, true) and agents:find("issue #195", 1, true) and agents:find("tools/howtopass.lua", 1, true),
+    "ISSUE 195: AGENTS.md says how the inventory and the footer work. To pass: add the rule under Testing")
+  local settings = read(".github/factory-settings.json")
+  assert(settings:find('"AI inventory"', 1, true) and settings:find("docs/agents.md", 1, true),
+    "ISSUE 195: the kiosk's governance view shows the AI inventory (.github/factory-settings.json, governance)")
+  print("ISSUE 195 AI INVENTORY PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
