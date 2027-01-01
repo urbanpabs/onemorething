@@ -1348,6 +1348,9 @@ function ns.ApplyStyle(frame, alpha)
     frame.omtStyle = db and db.cardStyle or "modern"
 end
 function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
+-- How wide the border ns.ApplyStyle draws is, in pixels on each side (issue #205: text inside a
+-- styled frame keeps its distance from the border in either style)
+function ns.StyleInset() return (db and db.cardStyle == "forever") and 6 or 1 end
 
 -- A margin worth mentioning: at least the "Selling on the auction house: at least" amount
 function ns.WorthNoting(copper)

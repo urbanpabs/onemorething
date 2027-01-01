@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Your overview** [icon: Interface\Icons\INV_Misc_Map02]: Click the minimap button to see every profession's progress, and where to learn what's next. (thanks, Paula)
+- **Roomier row menu** [icon: Interface\Icons\INV_Misc_Note_02]: The right-click menu's items sit clear of its border, like the game's own menus. (thanks, CookieCurse)
 - **Card fade** [icon: Interface\Icons\INV_Misc_PocketWatch_02]: The card fades out the way it fades in; turn it off with Card fade. (thanks, Kal66)
 
 ## v0.10.36
