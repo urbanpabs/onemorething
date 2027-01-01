@@ -60,8 +60,13 @@ def fetch(repo: str, folder: str | Path, settings: dict | None = None) -> Path:
     folder = Path(folder)
     _issues.fetch(repo, folder)
     s = settings or {}
-    runs = [json.loads(line) for line in
-            _gh(f"repos/{repo}/actions/runs?per_page=100", ".workflow_runs[]").splitlines() if line]
+    runs: list = []
+    for page in range(1, int(s.get("runs_pages", 5)) + 1):   # more history, so loop rates aren't only the newest 100 runs
+        got = [json.loads(line) for line in
+               _gh(f"repos/{repo}/actions/runs?per_page=100&page={page}", ".workflow_runs[]").splitlines() if line]
+        runs += got
+        if len(got) < 100:
+            break
     (folder / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
     rules = _array(_gh(f"repos/{repo}/commits?path={s.get('rules_file', 'AGENTS.md')}&per_page=100"))
     (folder / "rules.json").write_text(json.dumps(rules), encoding="utf-8")
@@ -983,6 +988,491 @@ def render_engine(a: dict, d: dict) -> str:
     return _page(a, "engine room", "engine.html", body)
 
 
+
+# ------------------------------------------------------------- the night shift
+# What the factory did while the owner was away, and what needs them. Read only: the panel only
+# links to issues and pull requests; nothing on the page can merge, release or change anything.
+
+STAGES = [
+    ("issue", "Issue", "Router", "Each issue is sorted: build it, leave it for a person, or stop and ask"),
+    ("build", "Build", "Chain + Tool use", "Steps in order, using the tracker, the tests and the picture renderer"),
+    ("test", "Test", "Evaluator loop", "Fails, gets fixed, runs again until it passes"),
+    ("review", "Review", "Multi-agent team", "Separate jobs each own a role"),
+    ("gate", "Gate", "Human approval", "Nothing ships until a person says so"),
+    ("release", "Release", "Chain", "Tag, package, publish, log"),
+]
+FOUND_BY = {"eye": "the picture check", "test": "the tests", "player": "a player"}
+NOT_USED = [("Parallel", "one job at a time avoids merge clashes"), ("Orchestrator", "not yet")]
+
+
+def night_shift(data: dict, a: dict, now: datetime | None = None) -> dict:
+    s = data["settings"]
+    now = now or _t(a["as_of"])
+    hours = float(s.get("night_hours", 24))
+    releases = sorted(r for r in (_t(x.get("published_at")) for x in data["releases"] if not x.get("draft"))
+                      if r and r <= now)
+    # a fixed window: "since the last release" left the panel empty right after a release, which is
+    # when the owner looks (found on the first real build, Dec 31)
+    since = now - timedelta(hours=hours)
+    need = {x.lower() for x in s.get("needs_labels", ["needs-paula", "learning"])}
+    ignore = {x.lower() for x in s.get("ignore_labels", [])} | {s.get("log_label", "factory-log")}
+    repo = s.get("repo", "")
+
+    def labels(i):
+        return {lab["name"].lower() for lab in i.get("labels", [])}
+
+    def when(x, k):
+        return _t(x.get(k)) if x.get(k) else None
+
+    def url(kind, n):
+        return f"https://github.com/{repo}/{kind}/{n}"
+
+    issues = [i for i in data["issues"] if "pull_request" not in i and not labels(i) & ignore]
+    pulls = data["pulls"]
+    log = [o for o in log_lines(data) if since <= _t(o["at"]) <= now]
+    merged = [p for p in pulls if when(p, "merged_at") and since <= when(p, "merged_at") <= now]
+    undone = [p for p in pulls if not p.get("merged_at") and when(p, "closed_at") and since <= when(p, "closed_at") <= now]
+    closed = [i for i in issues if when(i, "closed_at") and since <= when(i, "closed_at") <= now]
+    runs = [o for o in log if o.get("kind", "run") == "run"]
+    incidents = [o for o in log if o.get("kind") == "incident"]
+    experiments = [o for o in log if o.get("kind") == "experiment"]
+    last_release = releases[-1] if releases else None
+    waiting = [p for p in pulls if when(p, "merged_at") and when(p, "merged_at") <= now
+               and (not last_release or when(p, "merged_at") > last_release)]
+    stopped = [o for o in runs if not o.get("ok")]
+
+    needs = []
+    if waiting:
+        needs.append({"what": f"{len(waiting)} change{'s' if len(waiting) != 1 else ''} merged, waiting for your go to ship",
+                      "url": f"https://github.com/{repo}/pulls?q=is%3Amerged", "kind": "gate"})
+    for i in issues:
+        if i["state"] == "open" and labels(i) & need:
+            why = "yours to build" if "learning" in labels(i) else "waiting on your answer"
+            needs.append({"what": f"#{i['number']} {i['title']}", "note": why, "url": url("issues", i["number"]), "kind": "issue"})
+    for o in stopped:
+        needs.append({"what": f"A {o.get('job', 'scheduled')} run stopped", "note": str(o.get("did", ""))[:120],
+                      "url": f"https://github.com/{repo}/issues", "kind": "stopped"})
+
+    # where each open piece of work sits now
+    open_pull_issue = set()
+    markers = []
+    for p in pulls:
+        if not p.get("merged_at") and not p.get("closed_at") and p.get("state", "open") == "open":
+            markers.append({"stage": "build", "n": p["number"], "title": p["title"], "url": url("pull", p["number"])})
+            for m in re.findall(r"#(\d+)", (p.get("title") or "") + " " + (p.get("body") or "")):
+                open_pull_issue.add(int(m))
+    for i in issues:
+        if i["state"] == "open" and i["number"] not in open_pull_issue and not labels(i) & need:
+            markers.append({"stage": "issue", "n": i["number"], "title": i["title"], "url": url("issues", i["number"])})
+    for p in waiting:
+        markers.append({"stage": "gate", "n": p["number"], "title": p["title"], "url": url("pull", p["number"])})
+
+    # the period as events, oldest first, for the replay
+    events = []
+    for i in issues:
+        if when(i, "created_at") and since <= when(i, "created_at") <= now:
+            events.append({"at": i["created_at"], "stage": "issue", "n": i["number"], "title": i["title"]})
+    for p in pulls:
+        if when(p, "created_at") and since <= when(p, "created_at") <= now:
+            events.append({"at": p["created_at"], "stage": "build", "n": p["number"], "title": p["title"]})
+    for p in merged:
+        events.append({"at": p["merged_at"], "stage": "gate", "n": p["number"], "title": p["title"]})
+    for p in undone:
+        events.append({"at": p["closed_at"], "stage": "undone", "n": p["number"], "title": p["title"]})
+    for o in log:
+        k = o.get("kind", "run")
+        if k == "incident":
+            events.append({"at": o["at"], "stage": "test", "n": 0, "title": str(o.get("did") or o.get("what") or "incident")[:90]})
+        elif k == "run" and o.get("job") not in (None, "release"):
+            events.append({"at": o["at"], "stage": "review", "n": 0, "title": f"{o.get('job')} run"})
+        elif o.get("job") == "release":
+            events.append({"at": o["at"], "stage": "release", "n": 0, "title": str(o.get("did", "release"))[:90]})
+    events.sort(key=lambda x: x["at"])
+
+    count = {
+        "issue": sum(1 for m in markers if m["stage"] == "issue"),
+        "build": sum(1 for m in markers if m["stage"] == "build"),
+        "test": len(incidents),
+        "review": sum(1 for o in runs if o.get("job") not in (None, "release")),
+        "gate": len(waiting),
+        "release": sum(1 for r in releases if r >= since),
+    }
+    hyp = {"confirmed": 0, "wrong": 0, "open": 0}
+    for o in experiments:
+        r = str(o.get("result", o.get("state", ""))).lower()
+        hyp["confirmed" if "confirm" in r or o.get("state") == "done" else ("wrong" if "wrong" in r or "undone" in r else "open")] += 1
+    return {
+        "since": since.isoformat(), "now": now.isoformat(), "who": s.get("owner_name", "you"),
+        "did": [{"n": len(runs), "label": "runs"}, {"n": len(closed), "label": "issues done"},
+                {"n": len(merged), "label": "changes merged"}, {"n": len(undone), "label": "tries undone"},
+                {"n": len(incidents), "label": "incidents"}],
+        "incidents": [{"found": FOUND_BY.get(str(o.get("found", "")), str(o.get("found", "?"))),
+                       "did": str(o.get("did") or o.get("what") or "")[:140], "ref": str(o.get("ref", "")).lstrip("#")}
+                      for o in reversed(incidents)],
+        "shipped_lines": [p["title"] for p in merged][:8],
+        "needs": needs, "markers": markers, "events": events, "count": count, "hypotheses": hyp,
+        "stages": [{"key": k, "name": n, "pattern": pat, "tip": tip, "count": count[k]} for k, n, pat, tip in STAGES],
+        "not_used": [{"name": n, "why": w} for n, w in NOT_USED],
+        "repo": repo, "needs_labels": sorted(need),
+    }
+
+
+
+
+def flow_stats(data: dict, a: dict, now: datetime | None = None) -> dict:
+    """Where work waits, how much sits at each step, and how often each loop sends it back."""
+    s = data["settings"]
+    now = now or _t(a["as_of"])
+    days = int(s.get("flow_days", 7))
+    since = now - timedelta(days=days)
+    need = {x.lower() for x in s.get("needs_labels", ["needs-paula", "learning"])}
+    ignore = {x.lower() for x in s.get("ignore_labels", [])} | {s.get("log_label", "factory-log")}
+
+    def labels(i):
+        return {lab["name"].lower() for lab in i.get("labels", [])}
+
+    issues = {i["number"]: i for i in data["issues"] if "pull_request" not in i and not labels(i) & ignore}
+    pulls = [p for p in data["pulls"] if _t(p.get("created_at")) and _t(p["created_at"]) <= now]
+    recent = [p for p in pulls if _t(p["created_at"]) >= since]
+    merged = [p for p in recent if p.get("merged_at") and _t(p["merged_at"]) <= now]
+    releases = sorted(r for r in (_t(x.get("published_at")) for x in data["releases"] if not x.get("draft")) if r and r <= now)
+
+    pickup = []
+    for p in recent:
+        refs = [int(m) for m in re.findall(r"#(\d+)", p.get("title") or "")] or \
+               [int(m) for m in re.findall(r"(?:[Ff]ix(?:es)?|[Cc]loses?|[Ff]eature)\s+#(\d+)", p.get("body") or "")]
+        for r in refs[:1]:
+            i = issues.get(r)
+            if i and _t(i["created_at"]) <= _t(p["created_at"]):
+                pickup.append(_hours(_t(i["created_at"]), _t(p["created_at"])))
+    build = [_hours(_t(p["created_at"]), _t(p["merged_at"])) for p in merged]
+    gate = []
+    for p in merged:
+        m = _t(p["merged_at"])
+        nxt = next((r for r in releases if r >= m), None)
+        if nxt:
+            gate.append(_hours(m, nxt))
+    rel_name = s.get("release_workflow", "Release")
+    rel_runs = [r for r in data["runs"] if r.get("name") == rel_name and r.get("status") == "completed"
+                and _t(r.get("created_at")) and _t(r["created_at"]) >= since and r.get("updated_at")
+                and re.match(s.get("release_title", r"(?i)release v?\d"), r.get("display_title") or "")]   # runs that shipped, not no-op pushes
+    release = [float(o["minutes"]) / 60 for o in log_lines(data)
+               if o.get("job") == "release" and o.get("kind", "run") == "run" and isinstance(o.get("minutes"), (int, float))
+               and since <= _t(o["at"]) <= now] or [_hours(_t(r["created_at"]), _t(r["updated_at"])) for r in rel_runs]
+
+    ci = s.get("ci_workflow", "CI")
+    fails = {}
+    for r in data["runs"]:
+        if r.get("name") == ci and r.get("event") == "pull_request" and r.get("conclusion") == "failure":
+            fails[r.get("head_branch")] = fails.get(r.get("head_branch"), 0) + 1
+    branches = [((p.get("head") or {}).get("ref")) for p in merged]
+    sent_back = sum(1 for b in branches if fails.get(b))
+    log = [o for o in log_lines(data) if since <= _t(o["at"]) <= now]
+    overrides = sum(1 for o in log if o.get("kind") in ("override", "decision") and "change" in str(o.get("did", "")).lower())
+    player = sum(1 for o in log if o.get("kind") == "incident" and o.get("found") == "player")
+    caught = sum(1 for o in log if o.get("kind") == "incident" and o.get("found") in ("eye", "test"))
+
+    # the review step, timed by the job itself: {"kind":"step","step":"review","minutes":n} in the run log
+    review = [float(o["minutes"]) / 60 for o in log
+              if o.get("kind") == "step" and o.get("step") == "review" and isinstance(o.get("minutes"), (int, float))]
+    open_issues = [i for i in issues.values() if i["state"] == "open"]
+    waiting_you = [i for i in open_issues if labels(i) & need]
+    you_age = [_hours(_t(i["created_at"]), now) for i in waiting_you]
+    last = releases[-1] if releases else None
+    at_gate = [p for p in pulls if p.get("merged_at") and (not last or _t(p["merged_at"]) > last)]
+    building = [p for p in pulls if not p.get("merged_at") and not p.get("closed_at")]
+
+    def med(xs):
+        return _med(xs)
+
+    steps = {
+        "route": {"wait": med(pickup), "wip": len(open_issues) - len(waiting_you), "what": "waiting to be picked up"},
+        "build": {"wait": med(build), "wip": len(building), "what": "building and testing"},
+        "review": {"wait": med(review), "wip": 0, "what": "checked before merge"},
+        "gate": {"wait": med(gate), "wip": len(at_gate), "what": "waiting for ship it"},
+        "release": {"wait": med(release), "wip": 0, "what": "publishing"},
+        "you": {"wait": med(you_age), "wip": len(waiting_you), "what": "waiting on you"},
+    }
+    timed = [(k, v["wait"]) for k, v in steps.items() if v["wait"] is not None]
+    worst = max(timed, key=lambda kv: kv[1]) if timed else (None, None)
+    return {
+        "days": days, "steps": steps, "bottleneck": worst[0], "bottleneck_wait": _dur(worst[1]) if worst[1] is not None else "",
+        "gate_on_purpose": bool(s.get("human_gate", True)),
+        "merged": len(merged), "sent_back": sent_back, "fail_runs": sum(fails.get(b, 0) for b in branches),
+        "asked_changes": overrides, "player_reports": player, "caught_before_players": caught,
+        "releases": sum(1 for r in releases if r >= since),
+    }
+
+# ----------------------------------------------------------- idea to production, drawn
+# One picture of the whole factory: where work comes from, every step it takes, the loops that
+# send it back, the person's gate, and the memory every step reads. Work moves along it as dots.
+
+FLOW_BOXES = [   # key, x, y, title, pattern, one line
+    ("idea", 30, 200, "Idea", "", "A player or you opens an issue"),
+    ("route", 215, 200, "Sort", "Router", "Testable idea? Build, or leave for you"),
+    ("build", 400, 200, "Build", "Chain + Tools", "The hourly job writes the change"),
+    ("test", 585, 200, "Test", "Evaluator loop", "Suite and picture check"),
+    ("review", 770, 200, "Review", "Judge", "A fresh agent checks it"),
+    ("gate", 955, 200, "Gate", "Human approval", "You say ship it"),
+    ("release", 1140, 200, "Release", "Chain", "Packaged and published"),
+    ("players", 1140, 390, "Players", "", "Play it, report bugs"),
+    ("you", 215, 390, "Needs you", "", "Your pick, or yours to build"),
+    ("memory", 585, 30, "Memory", "Memory", "Rules and the run log, read first"),
+]
+
+
+def _flow_section(n: dict, f: dict | None = None) -> str:
+    e = html.escape
+    f = f or {"steps": {}, "bottleneck": None, "days": 7, "merged": 0, "sent_back": 0, "asked_changes": 0,
+              "player_reports": 0, "caught_before_players": 0, "releases": 0, "bottleneck_wait": "", "gate_on_purpose": True}
+    W, H, BW, BH = 1310, 560, 135, 96
+    box = {k: (x, y) for k, x, y, *_ in FLOW_BOXES}
+    st = f["steps"]
+
+    def cx(k):
+        return box[k][0] + BW / 2
+
+    def cy(k):
+        return box[k][1] + BH / 2
+
+    def right(k):
+        return box[k][0] + BW
+
+    def wait_of(k):
+        v = (st.get(k) or {}).get("wait")
+        return v
+
+    worst = f["bottleneck"]
+    out = [f'<section class="panel" aria-labelledby="flow-h"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+           f'<h2 id="flow-h">Idea to players: the closed loop</h2>'
+           f'<span class="muted">Last {f["days"]} days. Dots slow down where work waits.</span></div>']
+    if worst:
+        name = next(t for k, x, y, t, *_ in FLOW_BOXES if k == worst)
+        why = " It's a person's decision, on purpose: shorten it by deciding sooner, not by skipping it." if worst in ("gate", "you") and f["gate_on_purpose"] else ""
+        out.append(f'<p style="margin:0;background:#3a2220;border:2px solid #e07a6a;padding:10px 14px;color:#f4d6cf">'
+                   f'<strong>Bottleneck: {e(name)}.</strong> Work waits there longest, median {e(f["bottleneck_wait"])}. '
+                   f'The whole loop can only go as fast as this step.{e(why)}</p>')
+    out.append(f'<div class="scroll"><svg viewBox="0 0 {W} {H}" role="img" aria-label="The factory as a closed loop, from idea to players and back" style="width:100%;min-width:900px;height:auto;display:block">'
+               '<defs><marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse">'
+               '<path d="M0 0L10 5L0 10z" fill="#8a857c"/></marker></defs>')
+    main = ["idea", "route", "build", "test", "review", "gate", "release"]
+    pts = []   # the journey as straight segments, for timing the dots
+    for a_, b_ in zip(main, main[1:]):
+        pts.append(((right(a_), cy(a_)), (box[b_][0], cy(b_)), b_))
+        thick = 2 + min(6, f["merged"] / 4) if a_ in ("build", "test", "review") else 2
+        out.append(f'<path d="M{right(a_)} {cy(a_)} L{box[b_][0]} {cy(b_)}" stroke="#8a857c" stroke-width="{thick:.1f}" fill="none" marker-end="url(#fa)"/>')
+    pts.append(((cx("release"), box["release"][1] + BH), (cx("players"), box["players"][1]), "players"))
+    bottom = 535
+    pts.append(((cx("players"), box["players"][1] + BH), (cx("players"), bottom), "idea"))
+    pts.append(((cx("players"), bottom), (cx("idea"), bottom), "idea"))
+    pts.append(((cx("idea"), bottom), (cx("idea"), box["idea"][1] + BH), "idea"))
+    arrow_at = {(cx("idea"), box["idea"][1] + BH), (cx("players"), box["players"][1])}
+    for (x1, y1), (x2, y2), _ in pts[6:]:
+        tip = ' marker-end="url(#fa)"' if (x2, y2) in arrow_at else ""
+        out.append(f'<path d="M{x1} {y1} L{x2} {y2}" stroke="#8a857c" stroke-width="2" fill="none"{tip}/>')
+    loops = [
+        (f"M{cx('test')} {box['test'][1]} C{cx('test')} 140 {cx('build')} 140 {cx('build')} {box['build'][1]}",
+         f"tests fail: fix and retry · {f['sent_back']} of {f['merged']} changes", (cx("test") + cx("build")) / 2, 146),
+        (f"M{cx('gate')} {box['gate'][1] + BH} C{cx('gate')} 380 {cx('build')} 380 {cx('build')} {box['build'][1] + BH}",
+         f"you ask for changes · {f['asked_changes']}", (cx("gate") + cx("build")) / 2, 368),
+        (f"M{cx('route')} {box['route'][1] + BH} L{cx('you')} {box['you'][1]}", "", 0, 0),
+    ]
+    for d, label, lx, ly in loops:
+        dash = ' stroke-dasharray="6 5"' if label else ""
+        out.append(f'<path d="{d}" stroke="#8a857c" stroke-width="2" fill="none"{dash} marker-end="url(#fa)"/>')
+        if label:
+            out.append(f'<text x="{lx}" y="{ly}" fill="#d4cfc5" font-size="13" text-anchor="middle">{e(label)}</text>')
+    report = "players report what is wrong · %d this week, %d caught before them" % (f["player_reports"], f["caught_before_players"])
+    out.append(f'<text x="{W / 2}" y="528" fill="#d4cfc5" font-size="13" text-anchor="middle">' + e(report) + "</text>")
+    for k in ("route", "review"):
+        out.append(f'<path d="M{cx("memory")} {box["memory"][1] + BH - 10} L{cx(k)} {box[k][1]}" stroke="#4d6b8a" stroke-width="1.5" stroke-dasharray="2 5" fill="none"/>')
+
+    # the dots: one journey, timed so they crawl into the step where work waits
+    import math
+    seg_len = [math.hypot(x2 - x1, y2 - y1) for (x1, y1), (x2, y2), _ in pts]
+    enter = {"route": "route", "build": "route", "test": "build", "review": "build", "gate": "gate",
+             "release": "release", "players": "release", "idea": "idea"}
+
+    def weight(stage):
+        v = wait_of(enter.get(stage, ""))
+        return 0.6 + (math.log2(1 + v) * 1.6 if v else 0.4)
+
+    seg_t = [weight(stage) * ln / 150 for ln, (_, _, stage) in zip(seg_len, pts)]
+    total_l, total_t = sum(seg_len), sum(seg_t)
+    kp, kt, acc_l, acc_t = ["0"], ["0"], 0.0, 0.0
+    for ln, tt in zip(seg_len, seg_t):
+        acc_l += ln
+        acc_t += tt
+        kp.append(f"{acc_l / total_l:.4f}")
+        kt.append(f"{acc_t / total_t:.4f}")
+    kp[-1] = kt[-1] = "1"
+    path = "M" + " L".join(f"{x1} {y1} L{x2} {y2}" for (x1, y1), (x2, y2), _ in pts)
+    dur = max(14.0, min(40.0, total_t * 2.2))
+    moving = max(4, min(12, f["merged"] or next((d["n"] for d in n["did"] if d["label"] == "changes merged"), 0)))
+    for i in range(moving):
+        out.append(f'<circle r="6" fill="#7fb7ff" class="flow-dot"><animateMotion dur="{dur:.1f}s" repeatCount="indefinite" '
+                   f'begin="{-i * dur / moving:.2f}s" path="{path}" calcMode="linear" keyPoints="{";".join(kp)}" keyTimes="{";".join(kt)}"/></circle>')
+    back = f"M{right('build')} {cy('build')} L{box['test'][0]} {cy('test')} M{cx('test')} {box['test'][1]} C{cx('test')} 140 {cx('build')} 140 {cx('build')} {box['build'][1]}"
+    for i in range(max(1, min(4, f["sent_back"]))):
+        out.append(f'<circle r="6" fill="#f5a742" class="flow-dot"><animateMotion dur="6s" repeatCount="indefinite" begin="{-i * 1.5:.2f}s" path="{back}"/></circle>')
+    out.append(f'<circle r="6" fill="#f5a742" class="flow-dot"><animateMotion dur="8s" repeatCount="indefinite" path="M{cx("route")} {box["route"][1] + BH} L{cx("you")} {box["you"][1]}"/></circle>')
+
+    # gates: every place work must pass a check, drawn as a diamond on the line
+    gates = [((right("route") + box["build"][0]) / 2, cy("route"), "testable"),
+             ((right("test") + box["review"][0]) / 2, cy("test"), "tests"),
+             ((right("review") + box["gate"][0]) / 2, cy("review"), "judge"),
+             ((right("gate") + box["release"][0]) / 2, cy("gate"), "ship it"),
+             (cx("route") + 16, (box["route"][1] + BH + box["you"][1]) / 2, "your call")]
+    for gx, gy, gl in gates:
+        out.append(f'<g><title>Gate: {e(gl)}</title><path d="M{gx} {gy - 9} L{gx + 9} {gy} L{gx} {gy + 9} L{gx - 9} {gy} Z" fill="#f5a742" stroke="#17181a" stroke-width="2"/>'
+                   + (f'<text x="{gx + 14}" y="{gy + 4}" fill="#f5a742" font-size="11" font-weight="700">{e(gl)}</text></g>' if gl == "your call" else
+                    f'<text x="{gx}" y="{gy - 14}" fill="#f5a742" font-size="11" font-weight="700" text-anchor="middle">{e(gl)}</text></g>'))
+
+    for k, x, y, title, pat, line in FLOW_BOXES:
+        w = BW + 60 if k == "memory" else BW
+        xx = x - 30 if k == "memory" else x
+        stroke = "#e07a6a" if k == worst else ("#f5a742" if k in ("gate", "you") else ("#4d6b8a" if k == "memory" else "#44464b"))
+        sw = 4 if k == worst else 2
+        out.append(f'<g><title>{e(line)}</title><rect x="{xx}" y="{y}" width="{w}" height="{BH}" rx="6" fill="#2b2c30" stroke="{stroke}" stroke-width="{sw}"/>'
+                   f'<text x="{xx + 12}" y="{y + 24}" fill="#e8e4dc" font-size="17" font-weight="700">{e(title)}</text>')
+        if pat:
+            out.append(f'<text x="{xx + 12}" y="{y + 42}" fill="#f5a742" font-size="11" font-weight="700" letter-spacing=".5">{e(pat.upper())}</text>')
+        info = st.get({"test": "build", "idea": "route"}.get(k, k))
+        if k == "test":
+            out.append(f'<text x="{xx + 12}" y="{y + 66}" fill="#e8e4dc" font-size="15" font-weight="700">{f.get("fail_runs", 0)} failed runs</text>'
+                       f'<text x="{xx + 12}" y="{y + 86}" fill="#b9b3a8" font-size="12">fixed before merge</text>')
+        elif k == "idea":
+            out.append(f'<text x="{xx + 12}" y="{y + 66}" fill="#e8e4dc" font-size="22" font-weight="700">{(st.get("route") or {}).get("wip", 0)}</text>'
+                       f'<text x="{xx + 48}" y="{y + 65}" fill="#b9b3a8" font-size="12">open ideas</text>')
+        elif info and (k != "review" or info["wait"] is not None):
+            wt = info["wait"]
+            out.append(f'<text x="{xx + 12}" y="{y + 66}" fill="{"#f4a291" if k == worst else "#e8e4dc"}" font-size="17" font-weight="700">{e(_dur(wt) if wt is not None else ("none waiting" if k == "you" else "no data"))}</text>'
+                       f'<text x="{xx + 12}" y="{y + 86}" fill="#b9b3a8" font-size="12">{e(str(info["wip"]) + " " + info["what"] if info["wip"] else info["what"])}</text>')
+        else:
+            out.append(f'<text x="{xx + 12}" y="{y + 70}" fill="#b9b3a8" font-size="12">{e(line)}</text>')
+        if k == worst:
+            out.append(f'<text x="{xx + w - 10}" y="{y + 24}" fill="#f4a291" font-size="10" font-weight="700" text-anchor="end">BOTTLENECK</text>')
+        out.append("</g>")
+    out.append('</svg></div><p class="muted">Each box shows the median wait there. Diamonds are gates: work passes only when the check says yes. '
+               'Dashed lines send work back. Thicker lines carry more work.</p>'
+               '<script>if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)'
+               '{document.querySelectorAll(".flow-dot").forEach(function(d){d.remove();});}</script></section>')
+    return "".join(out)
+
+NIGHT_CSS = """
+.ns-flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(70px,.6fr);gap:8px;align-items:stretch}
+.ns-st{background:#2b2c30;border:2px solid #44464b;padding:10px;display:flex;flex-direction:column;gap:6px;min-height:150px;position:relative}
+.ns-st.gate{border-color:#f5a742}.ns-pat{font-size:12px;color:#f5a742;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.ns-n{font-size:30px;font-weight:700;line-height:1}.ns-dots{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
+.ns-dot{width:14px;height:14px;border-radius:50%;background:#7fb7ff;display:inline-block;transition:transform .5s,opacity .5s}
+.ns-dot.gate{background:#f5a742}.ns-dot.build{background:#a6e08a}.ns-dot.undone{background:#e07a6a}
+.ns-dot.new{animation:ns-pop .6s ease-out}.ns-bin{border-style:dashed}
+.ns-st.busy{animation:ns-pulse 1.6s ease-in-out infinite}
+@keyframes ns-pop{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes ns-pulse{0%,100%{box-shadow:0 0 0 0 rgba(166,224,138,.0)}50%{box-shadow:0 0 0 4px rgba(166,224,138,.35)}}
+.ns-need{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #3a3b3f;padding-top:8px}
+.ns-clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ns-btn{background:#2b2c30;color:#e8e4dc;border:2px solid #f5a742;padding:7px 12px;font:inherit;cursor:pointer}
+.ns-btn:focus-visible{outline:3px solid #ffc477}
+@media (max-width:900px){.ns-flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion: reduce){.ns-dot,.ns-st.busy,.ns-dot.new{animation:none;transition:none}#ns-replay{display:none}}
+"""
+
+NIGHT_JS = r"""<script>
+(function(){
+  var el=document.getElementById('night-shift'); if(!el) return;
+  var D=JSON.parse(document.getElementById('ns-data').textContent);
+  var still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function dots(stage){return el.querySelector('[data-stage="'+stage+'"] .ns-dots');}
+  function num(stage){return el.querySelector('[data-stage="'+stage+'"] .ns-n');}
+  function dot(stage,t,link,isNew){
+    var a=document.createElement(link?'a':'span'); a.className='ns-dot '+stage+(isNew?' new':'');
+    a.title=t; a.setAttribute('aria-label',t); if(link){a.href=link;} return a;}
+  function draw(markers,undone){
+    D.stages.forEach(function(s){var d=dots(s.key); if(d) d.innerHTML='';});
+    markers.forEach(function(m){var d=dots(m.stage); if(d) d.appendChild(dot(m.stage,'#'+m.n+' '+m.title,m.url,false));});
+    var b=dots('undone'); if(b){b.innerHTML=''; for(var i=0;i<undone;i++) b.appendChild(dot('undone','undone',null,false));}
+  }
+  draw(D.markers,D.did[3].n);
+  // replay: play the period's events in about 10 seconds
+  var btn=document.getElementById('ns-replay');
+  if(btn&&!still){btn.addEventListener('click',function(){
+    btn.disabled=true; D.stages.forEach(function(s){var d=dots(s.key); if(d) d.innerHTML=''; var n=num(s.key); if(n) n.textContent='0';});
+    var b=dots('undone'); if(b) b.innerHTML='';
+    var ev=D.events, step=Math.max(60,Math.min(600,10000/Math.max(1,ev.length))), seen={}, i=0;
+    var clock=document.getElementById('ns-clock');
+    (function next(){
+      if(i>=ev.length){btn.disabled=false; clock.textContent=''; draw(D.markers,D.did[3].n);
+        D.stages.forEach(function(s){var n=num(s.key); if(n) n.textContent=String(s.count);}); return;}
+      var e=ev[i++], key=e.n?('#'+e.n):('x'+i);
+      if(e.n&&seen[key]){var old=seen[key]; if(old.parentNode) old.parentNode.removeChild(old);}
+      var d=dots(e.stage); if(d){var x=dot(e.stage,(e.n?('#'+e.n+' '):'')+e.title,null,true); d.appendChild(x); if(e.n) seen[key]=x;}
+      var n=num(e.stage); if(n) n.textContent=String(+n.textContent+1);
+      clock.textContent=e.at.replace('T',' ').slice(0,16)+' UTC';
+      setTimeout(next,step);})();
+  });}
+  // live: refresh open work from the public GitHub API when the page opens; on any failure keep the built copy
+  if(!D.repo||!window.fetch) return;
+  var api='https://api.github.com/repos/'+D.repo;
+  Promise.all([fetch(api+'/pulls?state=open&per_page=50'),fetch(api+'/issues?state=open&per_page=100')]).then(function(r){
+    if(!r[0].ok||!r[1].ok) throw 0; return Promise.all([r[0].json(),r[1].json()]);}).then(function(j){
+    var pulls=j[0], issues=j[1].filter(function(i){return !i.pull_request;}), need=D.needs_labels, inPr={}, m=[];
+    pulls.forEach(function(p){m.push({stage:'build',n:p.number,title:p.title,url:p.html_url});
+      ((p.title||'')+' '+(p.body||'')).replace(/#(\d+)/g,function(_,x){inPr[x]=1;});});
+    issues.forEach(function(i){var ls=i.labels.map(function(l){return l.name.toLowerCase();});
+      if(ls.indexOf(D.log_label)>=0) return;
+      if(ls.some(function(l){return need.indexOf(l)>=0;})) return;
+      if(!inPr[i.number]) m.push({stage:'issue',n:i.number,title:i.title,url:i.html_url});});
+    D.markers.filter(function(x){return x.stage==='gate';}).forEach(function(x){m.push(x);});
+    draw(m,D.did[3].n);
+    ['issue','build'].forEach(function(k){var n=num(k); if(n) n.textContent=String(m.filter(function(x){return x.stage===k;}).length);});
+    var b=dots('build'); var st=b&&b.parentNode; if(st) st.classList.toggle('busy',pulls.length>0);
+    document.getElementById('ns-live').textContent='Live: open work as of '+new Date().toLocaleTimeString();
+  }).catch(function(){});
+})();
+</script>"""
+
+
+def _night_section(n: dict) -> str:
+    e = html.escape
+    since = _t(n["since"])
+    head = (f'<section class="panel" id="night-shift" aria-labelledby="ns-h"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+            f'<h2 id="ns-h">Night shift: since {e(since.strftime("%b %d %H:%M UTC").replace(" 0", " "))}</h2>'
+            '<div style="display:flex;gap:10px;align-items:center"><span class="muted" id="ns-clock" aria-live="polite"></span>'
+            '<button class="ns-btn" id="ns-replay" type="button">Replay the night</button></div></div>')
+    did = '<div class="grid6">' + "".join(
+        f'<div class="tile"><span class="big">{d["n"]}</span><span>{e(d["label"])}</span></div>' for d in n["did"]) + "</div>"
+    who = "you" if n["who"] == "you" else n["who"]
+    if n["needs"]:
+        needs = (f'<h3 style="margin:6px 0 0;font-size:18px">{e(str(len(n["needs"])))} thing{"s" if len(n["needs"]) != 1 else ""} need {e(who)}</h3>'
+                 + "".join(f'<div class="ns-need"><a href="{e(x["url"])}">{e(x["what"])}</a><span class="muted">{e(x.get("note", ""))}</span></div>'
+                           for x in n["needs"][:10]))
+    else:
+        needs = f'<h3 style="margin:6px 0 0;font-size:18px">Nothing needs {e(who)}</h3>'
+    stages = "".join(
+        f'<div class="ns-st{" gate" if s["key"] == "gate" else ""}" data-stage="{s["key"]}" title="{e(s["tip"])}">'
+        f'<span class="k">{e(s["name"])}</span><span class="ns-pat">{e(s["pattern"])}</span>'
+        f'<span class="ns-n">{s["count"]}</span><div class="ns-dots"></div></div>' for s in n["stages"])
+    stages += ('<div class="ns-st ns-bin" data-stage="undone" title="Tries that were closed without merging">'
+               f'<span class="k">Undone</span><span class="ns-n">{n["did"][3]["n"]}</span><div class="ns-dots"></div></div>')
+    unused = " · ".join(f'{e(u["name"])}: {e(u["why"])}' for u in n["not_used"])
+    h = n["hypotheses"]
+    extra = (f'<p class="muted">Ideas tested: {h["confirmed"]} confirmed, {h["wrong"]} wrong, {h["open"]} open. '
+             f'Patterns not used: {unused}. <span id="ns-live"></span></p>')
+    def ref(i):
+        return (f'<a href="https://github.com/{e(n["repo"])}/issues/{e(i["ref"])}">#{e(i["ref"])}</a> '
+                if i["ref"].isdigit() else "")
+    inc = ""
+    if n["incidents"]:
+        inc = ('<h3 style="margin:6px 0 0;font-size:18px">Incidents, newest first</h3>' + "".join(
+            f'<div class="ns-need"><span class="ns-clip">{ref(i)}{e(i["did"])}</span><span class="muted" style="flex:none">found by {e(i["found"])}</span></div>'
+            for i in n["incidents"][:5]))
+    data = json.dumps({k: n[k] for k in ("stages", "markers", "events", "did", "repo", "needs_labels")} | {"log_label": n.get("log_label", "factory-log")})
+    data = data.replace("</", "<\\/")
+    return (head + did + needs + f'<div class="ns-flow" aria-label="The factory, stage by stage">{stages}</div>' + extra + inc
+            + f'<script type="application/json" id="ns-data">{data}</script></section>')
+
+
 def build(folder: str | Path, out_dir: str | Path, repo_dir: str | Path | None = None,
           now: datetime | None = None) -> dict:
     data = load(folder)
@@ -996,7 +1486,17 @@ def build(folder: str | Path, out_dir: str | Path, repo_dir: str | Path | None =
     floor = floor.replace('<main class="wrap">', '<main class="wrap">' + nav, 1).replace(
         "</style>", ".tab{padding:9px 14px;border:2px solid #44464b;text-decoration:none;font-size:15px}.tab.on{border-color:#f5a742;color:#f5a742}</style>", 1)
     (out / "floor.html").write_text(floor, encoding="utf-8")
-    (out / "index.html").write_text(render_exec(a, d), encoding="utf-8")
+    n = night_shift(data, a, now=now)
+    n["log_label"] = data["settings"].get("log_label", "factory-log")
+    index = render_exec(a, d)
+    nav_end = index.find("</nav>")
+    n["rules"] = a.get("rules_in_period", 0)
+    fl = flow_stats(data, a, now=now)
+    d = dict(d, flow=fl)
+    index = (index[:nav_end + 6] + _flow_section(n, fl) + _night_section(n) + index[nav_end + 6:]).replace(
+        "</style>", NIGHT_CSS + "</style>", 1).replace("</body>", NIGHT_JS + "</body>", 1)
+    (out / "index.html").write_text(index, encoding="utf-8")
+    d = dict(d, night=n)
     (out / "engine.html").write_text(render_engine(a, d), encoding="utf-8")
     (out / "data.json").write_text(json.dumps(dict(a, **d), indent=1, default=str), encoding="utf-8")
     return dict(a, **d)

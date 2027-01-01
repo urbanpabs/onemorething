@@ -1,4 +1,6 @@
 {
+  "owner_name": "Paula",
+  "needs_labels": ["needs-paula", "learning"],
  "repo": "urbanpabs/onemorething",
  "title": "One More Thing",
  "tagline": "A free WoW Forever addon, built by agents under written rules, with one human release gate. This page shows where work flows, where it waits, and what we learned.",
