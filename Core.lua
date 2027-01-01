@@ -3685,6 +3685,8 @@ local function Command(msg)
         ns.ShowWelcome()
     elseif cmd == "config" or cmd == "settings" or cmd == "options" then
         ns.OpenSettings()
+    elseif cmd == "overview" then
+        ns.Overview.Open()
     elseif cmd == "minimap" then
         db.minimap.hide = not db.minimap.hide
         ns.UpdateMinimap()

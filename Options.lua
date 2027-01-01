@@ -460,7 +460,7 @@ local function BuildPanel()
     controls.keyClear:SetPoint("LEFT", controls.key, "RIGHT", 4, 0)
     controls.key:SetWidth(150)
     controls.minimap = Saves(Checkbox(panel, "Minimap button",
-        "Left-click: show what's here.  Right-click: these settings.",
+        "Click: your overview.  Right-click: these settings.",
         function() return not db.minimap.hide end,
         function(v) db.minimap.hide = not v; ns.UpdateMinimap() end), "minimap")
     controls.minimap.gap = 6
@@ -1002,11 +1002,13 @@ local function BuildMinimap()
         label = "One More Thing",
         icon = ns.ICON,
         OnClick = function(_, button)
-            if button == "RightButton" then ns.OpenSettings() else ns.Check(true) end
+            -- Paula, Jan 1 (issue #197): "If folks are navigating to One More Thing, let's give them
+            -- the overview." One click, nothing to remember; the card is its first tile.
+            if button == "RightButton" then ns.OpenSettings() else ns.Overview.Toggle() end
         end,
         OnTooltipShow = function(tip)
             tip:AddLine("One More Thing")
-            tip:AddLine(T("Left-click: show what's here"), 1, 1, 1)
+            tip:AddLine(T("Click: your overview"), 1, 1, 1)
             tip:AddLine(T("Right-click: settings"), 1, 1, 1)
         end,
     })

@@ -9115,6 +9115,88 @@ do
   print("ISSUE 192 REVIEW PACKAGE, LENSES AND BUDGET PASSED")
 end
 
+-- Issue #197 (Paula, Jan 1): the Overview, opened from the minimap button
+do
+  local O = assert(ns.Overview, "ISSUE 197: Overview.lua loads")
+  local function read(name) local fh = assert(io.open(ROOT .. name)); local t = fh:read("*a"); fh:close(); return t end
+  local me = ns.me
+  local saved = { profs = me.profs, known = me.known, knownIDs = me.knownIDs, kp = me.knownProf, faction = me.faction,
+                  combat = InCombatLockdown }
+  me.profs = { Leatherworking = { rank = 109, max = 150 } }
+  me.known, me.knownIDs, me.knownProf = { ["handstitched leather belt"] = true }, {}, { Leatherworking = true }
+  me.faction = "Alliance"
+  saved.name = me.name
+  me.name = me.name or "Aeriis"
+  ns._ResetCollection()
+  -- 1. the summary: each profession with its bar numbers
+  local sum = O.Summary(me)
+  assert(#sum.profs == 1 and sum.profs[1].name == "Leatherworking" and sum.profs[1].rank == 109, "ISSUE 197: one profession, with its skill")
+  assert(sum.total > 0 and sum.known >= 1 and sum.known < sum.total, "ISSUE 197: known of all: " .. sum.known .. " of " .. sum.total)
+  -- 2. the groups: by skill, nothing known, each with a source
+  local g = O.Groups(me, "Leatherworking")
+  assert(#g == 3 and #g[1].rows > 0 and #g[2].rows > 0 and #g[3].rows > 0, "ISSUE 197: good now, coming soon and later all have recipes")
+  for _, r in ipairs(g[1].rows) do assert(r.skill <= 109, "ISSUE 197: good for your skill: " .. r.name .. " needs " .. r.skill) end
+  for _, r in ipairs(g[2].rows) do assert(r.skill > 109 and r.skill <= 134, "ISSUE 197: coming soon: " .. r.name .. " needs " .. r.skill) end
+  for _, r in ipairs(g[3].rows) do assert(r.skill > 134, "ISSUE 197: later: " .. r.name .. " needs " .. r.skill) end
+  for _, grp in ipairs(g) do
+    for _, r in ipairs(grp.rows) do
+      assert(r.name:lower() ~= "handstitched leather belt", "ISSUE 197: a recipe you know never shows")
+      assert(r.source == "trainer" or r.source == "vendor" or r.source == "quest" or r.source == "drop", "ISSUE 197: each row says where it comes from")
+    end
+  end
+  -- a recipe several trainers teach names one in a city
+  local cityOK = false
+  for _, grp in ipairs(g) do for _, r in ipairs(grp.rows) do if r.source == "trainer" and r.city then cityOK = true end end end
+  assert(cityOK, "ISSUE 197: trainer rows prefer a trainer in a city")
+  -- 3. the window: What's here first, the profession tile, grouped rows
+  InCombatLockdown = function() return false end
+  assert(O.Open() == true, "ISSUE 197: opens")
+  local f = O._Frame()
+  assert(f:IsShown() and f.title:GetText():find(me.name or "?", 1, true), "ISSUE 197: titled with the character")
+  local tiles = O._Tiles()
+  assert(tiles[1]:IsShown() and tiles[1].here and tiles[1].name:GetText() == ns.T("What's here"), "ISSUE 197: What's here is the first tile")
+  assert(tiles[2]:IsShown() and tiles[2].name:GetText() == "Leatherworking", "ISSUE 197: a tile per profession")
+  assert(O._Heads()[1]:IsShown() and O._Heads()[1]:GetText():find(ns.T("Good for your skill"), 1, true), "ISSUE 197: grouped like a guide")
+  assert(O._Rows()[1]:IsShown() and O._Rows()[1].where:GetText():find(ns.T("needs %d"):gsub("%%d", ""), 1, true), "ISSUE 197: each row says what it needs and where")
+  -- scrolls a row at a time, and back
+  local calls, real = 0, O.Groups
+  O.Groups = function(...) calls = calls + 1 return real(...) end
+  for _ = 1, 20 do f.right._scripts.OnMouseWheel(f.right, -1) end
+  for _ = 1, 20 do f.right._scripts.OnMouseWheel(f.right, 1) end
+  O.Groups = real
+  assert(calls == 0, "ISSUE 197: scrolling reuses the list, it doesn't rebuild it: " .. calls)
+  local problems = FontMeasure.CardProblems(f)
+  assert(#problems == 0, "ISSUE 197: the overview fits:\n" .. table.concat(problems, "\n"))
+  if Render and Render.dir then   -- its picture, for review before merge (#143)
+    local d = Render.Dump(f)
+    d.name = "overview"
+    local fh = assert(io.open(Render.dir .. "/overview.json", "w")); fh:write(Render.Json(d)); fh:close()
+  end
+  f.close._scripts.OnClick(f.close)
+  assert(not f:IsShown(), "ISSUE 197: closes")
+  -- 4. never in a fight
+  InCombatLockdown = function() return true end
+  assert(O.Open() == false and not f:IsShown(), "ISSUE 197: not in a fight")
+  -- 5. the minimap button opens it, with two lines of tooltip; right-click stays settings
+  local opts = read("Options.lua")
+  assert(opts:find("ns.Overview.Toggle()", 1, true) and opts:find('T("Click: your overview")', 1, true) and opts:find("ns.OpenSettings()", 1, true),
+    "ISSUE 197: click opens the overview, right-click settings")
+  -- 6. every word it shows, in every language
+  local src = read("Overview.lua")
+  for text in src:gmatch('T%("([^"]+)"%)') do
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+      assert(ns.Locale.strings[code][text], "ISSUE 197: " .. code .. " has \"" .. text .. "\"")
+    end
+  end
+  for _, w in ipairs({ "trainer", "vendor", "quest", "drop" }) do
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do assert(ns.Locale.strings[code][w], "ISSUE 197: " .. code .. " has " .. w) end
+  end
+  me.profs, me.known, me.knownIDs, me.knownProf, me.faction, InCombatLockdown = saved.profs, saved.known, saved.knownIDs, saved.kp, saved.faction, saved.combat
+  me.name = saved.name
+  ns._ResetCollection()
+  print("ISSUE 197 OVERVIEW PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
