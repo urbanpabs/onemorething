@@ -8,6 +8,12 @@
 local ADDON, ns = ...
 
 ns.WHATS_NEW = {
+    { version = "0.10.37", lines = {
+        { title = "Your overview", text = "Click the minimap button to see every profession's progress, and where to learn what's next.", icon = "Interface\\Icons\\INV_Misc_Map02" },
+        { title = "Gray recipes show", text = "Recipes with no skill-up left now show too, so collectors never miss one.", icon = "Interface\\Icons\\INV_Misc_Food_15" },
+        { title = "Smooth close", text = "The card fades out the same way it fades in, and still tucks away at once in a fight.", icon = "Interface\\Icons\\Spell_Holy_SealOfWisdom" },
+        { title = "Roomier row menu", text = "The right-click menu's items sit clear of its border, like the game's own menus.", icon = "Interface\\Icons\\INV_Misc_Note_02" },
+    } },
     { version = "0.10.36", lines = {
         { title = "Feature icons", text = "Each box in What's new shows its feature's own icon.", icon = "Interface\\AddOns\\OneMoreThing\\Media\\Icon" },
     } },
@@ -49,8 +55,5 @@ ns.WHATS_NEW = {
         "New switch in Interface: Show all. The card always opens on its whole list, scrolling with the mouse wheel. Thanks, CookieCurse.",
         "Drag the card's corner up or down to set its height. The list scrolls inside it, and the card keeps that height. Right-click the corner to go back to the usual height. Thanks, Kal66.",
         "When the trainer for your next rank isn't in your zone, the card now picks the nearest one on your continent. Before, it could pick any capital: Journeyman Mining from Ironforge while you stood in Westfall. Thanks, CookieCurse.",
-    } },
-    { version = "0.10.27", lines = {
-        "The settings' switches are rounder and in WoW Forever's colors: gold when on, dark leather when off, with a parchment knob.",
     } },
 }

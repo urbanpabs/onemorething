@@ -38,6 +38,12 @@ local function AddChild(parent, f)
   if type(parent) ~= "table" then return end
   local list = rawget(parent, "_children") or {}; rawset(parent, "_children", list); list[#list + 1] = f
 end
+function FinishAnimation(s)
+  if rawget(s, "_playing") ~= true then return end
+  rawset(s, "_playing", false)
+  local f = s._scripts and s._scripts.OnFinished
+  if f then f(s) end
+end
 local function Obj(kind)
   local o = { _kind = kind, _shown = false, _scripts = {}, _points = {} }
   return setmetatable(o, { __index = function(t, k)
@@ -74,6 +80,15 @@ local function Obj(kind)
       SetMaxLines = function(s, n) s._maxLines = n end,
       CreateAnimationGroup = function(s) return Obj("ag") end,
       CreateAnimation = function(s) return Obj("anim") end,
+      -- an animation group: ends at once (what a player sees a quarter second later), unless a
+      -- test holds it (HOLD_ANIMATIONS) to look at the middle, then ends it with FinishAnimation (#204)
+      Play = function(s)
+        rawset(s, "_plays", (rawget(s, "_plays") or 0) + 1)
+        rawset(s, "_playing", true)
+        if not HOLD_ANIMATIONS then FinishAnimation(s) end
+      end,
+      Stop = function(s) rawset(s, "_playing", false) end,
+      IsPlaying = function(s) return rawget(s, "_playing") == true end,
       IsMouseOver = function() return false end,
       SetBackdrop = function(s, b) s._backdrop = b end,
       -- measured with the game's fonts at their sizes (tests/fontmeasure.lua): a line per line
@@ -8474,10 +8489,17 @@ do
   assert(heavy and not heavy.ready and heavy.who == "Shaina Fuller", "Heavy Wool Bandage is Coming soon")
   assert(not ns._SubLine(heavy):find("may know", 1, true), "Coming soon can't be known yet, so no note: " .. ns._SubLine(heavy))
   assert(not fa["Linen Bandage"] and not fa["Heavy Linen Bandage"], "what you know by name still doesn't show")
-  -- a gray recipe (no skill left in it) waits for the window: likely known, and no use if not
+  -- a gray recipe (no skill left in it) shows too, saying you may know it (issue #203 changed
+  -- this: it used to wait for the window, and Paula missed Fillet of Frenzy that way)
+  local grays = 0
   for name, e in pairs(fa) do
-    assert(not (e.grayAt and e.grayAt > 0 and e.grayAt <= 87), name .. " is gray at 87 and the window wasn't read")
+    if e.grayAt and e.grayAt > 0 and e.grayAt <= 87 then
+      grays = grays + 1
+      assert(e.mayKnow and ns._SubLine(e):find("may know it already", 1, true), name .. " is gray: it says you may know it")
+      assert(not ns.WorthPopping(e), name .. " is gray: it never pops the card by itself")
+    end
   end
+  assert(grays > 0, "Linen-era gray bandages show at First Aid 87 with the window not read")
   -- once the window is read, the note goes
   ns.me.knownProf["First Aid"] = true
   local read = FirstAid(ns.Errands(1453, "Stormwind City", 0.62, 0.70))
@@ -9250,6 +9272,153 @@ do
   me.name = saved.name
   ns._ResetCollection()
   print("ISSUE 197 OVERVIEW PASSED")
+end
+
+-- ISSUE 203 (Paula, Jan 1: "filet of frenzy doesn't show", at Laird in Darkshore, Aeriis at Cooking
+-- 150, and she didn't know it: she bought it there and learned it). Gray recipes (no skill left in
+-- them) were dropped until the profession's window was read on that character. Now they show,
+-- saying you may know it, and never pop the card up by themselves.
+do
+  local db, S = ns.db, ns.SEED
+  local saved = { profs = ns.Professions, kp = ns.me.knownProf, known = ns.me.known, ids = ns.me.knownIDs,
+    soon = db.soonWindow, low = db.lowWindow, level = UnitLevel, faction = UnitFactionGroup, holiday = ns.HolidayOpen }
+  UnitFactionGroup = function() return "Alliance" end
+  UnitLevel = function() return 21 end
+  ns.Professions = function() return { Cooking = { rank = 150, max = 150 }, Leatherworking = { rank = 109, max = 150 } } end
+  ns.me.known, ns.me.knownIDs = {}, {}
+  db.soonWindow, db.lowWindow = 30, -1
+  -- the exact case first: Laird, Cooking 150, the Cooking window never read on this character
+  for _, isRead in ipairs({ false, true }) do
+    ns.me.knownProf = isRead and { Cooking = true, Leatherworking = true } or { Leatherworking = true }
+    local fillet
+    for _, e in ipairs(ns.Errands(1439, "Darkshore", 0.3677, 0.4427)) do
+      if e.recipe == "Fillet of Frenzy" and e.who == "Laird" then fillet = e end
+    end
+    assert(fillet, "Fillet of Frenzy at Laird shows at Cooking 150, window " .. (isRead and "read" or "not read"))
+    assert(ns.SkillColor(fillet) == "gray", "it's gray at 150 (no skill-up left)")
+    assert(not ns.WorthPopping(fillet), "a gray row never pops the card by itself")
+    assert((fillet.mayKnow and true or false) == not isRead, "it says you may know it only while the window isn't read")
+  end
+
+  -- Fix the class: every recipe every vendor sells, for its faction, at the skill it asks, where it
+  -- turns yellow, where it turns gray, and at the cap, window read or not: each one you don't know
+  -- is on the list. A miss fails unless it has a named reason.
+  UnitLevel = function() return 60 end
+  ns.HolidayOpen = function() return true end
+  ns.me.known, ns.me.knownIDs = {}, {}
+  -- (this sweeps the recipe filter; whether a spot is in its zone is the map's question, tested
+  -- on its own by ISSUE 78's zone checks, and earlier tests leave a fake map behind)
+  local zoneCheck = db.zoneCheck
+  db.zoneCheck = false
+  local tried, misses = 0, {}
+  for npc, v in pairs(S.vendors) do
+    local spot = v[3] and v[3][1]
+    if spot and spot[2] and spot[3] and not db.vendors["npc" .. npc] then
+      UnitFactionGroup = function() return v[2] == "H" and "Horde" or "Alliance" end
+      for _, row in ipairs(v[4]) do
+        local item, prof = S.items[row[1]], S.profs[row[2]]
+        local recipe = item and ns.RecipeFromItemName(item[1])
+        local entry = { itemID = row[1], prof = prof, req = row[3], recipe = recipe }
+        if item and prof and recipe and not ns.BookCap(entry) and not ns.NO_WINDOW[prof] then
+          local ranks = { math.max(row[3], 1), row[8], row[9], 300 }
+          for _, rank in ipairs(ranks) do
+            if rank and rank >= math.max(row[3], 1) then
+              ns.Professions = function() return { [prof] = { rank = rank, max = 300 } } end
+              for _, isRead in ipairs({ false, true }) do
+                ns.me.knownProf = isRead and { [prof] = true } or {}
+                local got = false
+                for _, e in ipairs(ns.Errands(spot[1], "Sweep", spot[2] / 10000, spot[3] / 10000)) do
+                  if e.itemID == row[1] and e.who == v[1] then got = true end
+                end
+                tried = tried + 1
+                if not got and #misses < 20 then
+                  misses[#misses + 1] = string.format("%s at %s (%s %d, %s): not listed", recipe, v[1], prof, rank,
+                    isRead and "window read" or "window not read")
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  assert(tried > 1000, "the sweep tried vendor recipes: " .. tried)
+  assert(#misses == 0, "vendor recipes missing from the card:\n" .. table.concat(misses, "\n"))
+  print("ISSUE 203 SWEEP: " .. tried .. " vendor recipe checks, every faction, skill and window state, all listed")
+  ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs = saved.profs, saved.kp, saved.known, saved.ids
+  db.soonWindow, db.lowWindow, UnitLevel, UnitFactionGroup, ns.HolidayOpen = saved.soon, saved.low, saved.level, saved.faction, saved.holiday
+  db.zoneCheck = zoneCheck
+  print("ISSUE 203 GRAY RECIPES SHOW PASSED")
+end
+
+-- ISSUE 204 (Kal66 on CurseForge, Jan 1: "could the window fade out the same way that it fades
+-- in?"). Later, X, the controller and the timer fade the card out over the same quarter second it
+-- fades in; it stays clickable until it's gone. A fight tucks it away at once. Coming back mid-fade
+-- stops the fade and keeps the card. Escape is the game's own close: instant, like every window.
+do
+  local db = ns.db
+  local card
+  local keepPill = db.keepPill
+  db.keepPill = true
+  local sample = { { kind = "vendor", recipe = "Fade Recipe", name = "Recipe: Fade Recipe", prof = "Cooking", rank = 80, req = 75,
+    ready = true, who = "Kendor Kabonka", mapID = 1453, x = 0.5, y = 0.5, ignoreKey = "t204", quality = 1 } }
+  sample.demo = true
+  local combat = InCombatLockdown
+  InCombatLockdown = function() return false end
+  HOLD_ANIMATIONS = true
+  local function Open()
+    ns.ShowCard(sample, "Stormwind City")
+    card = ns._CardFrame()
+    FinishAnimation(card.fade)
+    assert(card:IsShown() and not card.fadeOut:IsPlaying(), "the card is up")
+  end
+  -- every close that isn't a fight: the same fade
+  local closes = {
+    Later = function() card.doneButton:GetScript("OnClick")(card.doneButton) end,
+    Collapse = function() ns.Collapse() end,
+  }
+  for name, close in pairs(closes) do
+    Open()
+    close()
+    assert(card:IsShown(), name .. ": still there while it fades")
+    assert(card.fadeOut:IsPlaying(), name .. ": fading out")
+    assert(not ns._PillFrame():IsShown(), name .. ": the small reminder waits for the fade")
+    FinishAnimation(card.fadeOut)
+    assert(not card:IsShown(), name .. ": gone after the fade")
+    assert(ns._PillFrame():IsShown(), name .. ": then the small reminder shows")
+  end
+  -- pressing Later twice doesn't start over
+  Open(); ns.Collapse(); local plays = card.fadeOut._plays; ns.Collapse()
+  assert(card.fadeOut._plays == plays, "a second close while fading doesn't restart it")
+  FinishAnimation(card.fadeOut)
+  -- coming back mid-fade keeps the card, and the old fade does nothing later
+  Open(); ns.Collapse()
+  ns.ShowCard(sample, "Stormwind City"); FinishAnimation(card.fade)
+  assert(card:IsShown() and not card.fadeOut:IsPlaying(), "shown again mid-fade: the fade-out stopped")
+  FinishAnimation(card.fadeOut)
+  assert(card:IsShown(), "and it doesn't hide the card afterwards")
+  Open(); ns.Collapse(); ns.Expand(); FinishAnimation(card.fade)
+  assert(card:IsShown() and not card.fadeOut:IsPlaying(), "the reminder opened mid-fade: the card stays")
+  -- a fight: at once, both ways the addon knows about it
+  Open(); ns.Collapse(true)
+  assert(not card:IsShown() and not card.fadeOut:IsPlaying(), "Collapse(true): at once")
+  Open(); InCombatLockdown = function() return true end; ns.Collapse()
+  assert(not card:IsShown(), "in combat lockdown: at once")
+  InCombatLockdown = function() return false end
+  local core = assert(io.open(ROOT .. "Core.lua")):read("*a")
+  assert(core:find("db.hideInCombat and ns.Collapse then ns.Collapse(true)", 1, true), "the fight's own tuck-away is instant")
+  -- HideAll (a reload of the list, the preview) cancels a fade under way
+  Open(); ns.Collapse(); ns.HideAll()
+  assert(not card:IsShown() and not card.fadeOut:IsPlaying(), "HideAll: gone, no fade left running")
+  -- one length for both, so they can't drift apart
+  local cardSrc = assert(io.open(ROOT .. "Card.lua")):read("*a")
+  local _, uses = cardSrc:gsub("SetDuration%(FADE_SECONDS%)", "")
+  assert(uses == 2, "the fade in and the fade out use one length: " .. uses)
+  HOLD_ANIMATIONS = nil
+  InCombatLockdown = combat
+  db.keepPill = keepPill
+  ns.HideAll()
+  print("ISSUE 204 FADE OUT PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
