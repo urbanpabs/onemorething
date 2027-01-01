@@ -1,0 +1,15 @@
+labels:
+A made-up issue for the ISSUE 192 test: the job tried three times and each build failed its tests.
+
+We believe a smaller card will save a click. We'll know because the sweep shows one row fewer.
+=== comment
+On it, Paula.
+
+<!-- omt-try 1 failed: moved the price to the row; the card sweep found a line past its column -->
+<!-- omt-agent -->
+=== comment
+<!-- omt-try 2 failed: shortened the price; the locales sweep cut it in German -->
+<!-- omt-agent -->
+=== comment
+<!-- omt-try 3 failed: moved the price to the tooltip; the ISSUE 167 row test lost the price -->
+<!-- omt-agent -->

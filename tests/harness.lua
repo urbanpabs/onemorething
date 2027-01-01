@@ -9029,6 +9029,92 @@ do
   print("ISSUE 194 RISK TIERS PASSED")
 end
 
+-- ISSUE 192: THE REVIEW PACKAGE, LENSES AND THE ITERATION BUDGET (Jan 1). The fresh reviewer gets
+-- a versioned package (the issue, the diff, the AGENTS.md rules it touches, the test and picture
+-- results), never the builder's conversation, posted collapsed on the pull request. It answers
+-- five lenses, each with findings or "none". After 3 failed build-test tries on one issue the job
+-- stops, says what it tried, labels it needs-paula and logs a guardrail line.
+do
+  local V = assert(loadfile(ROOT .. "tools/review.lua"))("--module")
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local agents = read("AGENTS.md")
+  -- 1. the package: everything the reviewer needs, nothing else, collapsed and versioned
+  local pkg = V.Package({ number = 192, commit = "abc1234", issue = "Issue #192 text. We believe X will Y. We'll know because Z.",
+    diff = "+++ b/tools/review.lua\n+local V = {}", paths = { "tools/review.lua", "tests/harness.lua" }, agents = agents,
+    tests = "Full suite passed (NO HIDDEN ERRORS), luacheck clean.", pictures = "Pictures: no card change." })
+  assert(pkg:match("^<details><summary>Review package v" .. V.VERSION .. " for #192 at abc1234</summary>") and pkg:find("</details>", 1, true),
+    "ISSUE 192: the package is a collapsed, versioned comment")
+  for _, part in ipairs({ "We believe X will Y", "+local V = {}", "NO HIDDEN ERRORS", "Pictures: no card change", "never the builder's conversation" }) do
+    assert(pkg:find(part, 1, true), "ISSUE 192: the package carries " .. part)
+  end
+  for _, l in ipairs(V.LENSES) do
+    assert(pkg:find("**" .. l[1] .. ":**", 1, true), "ISSUE 192: the package names the " .. l[1] .. " lens")
+  end
+  assert(pkg:find("issue #192", 1, true), "ISSUE 192: the package carries the rules the change touches")
+  local byPath = table.concat(V.RulesFor(agents, { "tools/review.lua" }, nil), "\n")
+  assert(byPath:find("The review package, its lenses", 1, true), "ISSUE 192: a file the change touches finds its rule, with no issue number given")
+  local big = V.Package({ number = 1, diff = string.rep("+x\n", 30000), agents = agents })
+  assert(#big < 65536 and big:find("cut at", 1, true), "ISSUE 192: a huge diff is cut so the comment still posts: " .. #big)
+  local rules = V.RulesFor(agents, { "tests/harness.lua" }, nil)
+  assert(#rules > 0, "ISSUE 192: a change to tests/harness.lua finds its rules")
+  for _, r in ipairs(rules) do assert(r:match("^%- "), "ISSUE 192: rules are AGENTS.md bullets: " .. r) end
+  -- 2. lenses: every one answered, findings counted
+  local answer = "**Security:** none\n**Reliability:** 1. a nil label. 2. no retry.\n**Cost:** none\n**Compliance:** none\n**Operability:** the stop comment could name the test.\n"
+  assert(V.CheckReview(answer) == 3, "ISSUE 192: findings are counted per lens: " .. tostring(V.CheckReview(answer)))
+  local n, why = V.CheckReview((answer:gsub("%*%*Cost:%*%* none\n", "")))
+  assert(not n and why:find("Cost", 1, true) and why:find("To pass:", 1, true), "ISSUE 192: a lens left out fails, saying how to pass: " .. tostring(why))
+  assert(not V.CheckReview("**Security:**\n**Reliability:** none\n**Cost:** none\n**Compliance:** none\n**Operability:** none"),
+    "ISSUE 192: an empty lens doesn't borrow the next line's answer")
+  assert(V.CheckReview("**Security:** breaks at line 42. Then stops\n**Reliability:** nonexistent field\n**Cost:** none\n**Compliance:** none\n**Operability:** none") == 2,
+    "ISSUE 192: one finding with a number in it is one, and 'nonexistent' isn't none")
+  assert(V.CheckReview("**Security:** None.\n**Reliability:** none\n**Cost:** none\n**Compliance:** none\n**Operability:** none") == 0,
+    "ISSUE 192: all none is zero findings")
+  -- 3. the budget: the fixture issue that failed three times stops and waits for Paula
+  local text = read("tests/fixtures/issues/budget-3-fails.txt")
+  local comments = {}
+  for part in (text .. "\n=== comment\n"):gmatch("(.-)\n=== comment\n") do comments[#comments + 1] = { user = "urbanpabs", body = part } end
+  table.remove(comments, 1)
+  assert(#V.Tries(comments) == 3, "ISSUE 192: the fixture records three tries")
+  assert(V.Next(comments) == "stop", "ISSUE 192: three failed tries stop the job (needs-paula)")
+  assert(V.Next({ comments[1], comments[2] }) == "build", "ISSUE 192: two failed tries keep building")
+  local passed = { comments[1], { user = "urbanpabs", body = V.Try(2, true, "guarded the call") .. "\n<!-- omt-agent -->" }, comments[2], comments[3] }
+  assert(V.Next(passed) == "build", "ISSUE 192: a passing try starts the count again")
+  local answered = { comments[1], comments[2], comments[3], { user = "urbanpabs", body = "Try it with the old layout." } }
+  assert(V.Next(answered) == "build", "ISSUE 192: Paula's own answer gives a fresh budget")
+  local stranger = { comments[1], comments[2], comments[3], { user = "someone", body = "go" } }
+  assert(V.Next(stranger) == "stop", "ISSUE 192: a stranger's comment doesn't")
+  local forged = { comments[1], comments[2], comments[3], { user = "someone", body = V.Try(4, true, "fine") .. "\n<!-- omt-agent -->" } }
+  assert(V.Next(forged) == "stop", "ISSUE 192: a stranger's hidden try line doesn't reset the budget")
+  assert(#V.Tries({ { user = "urbanpabs", body = V.Try(1, false, "x") } }) == 0, "ISSUE 192: only the job's marked comments hold tries")
+  -- the stop step: needs-paula, the comment, the log line; and the job's stop comment isn't Paula's answer
+  local act = V.Stop(comments, "2027-01-01T19:00:00Z", "#999", "session_x")
+  assert(act and act.labels[1] == "needs-paula" and act.comment:find("What I tried", 1, true) and act.log:find('"kind":"guardrail"', 1, true),
+    "ISSUE 192: the fixture issue that failed 3 times gets needs-paula, the comment and the log line")
+  assert(V.Stop({ comments[1] }, "t", "#1") == nil, "ISSUE 192: no stop under the budget")
+  local after = { comments[1], comments[2], comments[3], { user = "urbanpabs", body = act.comment } }
+  assert(V.Next(after) == "stop", "ISSUE 192: the job's own stop comment doesn't give itself a fresh budget")
+  assert(V.Try(1, false, "a --> b --->"):match("^<!%-%- omt%-try 1 failed: [^>]* %-%->$"), "ISSUE 192: a try's text can't close its hidden line early")
+  assert(V.GuardrailLine("t", '#1"x', "s"):find('"ref":"#1\\"x"', 1, true), "ISSUE 192: the log line escapes quotes")
+  local stop = V.StopComment(V.Tries(comments))
+  assert(stop:find(V.BUDGET .. " tries", 1, true) and stop:find(V.BUDGET .. " more tries", 1, true) and stop:find("<!-- omt-agent -->", 1, true)
+    and stop:find("3 tries", 1, true) and stop:find("Try 1:", 1, true) and stop:find("Try 3:", 1, true) and not stop:find("\226\128\148", 1, true),
+    "ISSUE 192: the stop comment says what was tried, plainly")
+  local line = V.GuardrailLine("2027-01-01T19:00:00Z", "#999", "session_x")
+  assert(line:find('"kind":"guardrail"', 1, true) and line:find('"action":"blocked"', 1, true) and line:find('"ref":"#999"', 1, true)
+    and line:find('"run":"session_x"', 1, true), "ISSUE 192: the guardrail line is in the #98 form")
+  -- 4. the rules, dated, and the kiosk's review items are live
+  assert(agents:find("issue #192", 1, true) and agents:find("tools/review.lua", 1, true) and agents:find("needs-paula", 1, true)
+    and agents:find('"step":"review","findings"', 1, true), "ISSUE 192: AGENTS.md has the package, lenses and budget rules. To pass: add them under Testing")
+  local settings = read(".github/factory-settings.json")
+  assert(settings:find("file:tools/review.lua", 1, true), "ISSUE 192: the kiosk's review items check tools/review.lua")
+  print("ISSUE 192 REVIEW PACKAGE, LENSES AND BUDGET PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
