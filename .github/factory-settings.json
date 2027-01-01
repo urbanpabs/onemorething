@@ -1,4 +1,128 @@
 {
+ "nodes": {
+  "idea": {
+   "add_items": [
+    [
+     "Practice",
+     "Needs become GitHub issues. Paula and players open them; the hourly job picks them up.",
+     ""
+    ]
+   ]
+  },
+  "route": {
+   "add_items": [
+    [
+     "Guardrail",
+     "Issues labeled learning are Paula's to build herself. Jobs skip them.",
+     "label:learning"
+    ],
+    [
+     "Guardrail",
+     "Issues labeled needs-paula wait for her answer. A reviewer agent never stands in for her.",
+     "label:needs-paula"
+    ]
+   ]
+  },
+  "build": {
+   "add_items": [
+    [
+     "Standard",
+     "Lua for WoW: luacheck clean on every file.",
+     "grep:AGENTS.md:luacheck"
+    ],
+    [
+     "Guardrail",
+     "Kit files are copied by name only, never *.py, and the private kit never leaks.",
+     "grep:tests/harness.lua:kit"
+    ],
+    [
+     "Policy",
+     "We are not a data source. We never use other addons' data without an open license.",
+     ""
+    ]
+   ]
+  },
+  "test": {
+   "add_items": [
+    [
+     "Standard",
+     "The harness ends with NO HIDDEN ERRORS.",
+     "grep:tests/harness.lua:NO HIDDEN ERRORS"
+    ],
+    [
+     "Standard",
+     "Property tests sweep every profession and level.",
+     "grep:tests/harness.lua:property"
+    ],
+    [
+     "Standard",
+     "The TOC version is a bare number, checked on every run.",
+     "grep:tests/harness.lua:TOC"
+    ],
+    [
+     "Practice",
+     "A picture of the card is checked before merge.",
+     "file:tests/render.lua"
+    ]
+   ]
+  },
+  "gate": {
+   "add_items": [
+    [
+     "Policy",
+     "Paula says \"ship it\". The release is logged with her approval.",
+     "log:release"
+    ]
+   ]
+  },
+  "release": {
+   "add_items": [
+    [
+     "Standard",
+     "Draft, attach the zip, then publish: published releases can't change.",
+     "release:zip"
+    ]
+   ]
+  },
+  "stores": {
+   "what": "CurseForge and Wago review and publish each release. Their queues, their rules, not ours.",
+   "add_items": [
+    [
+     "Practice",
+     "The release job uploads to CurseForge (project 1864723) and Wago (j6jA15NR) with the same zip and notes.",
+     "workflow:{release}"
+    ],
+    [
+     "Policy",
+     "Store tokens live only in GitHub secrets. Wago never gets full access to our repositories.",
+     ""
+    ],
+    [
+     "Practice",
+     "CurseForge reviews each upload before it goes live. We plan for the wait and never ask players to side-load instead.",
+     ""
+    ]
+   ]
+  },
+  "players": {
+   "add_items": [
+    [
+     "Principle",
+     "We are not a data source: the addon reads the game, nothing leaves the player's machine.",
+     ""
+    ]
+   ]
+  },
+  "memory": {
+   "add_items": [
+    [
+     "Practice",
+     "The run log lives on issue #98, one block a day.",
+     "log:run"
+    ]
+   ]
+  }
+ },
   "owner_name": "Paula",
   "needs_labels": ["needs-paula", "learning"],
  "repo": "urbanpabs/onemorething",
