@@ -223,6 +223,67 @@
      "file:docs/agents.md"
     ]
    ]
+  },
+  "review": {
+   "items": [
+    [
+     "Pattern",
+     "Judge",
+     "",
+     []
+    ],
+    [
+     "Practice",
+     "A fresh agent reviews, not the one that wrote it.",
+     "",
+     [
+      "Model assurance",
+      "NIST AI RMF: Measure"
+     ]
+    ],
+    [
+     "Standard",
+     "The reviewer gets a review package: the ticket, the change, the rules and the test results. Never the builder's chat.",
+     "file:tools/review.lua",
+     [
+      "Model assurance"
+     ]
+    ],
+    [
+     "Standard",
+     "Review lenses: security, reliability, cost, compliance, operability.",
+     "file:tools/review.lua",
+     [
+      "Risk assessment"
+     ]
+    ],
+    [
+     "Guardrail",
+     "An iteration budget: after a set number of failed tries, stop and hand it to a person.",
+     "file:tools/review.lua",
+     [
+      "Human oversight",
+      "OWASP LLM10 Unbounded consumption"
+     ]
+    ],
+    [
+     "Principle",
+     "Fix the class of problem, not just the case. A catch becomes a rule and a regression test.",
+     "",
+     [
+      "Policy and training"
+     ]
+    ],
+    [
+     "Practice",
+     "What a session teaches goes into the rules the same day.",
+     "file:AGENTS.md",
+     [
+      "Policy and training",
+      "NIST AI RMF: Govern"
+     ]
+    ]
+   ]
   }
  },
  "owner_name": "Paula",
