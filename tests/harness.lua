@@ -7687,10 +7687,10 @@ do
           local right = r.l + math.min(FontMeasure.Width(t.fs, words), r.r - r.l)
           local where = string.format("%s, %s style, %s row, %q", code, style, kind, words)
           assert(r.l - inL >= ROOM, string.format("%s starts %.1f px inside the border (at least %d). To pass: pad the row menu in Card.lua (RM.Open)", where, r.l - inL, ROOM))
-          assert((w - inR) - right >= ROOM, string.format("%s ends %.1f px from the right border (at least %d)", where, (w - inR) - right, ROOM))
+          assert((w - inR) - right >= ROOM, string.format("%s ends %.1f px from the right border (at least %d). To pass: widen the row menu in Card.lua (RM.Open) by the same room on both sides", where, (w - inR) - right, ROOM))
           if t.fs ~= m.title then
             -- the words fit whole: never cut short by the padding
-            assert(FontMeasure.Width(t.fs, words) <= r.r - r.l + 0.5, where .. " fits its item")
+            assert(FontMeasure.Width(t.fs, words) <= r.r - r.l + 0.5, where .. " fits its item. To pass: size each item in Card.lua (RM.Open) from the menu's width minus its border and room")
           end
           checked = checked + 1
         end
