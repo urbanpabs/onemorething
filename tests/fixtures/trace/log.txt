@@ -1,0 +1,3 @@
+{"at":"2026-12-31T22:30:00Z","job":"release","ok":true,"did":"v0.10.36, approved by Paula in this session"}
+{"at":"2027-01-01T18:46:00Z","job":"hourly","ok":true,"minutes":40,"run":"session_01Kbe18gLVowWhYw45YZmnWT","did":"built #195"}
+{"at":"2027-01-02T20:00:00Z","job":"release","ok":true,"run":"session_01Example","approved_by":"Paula","where":"this session","did":"v0.10.37"}

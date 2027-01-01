@@ -8919,6 +8919,55 @@ do
   print("ISSUE 195 AI INVENTORY PASSED")
 end
 
+-- ISSUE 193: THE RUN TRACE (Jan 1). Every change records which run made it and who authorized
+-- it, at the point of change: a pull request from a job ends with a ```trace block (job, run,
+-- issue, authorized, started, checks), and every #98 line from Jan 1 on carries "run" (a release
+-- line also "approved_by" and "where"). tools/trace.lua checks both, and says how to pass.
+do
+  local T = assert(loadfile(ROOT .. "tools/trace.lua"))("--module")
+  local function read(rel)
+    local f = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/" .. rel), "read " .. rel)
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  -- 1. a pull request with its trace passes; one without fails and says how to pass
+  local good = read("tests/fixtures/trace/pr-good.md")
+  local problems = T.CheckPR(good)
+  assert(#problems == 0, "ISSUE 193: a traced pull request passes:\n" .. table.concat(problems, "\n"))
+  local f = T.Parse(good)
+  assert(f.run:find("session_", 1, true) and f.issue == "#195" and f.job:find("hourly", 1, true) and f.authorized:find("Paula", 1, true),
+    "ISSUE 193: the trace answers which run, which issue, who approved")
+  local none = T.CheckPR(read("tests/fixtures/trace/pr-none.md"))
+  assert(#none == 1 and none[1]:find("no trace block", 1, true) and none[1]:find("To pass:", 1, true), "ISSUE 193: no trace fails, saying how to pass")
+  -- each field is needed, and the block T.Block writes passes
+  for _, k in ipairs(T.FIELDS) do
+    local cut = good:gsub("\n" .. k .. ": [^\n]*", "", 1)
+    local p = T.CheckPR(cut)
+    assert(#p == 1 and p[1]:find('"' .. k .. '"', 1, true) and p[1]:find("To pass:", 1, true), "ISSUE 193: a trace with no " .. k .. " fails: " .. table.concat(p, " | "))
+  end
+  local block = T.Block({ job = "hourly", run = "session_x", issue = "#1", authorized = "Paula, by opening #1",
+    started = "2027-01-01T00:00:00Z", checks = "lua tests/harness.lua" })
+  assert(#T.CheckPR("Body.\n\n" .. block) == 0, "ISSUE 193: T.Block's trace passes its own check")
+  assert(#T.CheckPR((block:gsub("#1\n", "the first one\n"))) == 1, "ISSUE 193: the issue is named by number")
+  -- 2. #98 lines: older ones are exempt, new ones carry run, a release its approval
+  local log = read("tests/fixtures/trace/log.txt")
+  problems = T.CheckLog(log)
+  assert(#problems == 0, "ISSUE 193: the fixture log passes:\n" .. table.concat(problems, "\n"))
+  local bad = T.CheckLog('{"at":"2027-01-02T01:46:00Z","job":"hourly","ok":true,"did":"nothing new"}\n'
+    .. '{"at":"2027-01-02T20:00:00Z","job":"release","ok":true,"run":"session_y","did":"v0.10.37"}')
+  assert(#bad == 3 and bad[1]:find('no "run"', 1, true) and bad[2]:find("approved_by", 1, true) and bad[3]:find("where", 1, true),
+    "ISSUE 193: a line with no run, and a release with no approval, fail: " .. table.concat(bad, " | "))
+  for _, p in ipairs(bad) do assert(p:find("To pass:", 1, true), "ISSUE 193: says how to pass: " .. p) end
+  -- 3. the rule, written down, and the kiosk shows it live
+  local agents = read("AGENTS.md")
+  assert(agents:find("issue #193", 1, true) and agents:find("```trace", 1, true) and agents:find("tools/trace.lua", 1, true)
+    and agents:find('"approved_by"', 1, true), "ISSUE 193: AGENTS.md says every pull request and #98 line carries the trace. To pass: add the rule under Testing")
+  local settings = read(".github/factory-settings.json")
+  assert(settings:find("file:tools/trace.lua", 1, true), "ISSUE 193: the kiosk's run trace item checks tools/trace.lua")
+  print("ISSUE 193 RUN TRACE PASSED")
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}
