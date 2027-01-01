@@ -1787,12 +1787,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             end
             -- but never drop the profession (issue #176: First Aid 87 in Stormwind, and no First
             -- Aid at all): one that needs more skill than you have can't be known yet; one you
-            -- have the skill for shows while it still gives skill, saying you may know it; only
-            -- the gray ones wait for the window
-            if (entry.req or 0) <= (prof.rank or 0) then
-                if entry.grayAt and entry.grayAt > 0 and entry.grayAt <= (prof.rank or 0) then return end
-                mayKnow = true
-            end
+            -- have the skill for shows, saying you may know it, gray ones too (issue #203: Fillet
+            -- of Frenzy at Laird, Cooking 150, was dropped with no word, and Aeriis didn't know it)
+            if (entry.req or 0) <= (prof.rank or 0) then mayKnow = true end
         end
         if ns.IsKnown(entry) then return end
         local req = entry.req or 0

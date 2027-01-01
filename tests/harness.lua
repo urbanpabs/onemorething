@@ -8419,9 +8419,12 @@ do
   assert(heavy and not heavy.ready and heavy.who == "Shaina Fuller", "Heavy Wool Bandage is Coming soon")
   assert(not ns._SubLine(heavy):find("may know", 1, true), "Coming soon can't be known yet, so no note: " .. ns._SubLine(heavy))
   assert(not fa["Linen Bandage"] and not fa["Heavy Linen Bandage"], "what you know by name still doesn't show")
-  -- a gray recipe (no skill left in it) waits for the window: likely known, and no use if not
+  -- a gray recipe (no skill left in it) shows too, saying you may know it (issue #203 replaced
+  -- "gray ones wait for the window": Fillet of Frenzy at Laird was hidden with no word)
   for name, e in pairs(fa) do
-    assert(not (e.grayAt and e.grayAt > 0 and e.grayAt <= 87), name .. " is gray at 87 and the window wasn't read")
+    if e.grayAt and e.grayAt > 0 and e.grayAt <= 87 and e.ready then
+      assert(ns._SubLine(e):find("may know it already", 1, true), name .. " is gray at 87, window not read: it says you may know it")
+    end
   end
   -- once the window is read, the note goes
   ns.me.knownProf["First Aid"] = true
@@ -8500,6 +8503,350 @@ do
   ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
     UnitFactionGroup, ns.HolidayOpen, db.trainers, db.ignored, db.pins, db.profOff, db.includeTrainers = unpack(saved, 1, 14)
   print("ISSUE 176 FIRST AID IN STORMWIND PASSED")
+end
+
+-- ISSUE 203 (Paula, Jan 1, on Aeriis: Alliance, Cooking 150 of 150, at Laird in Auberdine with his
+-- shop open). Laird sells Recipe: Fillet of Frenzy (Cooking 50, gray at 130); Aeriis didn't know
+-- it, and the card showed only the Expert Cookbook row. Until Cooking's window had been read, a
+-- gray recipe was dropped with no word (issue #176 kept only the ones that still give skill). Now
+-- a recipe you may not know shows, saying you may know it already, gray or not; reading the
+-- window (or the game saying you know it) takes the known ones off.
+ISSUE203 = {}
+do
+  local db = ns.db
+  local saved = { ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, db.vendors, db.ignored, db.pins, db.profOff, db.includeVendors, MERCHANT, C_Item, C_TooltipInfo,
+    NPC_NAME, NPC_GUID, MAPID, ZONE, PX, PY, db.showSoon }
+  db.vendors, db.ignored, db.pins, db.profOff, db.includeVendors, db.showSoon = {}, {}, {}, {}, true, true
+  db.soonWindow, db.lowWindow = 10, -1   -- (the defaults)
+  UnitLevel = function() return 30 end
+  UnitFactionGroup = function() return "Alliance" end
+  ns.Professions = function() return { Cooking = { rank = 150, max = 150 }, Tailoring = { rank = 120, max = 150 } } end
+  ns.me.known, ns.me.knownIDs = {}, {}
+  local LAIRD = { 1439, 0.3677, 0.4427 }   -- (S.vendors[4200]: Auberdine, Darkshore)
+  local function Fillet(list)
+    for _, e in ipairs(list) do if e.prof == "Cooking" and e.recipe == "Fillet of Frenzy" then return e end end
+  end
+  local function Here() return ns.Errands(LAIRD[1], "Darkshore", LAIRD[2], LAIRD[3]) end
+  -- 1. walking up to Laird, Cooking's window never read: on the card, Available now, "may know it already"
+  ns.me.knownProf = { Tailoring = true }
+  local e = Fillet(Here())
+  assert(e, "ISSUE 203: Fillet of Frenzy at Laird, Cooking 150 (capped), window not read: on the card")
+  assert(e.ready and e.who == "Laird" and ns._SubLine(e):find("may know it already", 1, true),
+    "ISSUE 203: Available now, from Laird, saying you may know it already: " .. ns._SubLine(e))
+  -- 2. the window read, not known: on the card, no note
+  ns.me.knownProf = { Tailoring = true, Cooking = true }
+  e = Fillet(Here())
+  assert(e and e.ready and not ns._SubLine(e):find("may know", 1, true), "ISSUE 203: window read, not known: shown, no note")
+  -- known (the window said so): off the card
+  ns.me.known = { ["fillet of frenzy"] = true }
+  assert(not Fillet(Here()), "ISSUE 203: known: not on the card")
+  ns.me.known = {}
+  -- 3. his shop open (what Paula saw): the scan keeps it on the card, window read or not
+  MERCHANT = { { id = 5485, name = "Recipe: Fillet of Frenzy", price = 400, avail = -1, sub = "Cooking", class = 9, req = 50 },
+    { id = 4592, name = "Longjaw Mud Snapper", price = 20, avail = -1, sub = "Fish", class = 0 } }
+  local byID = {}
+  for _, m in ipairs(MERCHANT) do byID[m.id] = m end
+  C_Item = setmetatable({ GetItemInfoInstant = function(id) local m = byID[id]; if m then return id, "x", m.sub, "", "icon" .. id, m.class end end },
+    { __index = saved[15] })
+  local function Tip(m)
+    local lines = { { leftText = m.name } }
+    if m.known then lines[#lines + 1] = { leftText = "Already known" } end
+    if m.req then lines[#lines + 1] = { leftText = "Requires " .. m.sub .. " (" .. m.req .. ")" } end
+    return { lines = lines }
+  end
+  C_TooltipInfo = { GetMerchantItem = function(i) return Tip(MERCHANT[i]) end, GetItemByID = function(id) return byID[id] and Tip(byID[id]) or { lines = {} } end }
+  NPC_NAME, NPC_GUID = "Laird", "Creature-0-1-2-3-4200-0000"
+  MAPID, ZONE, PX, PY = LAIRD[1], "Darkshore", LAIRD[2], LAIRD[3]
+  for _, isRead in ipairs({ false, true }) do
+    ns.me.knownProf = isRead and { Tailoring = true, Cooking = true } or { Tailoring = true }
+    db.vendors = {}
+    ns.ScanMerchant()
+    assert(db.vendors["npc4200"] and db.vendors["npc4200"].items[5485], "ISSUE 203: the scan saw Laird's recipe")
+    e = Fillet(Here())
+    assert(e and e.ready and e.who == "Laird", "ISSUE 203: shop open (" .. (isRead and "window read" or "window not read") .. "): on the card")
+  end
+  -- and the card itself, the way it pops up there
+  ns.ShowCard(Here(), "Darkshore")
+  ns._ShowAll(true)
+  local onCard = false
+  for _, it in ipairs(ns._CardItems()) do
+    if it.kind == "row" and it.e and it.e.recipe == "Fillet of Frenzy" then onCard = true end
+  end
+  assert(onCard, "ISSUE 203: Fillet of Frenzy is a row on the card at Laird")
+  ns.HideAll()
+  ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, db.vendors, db.ignored, db.pins, db.profOff, db.includeVendors, MERCHANT, C_Item, C_TooltipInfo,
+    NPC_NAME, NPC_GUID, MAPID, ZONE, PX, PY, db.showSoon = unpack(saved, 1, 23)
+  print("ISSUE 203 FILLET OF FRENZY AT LAIRD PASSED")
+end
+
+-- ISSUE 203, the class (Paula: "Is there a way we can run these checks across all classes, all
+-- professions, all recipes?"): every recipe source in the data (vendors, trainers, drops, quests),
+-- for each side it serves, standing at its spot with the profession at one point below what it
+-- needs, exactly that, where it turns yellow, past gray and at the cap, the window read and not,
+-- and again with the merchant's or trainer's window open, and for every class. Each recipe is on
+-- the card (Available now when the skill is enough, else Coming soon), or hidden for a reason
+-- this sweep names from the data itself: more than the "coming soon" window ahead of your skill,
+-- or a master trainer who takes students only from a rank up. Hidden with no reason fails.
+do
+  local db, S = ns.db, ns.SEED
+  local t0 = os.clock()
+  local saved = { ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, db.vendors, db.trainers, db.ignored, db.pins, db.profOff, db.includeVendors, db.includeTrainers,
+    db.includeDrops, db.showSoon, db.forNew, db.forSale, db.altRecipes, ns.HolidayOpen, ns.IsKnown, UnitClass,
+    MERCHANT, C_Item, C_TooltipInfo, TRAINER, GetTrainerServiceLevelReq, NPC_NAME, NPC_GUID, MAPID, ZONE, PX, PY, db.trainRanks }
+  db.vendors, db.trainers, db.ignored, db.pins, db.profOff = {}, {}, {}, {}, {}
+  db.includeVendors, db.includeTrainers, db.includeDrops, db.showSoon = true, true, true, true
+  db.forNew, db.forSale, db.altRecipes, db.trainRanks = false, false, false, false
+  db.soonWindow, db.lowWindow = 10, -1   -- (the defaults)
+  UnitLevel = function() return 60 end
+  ns.HolidayOpen = function() return true end   -- (holidays: their own tests, with the calendar)
+  ns.IsKnown = function() return false end      -- (nothing known: every recipe is one to learn)
+  ns.me.known, ns.me.knownIDs = {}, {}
+  -- (the game's own zone answers are the #78 tests'; an earlier test's fake map must not decide here)
+  local savedMap = C_Map
+  C_Map = { GetBestMapForUnit = savedMap.GetBestMapForUnit, GetPlayerMapPosition = savedMap.GetPlayerMapPosition }
+  ns._ForgetSpotZones()
+  local SOON = db.soonWindow
+  local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+  local class = "WARRIOR"
+  UnitClass = function() return class, class, 1 end
+  local counts, misses, states, missAt = {}, {}, 0, {}
+  local function Count(prof, kind, what)
+    local k = prof .. " " .. kind
+    counts[k] = counts[k] or { shown = 0, hidden = 0 }
+    counts[k][what] = counts[k][what] + 1
+  end
+  -- one line per recipe and source: the first state it failed in, and how many
+  local function Miss(key, s)
+    if missAt[key] then missAt[key].n = missAt[key].n + 1 return end
+    missAt[key] = { n = 1 }
+    if #misses < 40 then misses[#misses + 1] = { key = key, s = s } end
+  end
+  local function Cap(rank) return math.min(300, math.max(75, math.ceil(rank / 75) * 75)) end
+  -- the skill levels that matter for a recipe: one below, at it, yellow, past gray, the cap
+  local function Levels(w, out)
+    local function Add(v) if v >= 1 and v <= 300 then out[v] = true end end
+    Add(w.req - 1); Add(math.max(w.req, 1))
+    if (w.yellow or 0) > 0 then Add(w.yellow) end
+    if (w.gray or 0) > 0 then Add(w.gray + 1) end
+    Add(Cap(math.max(w.req, 1)))
+  end
+  -- what the card must say for this recipe at this skill, from the data: nil (shown), or the reason
+  local function Expect(w, rank)
+    if w.gate and rank < w.gate then return "the trainer takes " .. w.prof .. " students from " .. w.gate end
+    if w.req > rank + SOON then return "needs " .. w.req .. ", more than " .. SOON .. " ahead" end
+  end
+  local function Check(kind, name, spot, side, prof, wants, rank, how)
+    ns.Professions = function() return { [prof] = { rank = rank, max = Cap(rank) } } end
+    UnitFactionGroup = function() return side == "H" and "Horde" or "Alliance" end
+    states = states + 1
+    local got, mine = {}, {}
+    for _, e in ipairs(ns.Errands(spot[1], "Sweep", spot[2] / 10000, spot[3] / 10000)) do
+      if e.prof == prof and e.recipe and not e.forAlt and not e.newChar then
+        got[e.recipe] = e
+        if e.who == name then mine[e.recipe] = e end
+      end
+    end
+    for _, w in ipairs(wants) do
+      local why = Expect(w, rank)
+      local e = got[w.recipe]
+      local where = string.format("%s %s (%s, %s) at %s %d, %s", kind, name, side == "H" and "Horde" or "Alliance", class:lower(), prof, rank, how)
+      if not why then
+        if not e then Miss(kind .. name .. w.recipe .. "none", where .. ": no " .. w.recipe .. " (needs " .. w.req .. "), hidden with no reason")
+        elseif (w.req <= rank and not (e.ready or e.blockedBy or e.levelAhead)) or (w.req > rank and e.ready) then
+          Miss(kind .. name .. w.recipe .. "place", where .. ": " .. w.recipe .. " (needs " .. w.req .. ") under " .. (e.ready and "Available now" or "Coming soon"))
+        else Count(prof, kind, "shown") end
+      else
+        -- (another source here may teach it: one row per recipe, a city is one place)
+        e = mine[w.recipe]
+        if e and not (e.only or e.pinned) then Miss(kind .. name .. w.recipe .. "early", where .. ": " .. w.recipe .. " shows, though it " .. why)
+        else Count(prof, kind, "hidden") end
+      end
+    end
+  end
+  local function Sides(f) return f == "A" and { "A" } or f == "H" and { "H" } or { "A", "H" } end
+  local function Spot(spots) return spots and spots[1] end
+  local function Sorted(t) local k = {} for id in pairs(t) do k[#k + 1] = id end table.sort(k) return k end
+  -- every source: its recipes by profession
+  local sources = {}
+  for _, npc in ipairs(Sorted(S.vendors)) do
+    local v, by = S.vendors[npc], {}
+    for _, r in ipairs(v[4]) do
+      local it = S.items[r[1]]
+      if it and not ns.BookRank(r[1]) then
+        local prof = S.profs[r[2]]
+        by[prof] = by[prof] or {}
+        table.insert(by[prof], { prof = prof, recipe = ns.RecipeFromItemName(it[1]), req = r[3] or 0, yellow = r[8], gray = r[9], item = r[1], name = it[1] })
+      end
+    end
+    if Spot(v[3]) and next(by) then sources[#sources + 1] = { kind = "vendor", npc = npc, name = v[1], spot = Spot(v[3]), sides = Sides(v[2]), by = by } end
+  end
+  for _, npc in ipairs(Sorted(S.trainers)) do
+    local t, by, gate = S.trainers[npc], {}, {}
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      local p = sp and S.profs[sp[2]]
+      if p and (sp[9] or 0) >= 225 and not ns.NO_WINDOW[p] and p ~= "Mining" then gate[p] = math.max(gate[p] or 0, sp[3] or 0) end
+    end
+    for _, sid in ipairs(t[4]) do
+      local sp = S.spells[sid]
+      if sp and (sp[9] or 0) == 0 then
+        local prof = S.profs[sp[2]]
+        local req = sp[3] or 0
+        if req == 0 and sid >= 1000000 and (sp[7] or 0) > 0 then req = sp[7] end   -- (no skill in the data: where it turns yellow)
+        if (sp[5] or 0) <= 60 then
+          by[prof] = by[prof] or {}
+          table.insert(by[prof], { prof = prof, recipe = sp[1], req = req, yellow = sp[7], gray = sp[8], gate = gate[prof], spell = sid, level = sp[5] })
+        end
+      end
+    end
+    if Spot(t[3]) and next(by) then sources[#sources + 1] = { kind = "trainer", npc = npc, name = t[1], spot = Spot(t[3]), sides = Sides(t[2]), by = by, spells = t[4] } end
+  end
+  for _, npc in ipairs(Sorted(S.drops)) do
+    local d, by = S.drops[npc], {}
+    for _, r in ipairs(d[4]) do
+      local it = S.items[r[1]]
+      if it then
+        local prof = S.profs[r[2]]
+        by[prof] = by[prof] or {}
+        table.insert(by[prof], { prof = prof, recipe = ns.RecipeFromItemName(it[1]), req = r[3] or 0, yellow = r[6], gray = r[7] })
+      end
+    end
+    if Spot(d[3]) and next(by) then sources[#sources + 1] = { kind = "drop", npc = npc, name = d[1], spot = Spot(d[3]), sides = { "A", "H" }, by = by } end
+  end
+  for _, qid in ipairs(Sorted(S.quests)) do
+    local q, by = S.quests[qid], {}
+    for _, r in ipairs(q[6]) do
+      local it = r[1] ~= 0 and S.items[r[1]] or nil
+      local prof = S.profs[r[2]]
+      by[prof] = by[prof] or {}
+      table.insert(by[prof], { prof = prof, recipe = it and ns.RecipeFromItemName(it[1]) or r[7], req = r[3] or 0, yellow = r[5], gray = r[6] })
+    end
+    if Spot(q[5]) and next(by) then sources[#sources + 1] = { kind = "quest", npc = "q" .. qid, name = q[3], spot = Spot(q[5]), sides = Sides(q[4]), by = by } end
+  end
+  -- a recipe of one source can show from another one here (one row per recipe): a spell with the
+  -- same name that another side's trainer teaches is that side's version, so each side is checked
+  -- only with the recipes it gets
+  for _, src in ipairs(sources) do
+    for _, side in ipairs(src.sides) do
+      UnitFactionGroup = function() return side == "H" and "Horde" or "Alliance" end
+      for prof, all in pairs(src.by) do
+        local wants = {}
+        for _, w in ipairs(all) do if not w.spell or ns.SpellFactionOK(w.spell) then wants[#wants + 1] = w end end
+        if #wants > 0 then
+          local levels = {}
+          for _, w in ipairs(wants) do Levels(w, levels) end
+          local least = math.huge
+          for _, w in ipairs(wants) do least = math.min(least, w.req) end
+          for _, rank in ipairs(Sorted(levels)) do
+            -- (below every recipe's skill, a window read or not reads the same)
+            for _, isRead in ipairs(rank >= least and { false, true } or { false }) do
+              ns.me.knownProf = isRead and { [prof] = true } or {}
+              Check(src.kind, src.name, src.spot, side, prof, wants, rank, isRead and "window read" or "window not read")
+            end
+          end
+        end
+      end
+    end
+  end
+  local builtInStates, tBuilt = states, os.clock() - t0
+  -- every class, at each recipe's own skill (the window not read, as on arriving), at every vendor
+  -- and trainer (drops and quests ask nothing of a class)
+  for _, c in ipairs(CLASSES) do
+    class = c
+    ns.me.knownProf = {}
+    for _, src in ipairs(sources) do
+      local side = src.sides[1]
+      UnitFactionGroup = function() return side == "H" and "Horde" or "Alliance" end
+      for prof, all in pairs((src.kind == "vendor" or src.kind == "trainer") and src.by or {}) do
+        local wants, at = {}, nil
+        for _, w in ipairs(all) do
+          if not w.spell or ns.SpellFactionOK(w.spell) then wants[#wants + 1] = w; at = math.max(at or 0, w.req, w.gate or 0) end
+        end
+        if at and #wants > 0 then Check(src.kind, src.name, src.spot, side, prof, wants, math.max(at, 1), "class " .. c:lower()) end
+      end
+    end
+  end
+  class = "WARRIOR"
+  local tClass = os.clock() - t0
+  -- the window open (what Paula saw at Laird): the merchant's or trainer's own list, scanned the
+  -- way the game shows it, at each recipe's skill and at the cap
+  local byID = {}
+  C_Item = setmetatable({ GetItemInfoInstant = function(id) local m = byID[id]; if m then return id, "x", m.sub, "", "icon" .. id, 9 end end },
+    { __index = saved[25] })
+  C_TooltipInfo = {
+    GetMerchantItem = function(i) local m = MERCHANT[i]; return { lines = { { leftText = m.name }, { leftText = "Requires " .. m.sub .. " (" .. m.req .. ")" } } } end,
+    GetItemByID = function() return { lines = {} } end,
+  }
+  GetTrainerServiceLevelReq = function(i) return TRAINER[i][6] or 0 end
+  for _, src in ipairs(sources) do
+    if src.kind == "vendor" or src.kind == "trainer" then
+      for _, side in ipairs(src.sides) do
+        UnitFactionGroup = function() return side == "H" and "Horde" or "Alliance" end
+        for prof, all in pairs(src.by) do
+          local wants = {}
+          for _, w in ipairs(all) do if not w.spell or ns.SpellFactionOK(w.spell) then wants[#wants + 1] = w end end
+          local levels = {}
+          for _, w in ipairs(wants) do levels[math.max(w.req, 1)] = true end
+          levels[300] = true
+          for _, rank in ipairs(Sorted(levels)) do
+            ns.me.knownProf = {}
+            db.vendors, db.trainers = {}, {}
+            ns.Professions = function() return { [prof] = { rank = rank, max = Cap(rank) } } end
+            NPC_NAME, NPC_GUID = src.name, "Creature-0-1-2-3-" .. src.npc .. "-0000"
+            MAPID, ZONE, PX, PY = src.spot[1], "Sweep", src.spot[2] / 10000, src.spot[3] / 10000
+            if src.kind == "vendor" then
+              MERCHANT, byID = {}, {}
+              for _, w in ipairs(wants) do
+                local m = { id = w.item, name = w.name, price = 100, avail = -1, sub = prof, req = w.req }
+                MERCHANT[#MERCHANT + 1] = m; byID[w.item] = m
+              end
+              ns.ScanMerchant()
+            else
+              TRAINER = {}
+              for _, w in ipairs(wants) do
+                TRAINER[#TRAINER + 1] = { w.recipe, w.req <= rank and "available" or "unavailable", prof, w.req, 100, w.level or 0 }
+              end
+              ns.ScanTrainer()
+            end
+            -- (the window shows what this trainer teaches you now: no master-trainer guess)
+            local open = {}
+            for _, w in ipairs(wants) do open[#open + 1] = { prof = w.prof, recipe = w.recipe, req = w.req } end
+            Check(src.kind, src.name, src.spot, side, prof, open, rank, "window open")
+          end
+        end
+      end
+    end
+  end
+  db.vendors, db.trainers = {}, {}
+  C_Map = savedMap
+  ns._ForgetSpotZones()
+  local secs = os.clock() - t0
+  local missLines = {}
+  for _, m in ipairs(misses) do missLines[#missLines + 1] = m.s .. string.format(" (%d states)", missAt[m.key].n) end
+  local missCount = 0
+  for _ in pairs(missAt) do missCount = missCount + 1 end
+  -- the report: a count per profession and kind of source, and every miss
+  local keys = Sorted(counts)
+  local lines = {}
+  local shown, hidden = 0, 0
+  for _, k in ipairs(keys) do
+    lines[#lines + 1] = string.format("  %-28s %6d shown, %6d hidden with a reason", k, counts[k].shown, counts[k].hidden)
+    shown, hidden = shown + counts[k].shown, hidden + counts[k].hidden
+  end
+  ISSUE203.report = table.concat(lines, "\n")
+  print(string.format("ISSUE 203 SWEEP: %d sources, %d states (%d built-in), %d recipe checks: %d shown, %d hidden with a reason, %d misses, %.1fs (built-in %.0f, classes %.0f, windows open %.0f)",
+    #sources, states, builtInStates, shown + hidden, shown, hidden, missCount, secs, tBuilt, tClass - tBuilt, secs - tClass))
+  if os.getenv("OMT_SWEEP_REPORT") then print(ISSUE203.report) end
+  ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
+    UnitFactionGroup, db.vendors, db.trainers, db.ignored, db.pins, db.profOff, db.includeVendors, db.includeTrainers,
+    db.includeDrops, db.showSoon, db.forNew, db.forSale, db.altRecipes, ns.HolidayOpen, ns.IsKnown, UnitClass,
+    MERCHANT, C_Item, C_TooltipInfo, TRAINER, GetTrainerServiceLevelReq, NPC_NAME, NPC_GUID, MAPID, ZONE, PX, PY, db.trainRanks = unpack(saved, 1, 35)
+  assert(missCount == 0, "ISSUE 203: " .. missCount .. " recipes hidden with no reason, or in the wrong place:\n" .. table.concat(missLines, "\n")
+    .. "\nTo pass: find why ns.Errands (Core.lua) drops or misplaces each; a real reason the data shows goes in this sweep's Expect")
+  assert(secs < 150, string.format("ISSUE 203: the sweep took %.0fs (budget 150s). To pass: fewer levels per recipe, or a faster ns.Errands", secs))
 end
 
 -- ISSUE 183: TEST THE IDEA BEFORE WE BUILD IT (Dec 31). Every feature or fix issue states a
