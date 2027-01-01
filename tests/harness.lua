@@ -82,9 +82,11 @@ local function Obj(kind)
       SetFromAlpha = function(s, a) s._from = a end,
       SetToAlpha = function(s, a) s._to = a end,
       CreateAnimation = function(s, kind) local a = Obj("anim"); local l = rawget(s, "_anims") or {}; rawset(s, "_anims", l); l[#l + 1] = a; return a end,
-      Play = function(s) if rawget(s, "_kind") == "ag" then s._playing = true; PLAYING_ANIMS[s] = true end end,
+      Play = function(s) if rawget(s, "_kind") == "ag" then s._playing = true; s._progress = nil; PLAYING_ANIMS[s] = true end end,
       Stop = function(s) s._playing = false; PLAYING_ANIMS[s] = nil end,
       IsPlaying = function(s) return s._playing or false end,
+      -- (how far along a playing group is, 0 to 1; a test sets _progress for "partway through")
+      GetProgress = function(s) return s._playing and (s._progress or 0) or 0 end,
       SetDuration = function(s, d) s._duration = d end,
       GetDuration = function(s) return s._duration or 0 end,
       GetAnimations = function(s) return unpack(rawget(s, "_anims") or {}) end,
@@ -9305,13 +9307,42 @@ do
   c.doneButton:GetScript("OnClick")(c.doneButton)
   assert(Fading(c) == "out", "ISSUE 204: fading out")
   ns.ShowCard(List(), "Stormwind City")
-  assert(c:IsShown() and Fading(c) == "in", "ISSUE 204: opened again while fading: it fades back in")
+  assert(c:IsShown() and Fading(c) ~= "out", "ISSUE 204: opened again while fading: it stays up")
   FinishAnimations()
   assert(c:IsShown() and not Pill(), "ISSUE 204: and stays up: the earlier close never happens")
   c.doneButton:GetScript("OnClick")(c.doneButton)
   ns.Expand()
   FinishAnimations()
   assert(c:IsShown() and not Pill(), "ISSUE 204: opening it again from the reminder's way in (Expand) while it fades keeps it up too")
+  -- partway through: closing while it still fades in starts the fade out from where it is (no
+  -- flash up to full), and opening it again while it fades out rises from where it is (no blink)
+  local function Group(c, to)
+    for _, g in ipairs(rawget(c, "_groups") or {}) do
+      for _, a in ipairs({ g:GetAnimations() }) do if rawget(a, "_to") == to then return g, a end end
+    end
+  end
+  ns.HideAll(true); FinishAnimations()
+  ns.ShowCard(List(), "Stormwind City")
+  c = ns._CardFrame()
+  local gin, ain = Group(c, 1)
+  local gout, aout = Group(c, 0)
+  gin._progress = 0.4
+  c.doneButton:GetScript("OnClick")(c.doneButton)
+  assert(Fading(c) == "out" and math.abs((rawget(aout, "_from") or -1) - 0.4) < 0.01,
+    "ISSUE 204: closed while 40% faded in: it fades out from 40%, never a flash to full: " .. tostring(rawget(aout, "_from")))
+  assert(math.abs(aout:GetDuration() - 0.4 * ns.FADE_SECONDS) < 0.01, "ISSUE 204: and takes 40% of the time, at the same speed")
+  gout._progress = 0.5
+  ns.ShowCard(List(), "Stormwind City")
+  assert(Fading(c) == "in" and math.abs((rawget(ain, "_from") or -1) - 0.2) < 0.01,
+    "ISSUE 204: opened again halfway out of 40%: it rises from 20%, never a blink to nothing: " .. tostring(rawget(ain, "_from")))
+  FinishAnimations()
+  assert(c:IsShown() and not Fading(c), "ISSUE 204: and stays up")
+  -- walking away, then a fight starts while it fades: it goes at once, and walking away still
+  -- leaves no small reminder (the tuck only finishes the close that was happening)
+  ns.HideAll()
+  assert(Fading(c) == "out", "ISSUE 204: walking away fades it")
+  OnEvent(eventFrame, "PLAYER_REGEN_DISABLED")
+  assert(not c:IsShown() and not Fading(c) and not Pill(), "ISSUE 204: a fight while it fades after walking away: gone at once, no reminder")
   -- 4. a fight: tucking away as it starts is instant (the game says "in combat" just after the
   -- event, so the event itself decides), and any close in a fight is instant
   c = Open()

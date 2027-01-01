@@ -976,6 +976,26 @@ end
 ns.FADE_SECONDS = 0.25
 function ns.CardFades() return not (ns.db and ns.db.fadeCard == false) end
 local function CardInCombat() return (InCombatLockdown and InCombatLockdown()) and true or false end
+-- How far along a fade is (0 to 1), or nil when the game can't say
+local function Progress(group)
+    if not (group and group:IsPlaying() and group.GetProgress) then return nil end
+    local ok, p = pcall(group.GetProgress, group)
+    if ok and type(p) == "number" then return math.max(0, math.min(1, p)) end
+end
+-- How opaque the card looks right now, partway through a fade (reviewer, #204: starting a fade
+-- from full or from nothing made a half-faded card flash or blink)
+local function ShownAlpha()
+    if card.fade:IsPlaying() then
+        local from = card.fadeInFrom or 0
+        local p = Progress(card.fade)
+        return p and (from + (1 - from) * p) or 1
+    elseif card.fadingOut then
+        local from = card.fadeOutFrom or 1
+        local p = Progress(card.fadeOut)
+        return p and (from * (1 - p)) or 0
+    end
+    return 1
+end
 -- A fade-out in progress stops (the card opens again): it stays up, and its close is dropped
 local function StopFadeOut()
     if not (card and card.fadingOut) then return end
@@ -994,15 +1014,34 @@ local function FadeOutThen(finish, instant)
     end
     card.fadeDone = finish
     if card.fadingOut then return end
-    card.fadingOut = true
+    -- from where it is now, at the same speed
+    local from = ShownAlpha()
     card.fade:Stop()
+    card:SetAlpha(1)
+    if from <= 0.01 then card.fadeDone = nil; finish() return end
+    card.fadingOut, card.fadeOutFrom = true, from
+    card.fadeOutAlpha:SetFromAlpha(from)
+    card.fadeOutAlpha:SetDuration(ns.FADE_SECONDS * from)
     card.fadeOut:Play()
+end
+-- A close that is fading finishes now (a fight starts): what it was going to do, nothing else
+local function FinishFadeNow()
+    local done = card.fadeDone
+    StopFadeOut()
+    if done then done() end
 end
 -- Open the card: it fades in (or shows at once when fading is off)
 local function FadeIn()
+    local from = (card.fadingOut or card.fade:IsPlaying()) and ShownAlpha() or (card:IsShown() and 1 or 0)
     StopFadeOut()
-    if ns.CardFades() then
-        card:SetAlpha(0)
+    if ns.CardFades() and from < 0.99 then
+        -- from where it is now, at the same speed (the card's own alpha stays 1: stopping the
+        -- fade never drops it to nothing)
+        card.fade:Stop()
+        card.fadeInFrom = from
+        card.fadeIn:SetFromAlpha(from)
+        card.fadeIn:SetDuration(ns.FADE_SECONDS * (1 - from))
+        card:SetAlpha(1)
         card:Show()
         card.fade:Play()
     else
@@ -1308,12 +1347,14 @@ local function Build()
     alpha:SetFromAlpha(0)
     alpha:SetToAlpha(1)
     alpha:SetDuration(ns.FADE_SECONDS)
+    card.fadeIn = alpha
     card.fade:SetScript("OnFinished", function() card:SetAlpha(1) end)
     card.fadeOut = card:CreateAnimationGroup()
     local out = card.fadeOut:CreateAnimation("Alpha")
     out:SetFromAlpha(1)
     out:SetToAlpha(0)
     out:SetDuration(ns.FADE_SECONDS)
+    card.fadeOutAlpha = out
     card.fadeOut:SetScript("OnFinished", function()
         -- faded out: now it goes (what the close does, once the card is gone)
         local done = card.fadeDone
@@ -2300,6 +2341,9 @@ function ns.Collapse(instant)
     if ns.RowMenu then ns.RowMenu.Close() end
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+    -- a fight starting while a close fades: that close, at once (reviewer, #204: walking away then
+    -- a fight brought the small reminder back)
+    if instant and card.fadingOut then FinishFadeNow() return end
     FadeOutThen(function()
         card.quietHide = true; card:Hide(); card.quietHide = nil
         if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
@@ -2311,7 +2355,6 @@ function ns.Expand()
     if ns.Calm then ns.Calm.Shown() end
     if ns.Gamepad then ns.Gamepad.WantFocus(card) end
     pill:Hide()
-    StopFadeOut()
     ns.RefreshCard(true)
     FadeIn()
     StartCollapseTimer()
