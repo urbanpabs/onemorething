@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Your overview** [icon: Interface\Icons\INV_Misc_Map02]: Click the minimap button to see every profession's progress, and where to learn what's next. (thanks, Paula)
+- **Roomier row menu** [icon: Interface\Icons\INV_Misc_Note_02]: The right-click menu's items sit clear of its border, like the game's own menus. (thanks, CookieCurse)
 
 ## v0.10.36
 

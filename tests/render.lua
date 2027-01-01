@@ -601,7 +601,9 @@ local function PostingShots(ns, write)
           local lines = { { text = m.title:GetText(), color = { 1, 0.82, 0 }, wrap = false } }
           for _, it in ipairs(ns.RowMenu.Items()) do lines[#lines + 1] = { text = it.text, color = { 1, 1, 1 }, wrap = false } end
           for _, p in ipairs(FontMeasure.CardProblems(m)) do problems[#problems + 1] = st.key .. " (menu): " .. p end
-          Shot("", { hover = row, tooltips = { { name = "OneMoreThingRowMenu", anchor = "ANCHOR_RIGHT", lines = lines } } })
+          -- (pad: where the menu's words start, so the picture shows its real room, issue #205)
+          local pad = FontMeasure.Rect(m.title, m)
+          Shot("", { hover = row, tooltips = { { name = "OneMoreThingRowMenu", anchor = "ANCHOR_RIGHT", lines = lines, pad = pad and pad.l } } })
           ns.RowMenu.Close()
         end
         ChatEdit_InsertLink, OpenWorldMap, C_Item, ns.db.rowMenu = was[1], was[2], was[3], was[4]
