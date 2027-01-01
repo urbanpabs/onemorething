@@ -1347,6 +1347,9 @@ function ns.ApplyStyle(frame, alpha)
     frame.omtStyle = db and db.cardStyle or "modern"
 end
 function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
+-- How wide the border ns.ApplyStyle draws is, in pixels on each side (issue #205: text inside a
+-- styled frame keeps its distance from the border in either style)
+function ns.StyleInset() return (db and db.cardStyle == "forever") and 6 or 1 end
 
 -- A margin worth mentioning: at least the "Selling on the auction house: at least" amount
 function ns.WorthNoting(copper)
@@ -1787,8 +1790,9 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             end
             -- but never drop the profession (issue #176: First Aid 87 in Stormwind, and no First
             -- Aid at all): one that needs more skill than you have can't be known yet; one you
-            -- have the skill for shows, saying you may know it, gray ones too (issue #203: Fillet
-            -- of Frenzy at Laird, Cooking 150, was dropped with no word, and Aeriis didn't know it)
+            -- have the skill for shows, saying you may know it. Gray ones too (issue #203: Fillet
+            -- of Frenzy at Laird, Cooking 150, and Paula didn't know it): a collector wants them,
+            -- and a gray row never pops the card up by itself (ns.WorthPopping)
             if (entry.req or 0) <= (prof.rank or 0) then mayKnow = true end
         end
         if ns.IsKnown(entry) then return end
@@ -3366,7 +3370,7 @@ local function OnEvent(self, event, arg1)
         ns.Guard("where it is", ns.ObserveSent)
         if ns.RefreshCard then ns.RefreshCard() end      -- "in your bags" on alt rows
     elseif event == "PLAYER_REGEN_DISABLED" then
-        if db.hideInCombat and ns.Collapse then ns.Collapse() end
+        if db.hideInCombat and ns.Collapse then ns.Collapse(true) end   -- at once in a fight (#204)
     else
         if event == "PLAYER_ENTERING_WORLD" then
             ClaimLegacyKnown()

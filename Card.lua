@@ -972,6 +972,14 @@ end
 -- Building the card
 ---------------------------------------------------------------------------
 
+local FADE_SECONDS = 0.25   -- in and out alike (issue #204)
+
+-- Stops a fade-out under way (the card is coming back): nothing it would have done happens
+local function CancelFadeOut()
+    if card and card.fadeOut and card.fadeOut:IsPlaying() then card.fadeOut:Stop() end
+    if card then card.fadeDone = nil; card:SetAlpha(1) end
+end
+
 local function Build()
     if card then return end
 
@@ -1247,8 +1255,20 @@ local function Build()
     local alpha = card.fade:CreateAnimation("Alpha")
     alpha:SetFromAlpha(0)
     alpha:SetToAlpha(1)
-    alpha:SetDuration(0.25)
+    alpha:SetDuration(FADE_SECONDS)
     card.fade:SetScript("OnFinished", function() card:SetAlpha(1) end)
+    -- ...and out the same way (Kal66, Jan 1, issue #204): same length, the reverse curve. The
+    -- card stays clickable while it fades; in a fight it goes at once.
+    card.fadeOut = card:CreateAnimationGroup()
+    local out = card.fadeOut:CreateAnimation("Alpha")
+    out:SetFromAlpha(1)
+    out:SetToAlpha(0)
+    out:SetDuration(FADE_SECONDS)
+    card.fadeOut:SetScript("OnFinished", function()
+        local done = card.fadeDone
+        card.fadeDone = nil
+        if done then done() end
+    end)
 
     -- The pill: what's left after the card shrinks. A small round button with our pin, like a
     -- minimap button, and a count of what's waiting. Click to open again; hover says what's in it.
@@ -2219,18 +2239,33 @@ function ns.ShowCard(list, zone, opened)
     Layout()
     PlaceAtSaved(card)
     pill:Hide()
+    CancelFadeOut()
     card:SetAlpha(0)
     card:Show()
     card.fade:Play()
     StartCollapseTimer()
 end
 
-function ns.Collapse()
+-- instant: no fade (a fight starting, issue #204: never a fading window in combat)
+function ns.Collapse(instant)
     if ns.RowMenu then ns.RowMenu.Close() end
     if not card or not card:IsShown() then return end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
-    card.quietHide = true; card:Hide(); card.quietHide = nil
-    if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
+    local function Gone()
+        card.quietHide = true; card:Hide(); card.quietHide = nil
+        card:SetAlpha(1)
+        if #currentList > 0 and ns.db.keepPill then PlacePill(); pill:Show() end
+    end
+    local fighting = InCombatLockdown and InCombatLockdown()
+    if instant or fighting or not card.fadeOut then
+        CancelFadeOut()
+        Gone()
+        return
+    end
+    if card.fadeOut:IsPlaying() then return end   -- already on its way out
+    if card.fade:IsPlaying() then card.fade:Stop() end
+    card.fadeDone = Gone
+    card.fadeOut:Play()
 end
 
 function ns.Expand()
@@ -2238,6 +2273,7 @@ function ns.Expand()
     if ns.Calm then ns.Calm.Shown() end
     if ns.Gamepad then ns.Gamepad.WantFocus(card) end
     pill:Hide()
+    CancelFadeOut()
     ns.RefreshCard(true)
     card:SetAlpha(0)
     card:Show()
@@ -2251,6 +2287,7 @@ function ns.CardShown() return card ~= nil and card:IsShown() or false end
 function ns.HideAll()
     if ns.RowMenu then ns.RowMenu.Close() end
     if collapseTimer then collapseTimer:Cancel(); collapseTimer = nil end
+    CancelFadeOut()
     if card then card.quietHide = true; card:Hide(); card.quietHide = nil end
     if pill then pill:Hide() end
 end
@@ -2416,6 +2453,9 @@ local menu, copyFrame
 ns.MemFrames("row menu", function() return menu end)
 ns.MemFrames("others", function() return copyFrame end)
 local MENU_PAD, ITEM_HEIGHT, MENU_MIN, MENU_MAX = 8, 18, 120, 240
+-- Room between the border and the words, on both sides, like the game's own menus (issue #205);
+-- the highlight stays MENU_EDGE inside the border
+local MENU_TEXT_ROOM, MENU_EDGE = 12, 2
 -- Wowhead's classic site (the addon had no Wowhead links before); ids from here up are Forever's
 -- own items and spells, which Wowhead doesn't have, so those rows get no link
 local WOWHEAD = "https://www.wowhead.com/classic/%s=%d"
@@ -2562,7 +2602,7 @@ local function MenuItem(i)
     b = CreateFrame("Button", nil, menu)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.text:SetPoint("LEFT", 4, 0)
+    b.text:SetPoint("LEFT", MENU_TEXT_ROOM - MENU_EDGE, 0)
     b.text:SetJustifyH("LEFT")
     b:SetScript("OnClick", function(self)
         local run = self.run
@@ -2583,8 +2623,6 @@ local function MenuFrame()
     ns.ApplyStyle(menu, 0.96)
     if UISpecialFrames then tinsert(UISpecialFrames, "OneMoreThingRowMenu") end   -- (Escape)
     menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    menu.title:SetPoint("TOPLEFT", MENU_PAD, -MENU_PAD)
-    menu.title:SetPoint("TOPRIGHT", -MENU_PAD, -MENU_PAD)
     menu.title:SetJustifyH("LEFT")
     menu.title:SetWordWrap(false)
     menu.items = {}
@@ -2625,14 +2663,20 @@ function RM.Open(row)
     for i = #list + 1, #m.items do m.items[i]:Hide() end
     local title = g and g.base or e.recipe or e.name or ""
     m.title:SetText(title)
-    local w = math.floor(math.min(MENU_MAX, math.max(MENU_MIN, widest + 2 * MENU_PAD + 8, TextWidth(m.title) + 2 * MENU_PAD)) + 0.5)
+    -- the words start MENU_TEXT_ROOM inside the border in either style, and end as far from the other side
+    local inset = ns.StyleInset and ns.StyleInset() or 1
+    local room = inset + MENU_TEXT_ROOM
+    local w = math.floor(math.min(MENU_MAX + 2 * room, math.max(MENU_MIN, widest + 2 * room, TextWidth(m.title) + 2 * room)) + 0.5)
     m:SetSize(w, MENU_PAD + 16 + #list * ITEM_HEIGHT + MENU_PAD - 2)
-    ns.FitText(m.title, title, w - 2 * MENU_PAD)
+    m.title:ClearAllPoints()
+    m.title:SetPoint("TOPLEFT", room, -MENU_PAD)
+    m.title:SetPoint("TOPRIGHT", -room, -MENU_PAD)
+    ns.FitText(m.title, title, w - 2 * room)
     for i, it in ipairs(m.shown) do
         local b = it.button
         b:ClearAllPoints()
-        b:SetSize(w - 2 * (MENU_PAD - 4), ITEM_HEIGHT)
-        b:SetPoint("TOPLEFT", m, "TOPLEFT", MENU_PAD - 4, -(MENU_PAD + 16 + (i - 1) * ITEM_HEIGHT))
+        b:SetSize(w - 2 * (inset + MENU_EDGE), ITEM_HEIGHT)
+        b:SetPoint("TOPLEFT", m, "TOPLEFT", inset + MENU_EDGE, -(MENU_PAD + 16 + (i - 1) * ITEM_HEIGHT))
         b:Show()
     end
     if card and card.GetScale then m:SetScale(card:GetScale() or 1) end
