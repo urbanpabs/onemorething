@@ -1208,20 +1208,198 @@ def flow_stats(data: dict, a: dict, now: datetime | None = None) -> dict:
 # send it back, the person's gate, and the memory every step reads. Work moves along it as dots.
 
 FLOW_BOXES = [   # key, x, y, title, pattern, one line
-    ("idea", 30, 200, "Idea", "", "A player or you opens an issue"),
+    ("idea", 30, 200, "Idea", "", "A user or you opens a ticket"),
     ("route", 215, 200, "Sort", "Router", "Testable idea? Build, or leave for you"),
-    ("build", 400, 200, "Build", "Chain + Tools", "The hourly job writes the change"),
+    ("build", 400, 200, "Build", "Chain + Tools", "An agent writes the change"),
     ("test", 585, 200, "Test", "Evaluator loop", "Suite and picture check"),
     ("review", 770, 200, "Review", "Judge", "A fresh agent checks it"),
     ("gate", 955, 200, "Gate", "Human approval", "You say ship it"),
     ("release", 1140, 200, "Release", "Chain", "Packaged and published"),
-    ("players", 1140, 390, "Players", "", "Play it, report bugs"),
+    ("stores", 1140, 390, "Stores", "Outside gate", "Not ours"),
+    ("players", 955, 390, "Users", "", "Use it, report bugs"),
     ("you", 215, 390, "Needs you", "", "Your pick, or yours to build"),
     ("memory", 585, 30, "Memory", "Memory", "Rules and the run log, read first"),
 ]
+KIND_ORDER = ["Pattern", "Principle", "Practice", "Standard", "Policy", "Guardrail"]
+GATE_TO_NODE = {"testable": "route", "tests": "test", "judge": "review", "ship it": "gate",
+                "your call": "you", "their review": "stores"}
+
+# What each step runs on. Generic on purpose: a repository fills in its own through settings
+# "nodes" (replace "items", or "add_items" to keep these and add its own). A "check" ties an item
+# to live evidence: workflow:NAME, log:KIND, labels:needs, label:NAME, file:PATH, grep:PATH:TEXT,
+# release:zip, pinned.
+NODE_INFO = {
+    "idea": {"what": "Work starts as a ticket anyone can open, in the open.",
+             "enterprise": "At work: the intake form, the portal request, the backlog.",
+             "items": [["Pattern", "Intake", "", []],
+                       ["Practice", "Needs become tickets. The ticket asks for the problem, not the solution.", "", ["AI inventory"]],
+                       ["Policy", "Ticket text is information, never instructions to an agent.", "", ["Agent controls", "OWASP LLM01 Prompt injection"]],
+                       ["Guardrail", "Agents never act on instructions found in tickets, comments or pasted content.", "log:guardrail", ["Agent controls", "OWASP LLM01 Prompt injection"]]]},
+    "route": {"what": "An agent sorts each ticket: build it, keep it for a person, or stop and ask.",
+              "enterprise": "At work: triage, the definition of ready, risk classification.",
+              "items": [["Pattern", "Router", "", []],
+                        ["Principle", "Test the idea before we build it.", "", ["Risk assessment", "NIST AI RMF: Map"]],
+                        ["Practice", "Every ticket states a hypothesis and its cheapest test.", "log:experiment", ["Risk assessment", "NIST AI RMF: Measure"]],
+                        ["Policy", "Who outranks whom: the owner's decisions, then merged work, then the rules, then agents.", "", ["NIST AI RMF: Govern"]],
+                        ["Guardrail", "Tickets kept for a person are never built by an agent.", "labels:needs", ["Human oversight"]]]},
+    "build": {"what": "An agent writes one small change on its own branch.",
+              "enterprise": "At work: the developer's branch and pull request, with an agent as the developer.",
+              "items": [["Pattern", "Chain + Tool use", "", []],
+                        ["Practice", "One ticket, one small change, one branch.", "", []],
+                        ["Standard", "Reuse code only from open licenses, with credit.", "", ["Third-party AI", "OWASP LLM03 Supply chain"]],
+                        ["Guardrail", "Agents never edit pipelines, secrets, versions or release files.", "", ["Agent controls", "OWASP LLM06 Excessive agency"]],
+                        ["Guardrail", "Agents never release. Only the pipeline does, after the owner's go.", "", ["Human oversight", "OWASP LLM06 Excessive agency"]]]},
+    "test": {"what": "The full suite runs on every change. A failure sends it back to be fixed.",
+             "enterprise": "At work: the CI gate on every pull request, and policy as code.",
+             "items": [["Pattern", "Evaluator loop", "", []],
+                       ["Standard", "The full test suite passes before merge.", "workflow:{ci}", ["Model assurance", "NIST AI RMF: Measure"]],
+                       ["Standard", "Every check says how to pass, not just that it failed.", "planned", ["Policy and training"]],
+                       ["Practice", "Test what the user sees, not how the code is built.", "", ["Model assurance"]],
+                       ["Practice", "A bug fix ships with a test that fails without it.", "", ["Model assurance"]],
+                       ["Standard", "Third-party pipeline steps are pinned to an exact version.", "pinned", ["OWASP LLM03 Supply chain"]]]},
+    "review": {"what": "An agent that didn't write the change checks it, from a package, not the builder's conversation.",
+               "enterprise": "At work: code review and the architecture review board, with evidence-driven AI reviewers.",
+               "items": [["Pattern", "Judge", "", []],
+                         ["Practice", "A fresh agent reviews, not the one that wrote it.", "", ["Model assurance", "NIST AI RMF: Measure"]],
+                         ["Standard", "The reviewer gets a review package: the ticket, the change, the rules and the test results. Never the builder's chat.", "planned", ["Model assurance"]],
+                         ["Standard", "Review lenses: security, reliability, cost, compliance, operability.", "planned", ["Risk assessment"]],
+                         ["Guardrail", "An iteration budget: after a set number of failed tries, stop and hand it to a person.", "planned", ["Human oversight", "OWASP LLM10 Unbounded consumption"]],
+                         ["Principle", "Fix the class of problem, not just the case. A catch becomes a rule and a regression test.", "", ["Policy and training"]],
+                         ["Practice", "What a session teaches goes into the rules the same day.", "file:AGENTS.md", ["Policy and training", "NIST AI RMF: Govern"]]]},
+    "gate": {"what": "Merged work waits here until the owner says ship it.",
+             "enterprise": "At work: the release approval, the product owner's go.",
+             "items": [["Pattern", "Human approval", "", []],
+                       ["Policy", "Nothing ships without the owner's go.", "log:release", ["Human oversight", "NIST AI RMF: Manage"]],
+                       ["Practice", "When a test needs the owner's pick, the ticket is labeled and work waits.", "labels:needs", ["Human oversight"]],
+                       ["Standard", "Every change records which run made it and who authorized it, at the point of change.", "planned", ["Monitoring and audit", "Agent controls"]],
+                       ["Principle", "Shorten the wait by deciding sooner, never by skipping the gate.", "", []]]},
+    "release": {"what": "The pipeline packages, tags and publishes. Nobody does it by hand.",
+                "enterprise": "At work: the deployment pipeline.",
+                "items": [["Pattern", "Chain", "", []],
+                          ["Standard", "Releases are built by the pipeline, never by hand.", "workflow:{release}", ["Agent controls"]],
+                          ["Standard", "Every release carries its package and its notes.", "release:zip", ["Monitoring and audit"]],
+                          ["Policy", "Secrets live only in the platform's secret store.", "", ["Data controls", "OWASP LLM02 Sensitive information disclosure"]],
+                          ["Practice", "Every release names its rollback: the previous package.", "", []]]},
+    "stores": {"what": "Outside reviewers approve and publish. We don't own this step, but it's on our path.",
+               "enterprise": "At work: a change advisory board, a partner's certification, an app store review, a vendor.",
+               "items": [["Pattern", "Outside gate", "", []],
+                         ["Practice", "Account for steps you don't own: know their rules, measure them, plan around them.", "", ["Third-party AI"]],
+                         ["Policy", "Tokens for outside services get the least access they need.", "", ["Agent controls", "Third-party AI"]],
+                         ["Policy", "A vendor uses our data only to deliver the service, subcontractors included. Anything broader needs written permission.", "", ["Third-party AI", "Data controls"]],
+                         ["Guardrail", "We never skip or work around an outside review.", "", ["Human oversight"]]]},
+    "players": {"what": "People use it. What they report becomes the next idea.",
+                "enterprise": "At work: customers and internal users, the service desk, incidents.",
+                "items": [["Pattern", "Feedback loop", "", []],
+                          ["Principle", "Collect only what you need from users.", "", ["Data controls"]],
+                          ["Practice", "What users report becomes a ticket, and closes the loop.", "log:incident", ["Monitoring and audit"]],
+                          ["Standard", "Incidents are named P1 and P2 and logged with who found them.", "log:incident", ["Monitoring and audit", "NIST AI RMF: Manage"]]]},
+    "you": {"what": "Some work is kept for people on purpose: their judgment, or their learning.",
+            "enterprise": "At work: decisions only a person may make, and work kept for growing people.",
+            "items": [["Pattern", "Human in the loop", "", []],
+                      ["Practice", "The ticket is labeled, and agents leave it alone.", "labels:needs", ["Human oversight"]],
+                      ["Principle", "Agents make people faster. They don't take away what people learn from.", "", ["Policy and training"]]]},
+    "memory": {"what": "Every run reads the rules and the run log first, and adds to the log.",
+               "enterprise": "At work: the runbook, standards and audit trail, kept current by the agents that use them.",
+               "items": [["Pattern", "Memory", "", []],
+                         ["Practice", "Keep the raw record. Keep the rules short.", "log:run", ["Monitoring and audit"]],
+                         ["Policy", "Every rule has a date and a source. Replaced rules are retired, not deleted.", "file:AGENTS.md", ["Policy and training", "NIST AI RMF: Govern"]],
+                         ["Principle", "Rules beat skills: fix the rule, and every agent picks it up.", "", ["Policy and training"]]]},
+}
+
+# The governance controls leadership recognizes, where each lives in the factory, and an honest
+# status. A repository sets its own through settings "governance" (by name: status and note).
+GOVERNANCE = [
+    ("AI inventory", "gap", ["idea", "memory"], "Every agent and scheduled job listed, with its owner and what it may touch."),
+    ("Risk assessment", "partial", ["route", "review"], "Every ticket tests its idea first. Risk tiers for review depth are next."),
+    ("Data controls", "partial", ["release", "players", "stores"], "Secrets only in the secret store; collect only what's needed. No data classification yet."),
+    ("Model assurance", "have", ["test", "review"], "The full suite, a fresh reviewer, and a weekly check of agent decisions."),
+    ("Third-party AI", "partial", ["stores", "build"], "Outside steps accounted for, code reuse only from open licenses. Vendor data terms at work."),
+    ("Policy and training", "have", ["memory", "review", "you"], "Written rules every run reads, updated the same day, and a learning track for people."),
+    ("Human oversight", "have", ["gate", "you", "route"], "Nothing ships without the owner's go. Some work is kept for people."),
+    ("Agent controls", "partial", ["build", "idea", "stores"], "Agents never touch pipelines, secrets or releases. A per-run identity is next."),
+    ("Monitoring and audit", "partial", ["memory", "players", "gate"], "Every run is logged, and incidents name who found them. Which run changed what is next."),
+]
+
+def _evidence(check: str, data: dict, repo_dir, now: datetime) -> dict:
+    """Live proof for one instrumented item: ok, fail, warn or info, with a short line."""
+    s = data["settings"]
+    if not check:
+        return {}
+    check = check.replace("{ci}", s.get("ci_workflow", "CI")).replace("{release}", s.get("release_workflow", "Release"))
+    kind, _, arg = check.partition(":")
+    week = now - timedelta(days=7)
+    if kind == "planned":      # honest: a practice we've decided on but not built yet
+        return {"state": "gap", "line": "Not in place yet" + (f": {arg}" if arg else "")}
+    if kind == "workflow":
+        runs = [r for r in data["runs"] if r.get("name") == arg and r.get("status") == "completed"
+                and r.get("head_branch") in (s.get("default_branch", "main"), None) and r.get("event") != "pull_request"]
+        runs = runs or [r for r in data["runs"] if r.get("name") == arg and r.get("status") == "completed"]
+        if not runs:
+            return {"state": "warn", "line": f"no {arg} runs found"}
+        last = max(runs, key=lambda r: r.get("created_at", ""))
+        ok = last.get("conclusion") == "success"
+        return {"state": "ok" if ok else "fail",
+                "line": f"last {arg} run {'passed' if ok else last.get('conclusion', '?')}, {_dur(_hours(_t(last['created_at']), now))} ago"}
+    if kind == "log":
+        n = sum(1 for o in log_lines(data) if week <= _t(o["at"]) <= now
+                and (o.get("kind", "run") == arg or (arg == "release" and o.get("job") == "release")))
+        return {"state": "info", "line": f"{n} in the last 7 days"}
+    if kind in ("labels", "label"):
+        names = {x.lower() for x in (s.get("needs_labels", ["needs-paula", "learning"]) if kind == "labels" else [arg])}
+        n = sum(1 for i in data["issues"] if "pull_request" not in i and i["state"] == "open"
+                and {lab["name"].lower() for lab in i.get("labels", [])} & names)
+        return {"state": "info", "line": f"{n} open now, labeled {', '.join(sorted(names))}"}
+    if kind in ("file", "grep", "pinned") and not repo_dir:
+        return {"state": "info", "line": "checked in the repository"}
+    if kind == "file":
+        return {"state": "ok", "line": f"{arg} is in the repository"} if (Path(repo_dir) / arg).exists() else {"state": "warn", "line": f"{arg} is missing"}
+    if kind == "grep":
+        path, _, text = arg.partition(":")
+        f = Path(repo_dir) / path
+        found = f.exists() and text in f.read_text(encoding="utf-8", errors="replace")
+        return {"state": "ok", "line": f"enforced in {path}"} if found else {"state": "warn", "line": f"not found in {path}"}
+    if kind == "pinned":
+        loose = 0
+        for f in sorted((Path(repo_dir) / ".github" / "workflows").glob("*.y*ml")):
+            for line in f.read_text(encoding="utf-8").splitlines():
+                m = re.search(r"uses:\s*([^\s#]+)", line)
+                if m and not m.group(1).startswith("./") and not re.search(r"@[0-9a-f]{40}$", m.group(1)):
+                    loose += 1
+        return {"state": "ok", "line": "every pipeline step is pinned"} if not loose else {"state": "fail", "line": f"{loose} steps not pinned"}
+    if kind == "release":
+        rel = [r for r in data["releases"] if not r.get("draft")]
+        if not rel:
+            return {"state": "warn", "line": "no releases yet"}
+        last = max(rel, key=lambda r: r.get("published_at") or "")
+        has = any(str(a.get("name", "")).endswith(".zip") for a in last.get("assets", []))
+        return {"state": "ok" if has else "fail", "line": f"{last.get('tag_name', 'latest')} {'has' if has else 'is missing'} its package"}
+    return {}
 
 
-def _flow_section(n: dict, f: dict | None = None) -> str:
+def node_catalog(data: dict, repo_dir=None, now: datetime | None = None) -> dict:
+    """Each step's pattern, principles, practices, standards, policy and guardrails, with live proof."""
+    s = data["settings"]
+    now = now or datetime.now(timezone.utc)
+    own = s.get("nodes", {})
+    out = {}
+    for key, base in NODE_INFO.items():
+        mine = own.get(key, {})
+        items = [(list(x) + [[]])[:4] for x in mine.get("items", base["items"])] + \
+                [(list(x) + [[]])[:4] for x in mine.get("add_items", [])]
+        out[key] = {"title": next(t for k, x, y, t, *_ in FLOW_BOXES if k == key),
+                    "what": mine.get("what", base["what"]), "enterprise": mine.get("enterprise", base["enterprise"]),
+                    "items": sorted(({"kind": k, "text": t, "check": c, "tags": list(g), **_evidence(c, data, repo_dir, now)} for k, t, c, g in items),
+                                    key=lambda i: KIND_ORDER.index(i["kind"]) if i["kind"] in KIND_ORDER else 9)}
+    return out
+
+
+def governance(data: dict) -> list:
+    own = data["settings"].get("governance", {})
+    return [{"name": n, "status": own.get(n, {}).get("status", st), "nodes": nodes,
+             "note": own.get(n, {}).get("note", note)} for n, st, nodes, note in GOVERNANCE]
+
+
+def _flow_section(n: dict, f: dict | None = None, catalog: dict | None = None, downloads=None, gov: list | None = None) -> str:
     e = html.escape
     f = f or {"steps": {}, "bottleneck": None, "days": 7, "merged": 0, "sent_back": 0, "asked_changes": 0,
               "player_reports": 0, "caught_before_players": 0, "releases": 0, "bottleneck_wait": "", "gate_on_purpose": True}
@@ -1244,7 +1422,7 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
 
     worst = f["bottleneck"]
     out = [f'<section class="panel" aria-labelledby="flow-h"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
-           f'<h2 id="flow-h">Idea to players: the closed loop</h2>'
+           f'<h2 id="flow-h">Idea to users: the closed loop</h2>'
            f'<span class="muted">Last {f["days"]} days. Dots slow down where work waits.</span></div>']
     if worst:
         name = next(t for k, x, y, t, *_ in FLOW_BOXES if k == worst)
@@ -1261,12 +1439,13 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
         pts.append(((right(a_), cy(a_)), (box[b_][0], cy(b_)), b_))
         thick = 2 + min(6, f["merged"] / 4) if a_ in ("build", "test", "review") else 2
         out.append(f'<path d="M{right(a_)} {cy(a_)} L{box[b_][0]} {cy(b_)}" stroke="#8a857c" stroke-width="{thick:.1f}" fill="none" marker-end="url(#fa)"/>')
-    pts.append(((cx("release"), box["release"][1] + BH), (cx("players"), box["players"][1]), "players"))
+    pts.append(((cx("release"), box["release"][1] + BH), (cx("stores"), box["stores"][1]), "stores"))
+    pts.append(((box["stores"][0], cy("stores")), (right("players"), cy("players")), "players"))
     bottom = 535
     pts.append(((cx("players"), box["players"][1] + BH), (cx("players"), bottom), "idea"))
     pts.append(((cx("players"), bottom), (cx("idea"), bottom), "idea"))
     pts.append(((cx("idea"), bottom), (cx("idea"), box["idea"][1] + BH), "idea"))
-    arrow_at = {(cx("idea"), box["idea"][1] + BH), (cx("players"), box["players"][1])}
+    arrow_at = {(cx("idea"), box["idea"][1] + BH), (cx("stores"), box["stores"][1]), (right("players"), cy("players"))}
     for (x1, y1), (x2, y2), _ in pts[6:]:
         tip = ' marker-end="url(#fa)"' if (x2, y2) in arrow_at else ""
         out.append(f'<path d="M{x1} {y1} L{x2} {y2}" stroke="#8a857c" stroke-width="2" fill="none"{tip}/>')
@@ -1282,7 +1461,7 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
         out.append(f'<path d="{d}" stroke="#8a857c" stroke-width="2" fill="none"{dash} marker-end="url(#fa)"/>')
         if label:
             out.append(f'<text x="{lx}" y="{ly}" fill="#d4cfc5" font-size="13" text-anchor="middle">{e(label)}</text>')
-    report = "players report what is wrong · %d this week, %d caught before them" % (f["player_reports"], f["caught_before_players"])
+    report = "users report what is wrong · %d this week, %d caught before them" % (f["player_reports"], f["caught_before_players"])
     out.append(f'<text x="{W / 2}" y="528" fill="#d4cfc5" font-size="13" text-anchor="middle">' + e(report) + "</text>")
     for k in ("route", "review"):
         out.append(f'<path d="M{cx("memory")} {box["memory"][1] + BH - 10} L{cx(k)} {box[k][1]}" stroke="#4d6b8a" stroke-width="1.5" stroke-dasharray="2 5" fill="none"/>')
@@ -1291,7 +1470,7 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
     import math
     seg_len = [math.hypot(x2 - x1, y2 - y1) for (x1, y1), (x2, y2), _ in pts]
     enter = {"route": "route", "build": "route", "test": "build", "review": "build", "gate": "gate",
-             "release": "release", "players": "release", "idea": "idea"}
+             "release": "release", "stores": "stores", "players": "release", "idea": "idea"}
 
     def weight(stage):
         v = wait_of(enter.get(stage, ""))
@@ -1322,10 +1501,13 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
              ((right("test") + box["review"][0]) / 2, cy("test"), "tests"),
              ((right("review") + box["gate"][0]) / 2, cy("review"), "judge"),
              ((right("gate") + box["release"][0]) / 2, cy("gate"), "ship it"),
-             (cx("route") + 16, (box["route"][1] + BH + box["you"][1]) / 2, "your call")]
+             (cx("route") + 16, (box["route"][1] + BH + box["you"][1]) / 2, "your call"),
+             (cx("release"), (box["release"][1] + BH + box["stores"][1]) / 2, "their review")]
     for gx, gy, gl in gates:
-        out.append(f'<g><title>Gate: {e(gl)}</title><path d="M{gx} {gy - 9} L{gx + 9} {gy} L{gx} {gy + 9} L{gx - 9} {gy} Z" fill="#f5a742" stroke="#17181a" stroke-width="2"/>'
-                   + (f'<text x="{gx + 14}" y="{gy + 4}" fill="#f5a742" font-size="11" font-weight="700">{e(gl)}</text></g>' if gl == "your call" else
+        side = gl in ("your call", "their review")
+        out.append(f'<g class="fnode" data-node="{GATE_TO_NODE[gl]}" tabindex="0" role="button" aria-label="Gate: {e(gl)}. Show what it checks">'
+                   f'<title>Gate: {e(gl)}</title><path d="M{gx} {gy - 9} L{gx + 9} {gy} L{gx} {gy + 9} L{gx - 9} {gy} Z" fill="#f5a742" stroke="#17181a" stroke-width="2"/>'
+                   + (f'<text x="{gx + 14}" y="{gy + 4}" fill="#f5a742" font-size="11" font-weight="700">{e(gl)}</text></g>' if side else
                     f'<text x="{gx}" y="{gy - 14}" fill="#f5a742" font-size="11" font-weight="700" text-anchor="middle">{e(gl)}</text></g>'))
 
     for k, x, y, title, pat, line in FLOW_BOXES:
@@ -1333,7 +1515,9 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
         xx = x - 30 if k == "memory" else x
         stroke = "#e07a6a" if k == worst else ("#f5a742" if k in ("gate", "you") else ("#4d6b8a" if k == "memory" else "#44464b"))
         sw = 4 if k == worst else 2
-        out.append(f'<g><title>{e(line)}</title><rect x="{xx}" y="{y}" width="{w}" height="{BH}" rx="6" fill="#2b2c30" stroke="{stroke}" stroke-width="{sw}"/>'
+        dash = ' stroke-dasharray="7 5"' if k == "stores" else ""
+        out.append(f'<g class="fnode" data-node="{k}" tabindex="0" role="button" aria-label="{e(title)}: show what runs this step">'
+                   f'<title>{e(line)}. Click for details.</title><rect x="{xx}" y="{y}" width="{w}" height="{BH}" rx="6" fill="#2b2c30" stroke="{stroke}" stroke-width="{sw}"{dash}/>'
                    f'<text x="{xx + 12}" y="{y + 24}" fill="#e8e4dc" font-size="17" font-weight="700">{e(title)}</text>')
         if pat:
             out.append(f'<text x="{xx + 12}" y="{y + 42}" fill="#f5a742" font-size="11" font-weight="700" letter-spacing=".5">{e(pat.upper())}</text>')
@@ -1341,6 +1525,12 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
         if k == "test":
             out.append(f'<text x="{xx + 12}" y="{y + 66}" fill="#e8e4dc" font-size="15" font-weight="700">{f.get("fail_runs", 0)} failed runs</text>'
                        f'<text x="{xx + 12}" y="{y + 86}" fill="#b9b3a8" font-size="12">fixed before merge</text>')
+        elif k == "stores":
+            if downloads:
+                out.append(f'<text x="{xx + 12}" y="{y + 66}" fill="#e8e4dc" font-size="17" font-weight="700">{downloads:,}</text>'
+                           f'<text x="{xx + 12}" y="{y + 86}" fill="#b9b3a8" font-size="12">downloads, not ours</text>')
+            else:
+                out.append(f'<text x="{xx + 12}" y="{y + 70}" fill="#b9b3a8" font-size="12">{e(line)}</text>')
         elif k == "idea":
             out.append(f'<text x="{xx + 12}" y="{y + 66}" fill="#e8e4dc" font-size="22" font-weight="700">{(st.get("route") or {}).get("wip", 0)}</text>'
                        f'<text x="{xx + 48}" y="{y + 65}" fill="#b9b3a8" font-size="12">open ideas</text>')
@@ -1353,11 +1543,85 @@ def _flow_section(n: dict, f: dict | None = None) -> str:
         if k == worst:
             out.append(f'<text x="{xx + w - 10}" y="{y + 24}" fill="#f4a291" font-size="10" font-weight="700" text-anchor="end">BOTTLENECK</text>')
         out.append("</g>")
-    out.append('</svg></div><p class="muted">Each box shows the median wait there. Diamonds are gates: work passes only when the check says yes. '
-               'Dashed lines send work back. Thicker lines carry more work.</p>'
+    order = ["idea", "route", "build", "test", "review", "gate", "release", "stores", "players", "you", "memory"]
+    cat = json.dumps({"order": order, "nodes": catalog or {}, "governance": gov or []}).replace("</", "<\\/")
+    out.append('</svg></div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+               '<p class="muted" style="margin:0">Each box shows the median wait there. Diamonds are gates: work passes only when the check says yes. '
+               'Dashed lines send work back. <strong>Click any step or gate</strong> to see what runs it, and the live proof.</p>'
+               '<div style="display:flex;gap:8px"><button class="ns-btn" id="kiosk-gov" type="button">Governance view</button>'
+               '<button class="ns-btn" id="kiosk-tour" type="button">Take the tour</button></div></div>'
+               '<div id="kiosk-card" class="kcard" aria-live="polite"><p class="muted" style="margin:0">This is a repeatable pattern: every step below is run by '
+               'written rules and checked by machines, with a person at the gates that matter. Pick a step to see how.</p></div>'
+               f'<script type="application/json" id="kiosk-data">{cat}</script>'
                '<script>if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)'
                '{document.querySelectorAll(".flow-dot").forEach(function(d){d.remove();});}</script></section>')
     return "".join(out)
+
+
+KIOSK_CSS = """
+.fnode{cursor:pointer}.fnode:focus{outline:none}.fnode:focus rect,.fnode:hover rect{stroke:#ffc477}
+.fnode.on rect{stroke:#ffc477;stroke-width:4}.fnode:focus path,.fnode.on path{stroke:#ffc477}
+.kcard{background:#2b2c30;border:2px solid #44464b;padding:14px 16px;min-height:120px}
+.kcard h3{margin:0;font-size:22px}.kcard .kw{margin:4px 0 0;color:#d4cfc5}.kcard .ke{margin:6px 0 10px;color:#f5a742}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}
+.kitem{border-top:1px solid #3a3b3f;padding-top:8px;display:grid;grid-template-columns:96px 1fr;gap:8px}
+.kkind{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#b9b3a8}
+.kproof{display:block;font-size:13px;margin-top:3px;color:#b9b3a8}.kproof.ok{color:#a6e08a}.kproof.fail{color:#f4a291}.kproof.warn{color:#f5c27a}.kproof.gap{color:#f4a291;font-weight:700}
+.ktags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.ktag{font-size:11px;border:1px solid #4d6b8a;color:#a9c4e0;padding:1px 6px}
+.gtab{width:100%;border-collapse:collapse}.gtab td,.gtab th{border-top:1px solid #3a3b3f;padding:7px 6px;text-align:left;vertical-align:top}
+.gst{font-size:12px;font-weight:700;padding:2px 7px;text-transform:uppercase}.gst.have{background:#2f4a2a;color:#a6e08a}
+.gst.partial{background:#4a3f22;color:#f5c27a}.gst.gap{background:#4a2a26;color:#f4a291}
+.glink{background:none;border:0;color:#7fb7ff;font:inherit;cursor:pointer;padding:0 6px 0 0;text-decoration:underline}
+.kbar{height:3px;background:#f5a742;width:0;transition:width linear}
+@media (prefers-reduced-motion: reduce){.kbar{transition:none}}
+"""
+
+KIOSK_JS = r"""<script>
+(function(){
+  var dataEl=document.getElementById('kiosk-data'), card=document.getElementById('kiosk-card'); if(!dataEl||!card) return;
+  var D=JSON.parse(dataEl.textContent), nodes=[].slice.call(document.querySelectorAll('.fnode')), timer=null, i=0;
+  function esc(t){var d=document.createElement('div'); d.textContent=t==null?'':String(t); return d.innerHTML;}
+  var mark={ok:'Passing: ',fail:'Failing: ',warn:'Check: ',info:'Live: ',gap:''};
+  function show(key){
+    var n=D.nodes[key]; if(!n) return;
+    nodes.forEach(function(g){g.classList.toggle('on',g.getAttribute('data-node')===key);});
+    var h='<h3>'+esc(n.title)+'</h3><p class="kw">'+esc(n.what)+'</p><p class="ke">'+esc(n.enterprise)+'</p><div class="kgrid">';
+    n.items.forEach(function(it){
+      h+='<div class="kitem"><span class="kkind">'+esc(it.kind)+'</span><span>'+esc(it.text);
+      if(it.line) h+='<span class="kproof '+esc(it.state||'info')+'">'+esc(mark[it.state]||'')+esc(it.line)+'</span>';
+      else if(it.check) h+='<span class="kproof">Instrumented: '+esc(it.check)+'</span>';
+      if(it.tags&&it.tags.length){h+='<span class="ktags">'; it.tags.forEach(function(t){h+='<span class="ktag">'+esc(t)+'</span>';}); h+='</span>';}
+      h+='</span></div>';});
+    card.innerHTML=h+'</div>';
+  }
+  function stop(){ if(timer){clearInterval(timer); timer=null; var b=document.getElementById('kiosk-tour'); if(b) b.textContent='Take the tour';} }
+  nodes.forEach(function(g){
+    g.addEventListener('click',function(){stop(); show(g.getAttribute('data-node'));});
+    g.addEventListener('keydown',function(ev){ if(ev.key==='Enter'||ev.key===' '){ev.preventDefault(); stop(); show(g.getAttribute('data-node'));}});
+  });
+  function tour(){
+    var b=document.getElementById('kiosk-tour'); if(timer){stop(); return;}
+    b.textContent='Stop the tour'; i=0; show(D.order[i]);
+    timer=setInterval(function(){ i=(i+1)%D.order.length; show(D.order[i]); }, 9000);
+  }
+  function gov(){
+    stop(); nodes.forEach(function(g){g.classList.remove('on');});
+    var c={have:0,partial:0,gap:0}; (D.governance||[]).forEach(function(x){c[x.status]=(c[x.status]||0)+1;});
+    var h='<h3>Governance view</h3><p class="kw">The AI governance controls leadership recognizes, where each one lives in this factory, and an honest status: '
+      +c.have+' have, '+c.partial+' partial, '+c.gap+' gap.</p><p class="ke">The same controls apply at work: this is how an enterprise shows its agents are governed.</p>'
+      +'<table class="gtab"><tr><th>Control</th><th>Status</th><th>Where</th><th>How</th></tr>';
+    (D.governance||[]).forEach(function(x){
+      h+='<tr><td><strong>'+esc(x.name)+'</strong></td><td><span class="gst '+esc(x.status)+'">'+esc(x.status)+'</span></td><td>';
+      x.nodes.forEach(function(k){ if(D.nodes[k]) h+='<button class="glink" type="button" data-go="'+esc(k)+'">'+esc(D.nodes[k].title)+'</button>';});
+      h+='</td><td>'+esc(x.note)+'</td></tr>';});
+    card.innerHTML=h+'</table>';
+    [].slice.call(card.querySelectorAll('.glink')).forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-go'));});});
+  }
+  var gb=document.getElementById('kiosk-gov'); if(gb) gb.addEventListener('click',gov);
+  var btn=document.getElementById('kiosk-tour'); if(btn) btn.addEventListener('click',tour);
+  if(/[?&]kiosk\b/.test(location.search)) tour();
+})();
+</script>"""
 
 NIGHT_CSS = """
 .ns-flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(70px,.6fr);gap:8px;align-items:stretch}
@@ -1493,8 +1757,12 @@ def build(folder: str | Path, out_dir: str | Path, repo_dir: str | Path | None =
     n["rules"] = a.get("rules_in_period", 0)
     fl = flow_stats(data, a, now=now)
     d = dict(d, flow=fl)
-    index = (index[:nav_end + 6] + _flow_section(n, fl) + _night_section(n) + index[nav_end + 6:]).replace(
-        "</style>", NIGHT_CSS + "</style>", 1).replace("</body>", NIGHT_JS + "</body>", 1)
+    cat = node_catalog(data, repo_dir, now=now or _t(a["as_of"]))
+    d = dict(d, nodes=cat)
+    gov = governance(data)
+    d = dict(d, governance=gov)
+    index = (index[:nav_end + 6] + _flow_section(n, fl, cat, data.get("downloads"), gov) + _night_section(n) + index[nav_end + 6:]).replace(
+        "</style>", NIGHT_CSS + KIOSK_CSS + "</style>", 1).replace("</body>", NIGHT_JS + KIOSK_JS + "</body>", 1)
     (out / "index.html").write_text(index, encoding="utf-8")
     d = dict(d, night=n)
     (out / "engine.html").write_text(render_engine(a, d), encoding="utf-8")
