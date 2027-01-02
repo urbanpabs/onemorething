@@ -35,6 +35,12 @@ RECORD = {
   SetBackdropBorderColor = function(s, r, g, b, a) rawset(s, "_bdBorder", { r, g, b, a or 1 }) end,
   SetNormalTexture = function(s, t) rawset(s, "_normal", t) end,
   SetAlpha = function(s, a) rawset(s, "_alpha", a) end,
+  -- the skin's tints (issue #223): a flat color, a gradient (ColorMixin colors) and ADD blend
+  SetVertexColor = function(s, r, g, b, a) rawset(s, "_vcolor", { r, g, b, a or 1 }); rawset(s, "_grad", nil) end,
+  SetGradient = function(s, orientation, min, max)
+    rawset(s, "_grad", { orientation = orientation, min = { min:GetRGBA() }, max = { max:GetRGBA() } }); rawset(s, "_vcolor", nil)
+  end,
+  SetBlendMode = function(s, mode) rawset(s, "_blend", mode) end,
 }
 -- Frames remember their template (UIPanelButtonTemplate, UIPanelCloseButton): they draw as the game's
 if CreateFrame and not R.wrapped then
@@ -97,8 +103,14 @@ function R.Dump(card, extra)
       if Visible(t, card) and (rawget(t, "_tex") or rawget(t, "_color")) then
         local rc = Rect(t)
         if rc and rc.r - rc.l > 0 and rc.t - rc.b > 0 then
-          regions[#regions + 1] = { kind = "texture", tex = rawget(t, "_tex"), color = Copy(rawget(t, "_color")),
+          local r = { kind = "texture", tex = rawget(t, "_tex"), color = Copy(rawget(t, "_color")),
             coord = Copy(rawget(t, "_coord")), alpha = Alpha(t, card), rect = Box(rc) }
+          -- (the skin's textures, and the game's art it tints (omtTinted), carry their tint, gradient
+          -- and blend; others draw as before)
+          if tostring(r.tex or ""):find("Media\\Skin") or rawget(t, "omtTinted") then
+            r.vertex, r.gradient, r.blend = Copy(rawget(t, "_vcolor")), Copy(rawget(t, "_grad")), rawget(t, "_blend")
+          end
+          regions[#regions + 1] = r
         end
       end
     end
@@ -539,7 +551,7 @@ local CHARACTERS = { Kaldares = true, Rime = true }
 local function PostingShots(ns, write)
   R.ns = ns
   local c = ns._CardFrame()
-  local saved = { w = c._w, style = ns.db.cardStyle, compact = ns.db.compactCard, chars = ns.db.chars,
+  local saved = { w = c._w, style = ns.db.theme, compact = ns.db.compactCard, chars = ns.db.chars,
     coin = GetCoinTextureString, item = C_Item, folded = ns.db.folded, opened = ns.db.opened,
     icons = ns.db.profIcons, tabs = ns.db.cardTabs, name = ns.me.name }
   local shots, problems = {}, {}
@@ -577,7 +589,7 @@ local function PostingShots(ns, write)
     end
     for _, compact in ipairs(st.compare and { false, true } or { false }) do
       -- the card players get: the tabbed card (issue #75), unless the state is about the long list
-      ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs = st.style or "modern", compact, st.tabs ~= false
+      ns.db.theme, ns.db.compactCard, ns.db.cardTabs = st.style or "modern", compact, st.tabs ~= false
       ns.RestyleAll()
       ns.ShowCard(list, st.zone)
       -- (a state about another tab opens it, as a player would)
@@ -619,7 +631,7 @@ local function PostingShots(ns, write)
   -- What's new (issue #166): its own small card, from the built-in changelog lines, opened from
   -- Help as a player would; then its earlier updates opened
   if ns.WhatsNew then
-    ns.db.cardStyle = "modern"; ns.RestyleAll()
+    ns.db.theme = "modern"; ns.RestyleAll()
     ns.WhatsNew.Open()
     local f = ns.WhatsNew._Frame()
     local function WShot(suffix)
@@ -637,9 +649,79 @@ local function PostingShots(ns, write)
     WShot("-open")
     f:Hide()
   end
+  -- The skin (issue #223, design v1): the kit every window builds from, in both themes: the
+  -- header, icon tabs (the open one lit), a section with its count, a drop row with danger
+  -- skulls, a medallion, the help line and the footer's two buttons (the primary in accent).
+  if ns.Skin then
+    local S = ns.Skin
+    local effects, theme = ns.db.effects, ns.db.theme
+    ns.db.effects = true
+    for _, th in ipairs({ "forever", "modern" }) do
+      ns.db.theme = th; ns.RestyleAll()
+      local pad, gap = S.Size("space-4"), S.Size("space-2")
+      local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+      f:SetSize(420, 336); f:SetPoint("CENTER")
+      S.Window(f, S.Size("radius-lg"))
+      S.Header(f, "One More Thing", "v1")
+      local tabs = {}
+      for i, t in ipairs({ { "INV_Misc_Book_09", "Recipes" }, { "INV_Misc_Coin_01", "Worth selling" }, { "INV_Letter_15", "Mail" } }) do
+        local tab = S.Tab(f, "Interface\\Icons\\" .. t[1], t[2])
+        tab:SetPoint("TOPLEFT", pad + (i - 1) * (S.Size("row-height") - gap + gap), -(pad + S.Size("control-height") + gap))
+        tab:SetLit(i == 1)
+        tabs[i] = tab
+      end
+      local lit = S.Text(f, "name", "ink")
+      lit:SetPoint("LEFT", tabs[3], "RIGHT", S.Size("space-3"), 0)
+      lit:SetText("Recipes")
+      -- the card's groups as medallions, each with its count (the word on hover)
+      local prev
+      for _, m in ipairs({ { "INV_Misc_Map_01", 2, "Here now" }, { "INV_Misc_Coin_01", 1, "Worth selling" } }) do
+        local med = S.Medallion(f, "Interface\\Icons\\" .. m[1], m[2], m[3])
+        if prev then med:SetPoint("RIGHT", prev, "LEFT", -S.Size("space-4") - S.Size("space-2"), 0)
+        else med:SetPoint("RIGHT", f, "TOPRIGHT", -pad - S.Size("space-4"), -(pad + S.Size("control-height") + gap + (S.Size("row-height") - gap) / 2)) end
+        prev = med
+      end
+      local box = CreateFrame("Frame", nil, f)
+      box:SetPoint("TOPLEFT", pad, -(pad + S.Size("control-height") + S.Size("row-height") + gap * 2))
+      box:SetSize(420 - pad * 2, 164)
+      S.Box(box, "radius-md", "panel", "panel", "line")
+      local sec = S.Section(box, "Here now", "2 / 16")
+      sec:SetPoint("TOPLEFT", S.Size("space-3"), -S.Size("space-1")); sec:SetPoint("RIGHT", box, "RIGHT", -S.Size("space-3"), 0)
+      for i, r in ipairs({ { "Recipe: Rockscale Cod", "Defias Pirate, 8% drop", 18 }, { "Recipe: Murloc Fin Soup", "Murloc Oracle, 12% drop", 13 } }) do
+        local row = CreateFrame("Frame", nil, box)
+        row:SetPoint("TOPLEFT", S.Size("space-3"), -(S.Size("control-height") + S.Size("space-3") + (i - 1) * (S.Size("row-height") + S.Size("space-1"))))
+        row:SetPoint("RIGHT", box, "RIGHT", -S.Size("space-3"), 0)
+        row:SetHeight(S.Size("row-height"))
+        S.Box(row, "radius-md", "panel-raised", "panel-raised", "line")
+        local name = S.Text(row, "name", "ink"); name:SetPoint("TOPLEFT", S.Size("space-3"), -S.Size("space-2")); name:SetText(r[1])
+        local where = S.Text(row, "meta", "muted"); where:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -S.Size("space-1")); where:SetText(r[2])
+        local sk = S.SkullIcons(row); sk:SetPoint("RIGHT", row, "RIGHT", -S.Size("space-3"), 0)
+        sk:SetLevels(r[3], 12)
+      end
+      local help = S.Help(box, "Skulls: the mob's level against yours.")
+      help:SetPoint("BOTTOMLEFT", S.Size("space-3"), S.Size("space-2"))
+      local go = S.Button(f, "Waypoints to all", true)
+      go:SetPoint("BOTTOMRIGHT", -pad, pad)
+      local later = S.Button(f, "Later")
+      later:SetPoint("RIGHT", go, "LEFT", -gap, 0)
+      local hint = S.Text(f, "help", "muted")
+      hint:SetPoint("BOTTOMLEFT", pad, pad + S.Size("space-2")); hint:SetText("Click: waypoint")
+      local d = R.Dump(f)
+      d.name, d.key, d.whatsNew = "skin-" .. th, "skin-" .. th, true
+      d.caption = "The " .. (th == "forever" and "Forever" or "Modern") .. " theme: the kit every window builds from."
+      d.match = { "Forever", "Modern" }
+      for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = "skin-" .. th .. ": " .. p end
+      for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = "skin-" .. th .. ": " .. p end
+      shots[#shots + 1] = d
+      if write then Write("new-skin-" .. th, d) end
+      f:Hide()
+    end
+    ns.db.effects, ns.db.theme = effects, theme
+    ns.RestyleAll()
+  end
   ns.HideAll()
   c:SetWidth(saved.w)
-  ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
+  ns.db.theme, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
   ns.db.cardTabs, ns.me.name = saved.tabs, saved.name
   ns.RestyleAll()
   GetCoinTextureString, C_Item, ns.db.profIcons = saved.coin, saved.item, saved.icons

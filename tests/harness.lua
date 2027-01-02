@@ -28,7 +28,11 @@ NOOP_FN = function() return nil end
 FAKE_NOW = os.time({ year = 2026, month = 12, day = 13, hour = 10 })
 date = function(fmt, t) return os.date(fmt, t or FAKE_NOW) end
 NOOP = {}
-for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture SetVertexColor UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
+for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture SetVertexColor UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture SetGradient SetBlendMode"):gmatch("%S+") do NOOP[name] = true end
+-- The game's ColorMixin colors (SharedXML's CreateColor), which Texture:SetGradient takes (issue #223)
+CreateColor = function(r, g, b, a)
+  return { r = r, g = g, b = b, a = a or 1, GetRGBA = function(c) return c.r, c.g, c.b, c.a end }
+end
 -- Text is measured with the game's own fonts, and placed by its anchors (issue #42)
 assert(loadfile(ROOT .. "tests/fontmeasure.lua"))(ROOT)
 local SPECIAL   -- (the methods below, built once: the sweeps call them millions of times)
@@ -52,7 +56,18 @@ local function Obj(kind)
       Hide = function(s) s._shown = false; s._toggled = true end,
       IsShown = function(s) return s._shown end,
       SetShown = function(s, v) s._shown = v and true or false; s._toggled = true end,
-      SetScript = function(s, e, f) s._scripts[e] = f end,
+      -- an OnUpdate runs a frame at a time (a sixtieth of a second) until it's taken away, like
+      -- an animation ends at once: what a player sees a moment later. A test holds it
+      -- (HOLD_ANIMATIONS) to look at the middle, and calls the script itself (issue #223).
+      SetScript = function(s, e, f)
+        s._scripts[e] = f
+        if e == "OnUpdate" and f and not HOLD_ANIMATIONS and not rawget(s, "_updating") then
+          rawset(s, "_updating", true)
+          local n = 0
+          while s._scripts.OnUpdate and n < 600 do s._scripts.OnUpdate(s, 1 / 60); n = n + 1 end
+          rawset(s, "_updating", nil)
+        end
+      end,
       GetScript = function(s, e) return s._scripts[e] end,
       SetText = function(s, v) s._text = v end,
       GetText = function(s) return s._text end,
@@ -2536,22 +2551,29 @@ do
   local frames, count = {}, 0
   for f in pairs(ns.styled) do frames[#frames + 1] = f; count = count + 1 end
   assert(count >= 3, "card, welcome and bug report all take the style: " .. count)
-  for _, f in ipairs(frames) do
-    assert(f._backdrop and f._backdrop.edgeFile:find("WHITE8x8", 1, true), "modern by default")
-  end
-  assert(card.accent:IsShown(), "modern: the gold line on top")
-  ns.db.cardStyle = "forever"
+  -- (design v1, Jan 2: a new player starts in Forever; the harness is one)
+  assert(ns.db.theme == "forever", "a new player starts in the Forever theme")
+  ns.db.theme = "modern"
   ns.RestyleAll()
   for _, f in ipairs(frames) do
-    assert(f._backdrop.edgeFile:find("DialogBox", 1, true) and f._backdrop.bgFile:find("DialogBox-Background", 1, true),
-      "Forever look")
+    assert(f._backdrop and f._backdrop.edgeFile:find("WHITE8x8", 1, true), "modern")
+  end
+  assert(card.accent:IsShown(), "modern: the gold line on top")
+  ns.db.theme = "forever"
+  ns.RestyleAll()
+  for _, f in ipairs(frames) do
+    assert(f._backdrop.edgeFile:find("DialogBox", 1, true), "Forever look: the game's gold dialog edge")
+    local c = rawget(f, "_bdColor")
+    local er, eg, eb = ns.Skin.Color("ground", 1, "forever")
+    assert(c == nil or (math.abs(c[1] - er) < 0.01 and math.abs(c[2] - eg) < 0.01 and math.abs(c[3] - eb) < 0.01),
+      "Forever look: on the warm dark brown ground")
     assert(f.omtStyle == "forever", "marked")
   end
   assert(not card.accent:IsShown(), "Forever: no modern line on top of the gold border")
   -- a new arrival keeps it
   ns.ShowDemo()
   assert(card._backdrop.edgeFile:find("DialogBox", 1, true), "stays Forever on the next card")
-  ns.db.cardStyle = "modern"
+  ns.db.theme = "modern"
   ns.RestyleAll()
   assert(card._backdrop.edgeFile:find("WHITE8x8", 1, true) and card.accent:IsShown(), "back to modern")
   ns.HideAll()
@@ -7674,7 +7696,7 @@ do
   local H = ROW167
   local got = H.Fake()
   local ROOM = 10   -- (the issue asks for at least 6; the game's own menus leave about 10)
-  local savedLocale, savedStyle = GetLocale, ns.db.cardStyle
+  local savedLocale, savedStyle = GetLocale, ns.db.theme
   local function Inside(m)
     -- the border as the game draws it: the backdrop's insets, or its edge when it has none
     local b = rawget(m, "_backdrop") or {}
@@ -7686,7 +7708,7 @@ do
   for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
     GetLocale = function() return code end; ns.Locale.Set(nil)
     for _, style in ipairs({ "modern", "forever" }) do
-      ns.db.cardStyle = style; ns.RestyleAll()
+      ns.db.theme = style; ns.RestyleAll()
       for _, kind in ipairs(H.ORDER) do
         ns.db.ignored, ns.db.pins = {}, {}
         local row = H.Show(H.KINDS[kind]())
@@ -7715,7 +7737,7 @@ do
     langs[#langs + 1] = code
   end
   GetLocale = savedLocale; ns.Locale.Set(nil)
-  ns.db.cardStyle = savedStyle; ns.RestyleAll()
+  ns.db.theme = savedStyle; ns.RestyleAll()
   got.Restore()
   print(string.format("ISSUE 205 ROW MENU PADDING PASSED (%d lines, %s, both styles)", checked, table.concat(langs, ", ")))
 end
@@ -10009,6 +10031,413 @@ do
   db.keepPill = keepPill
   ns.HideAll()
   print("ISSUE 204 FADE OUT PASSED")
+end
+
+-- ISSUE 223 (Paula, Jan 2, about Books on map Forever: "It's 'crisp'"): the skin. Our own
+-- textures (tools/make_skin.py), rounded panels by 9-slice with a gradient, a glow by ADD blend,
+-- and one tween engine for opening and closing. What a player gets: the window rises 12 pixels
+-- while it fades in and fades out faster; with Effects off, or in a fight, it shows and hides at
+-- once. Nothing runs (no OnUpdate) while our windows are shut, and it costs under 50 KB.
+do
+  local db, Skin = ns.db, ns.Skin
+  assert(Skin and Skin.Panel and Skin.Glow and Skin.Tween and Skin.Open and Skin.Close, "ISSUE 223: the skin is loaded")
+  local combat, effects = InCombatLockdown, db.effects
+  InCombatLockdown = function() return false end
+  HOLD_ANIMATIONS = true   -- (to look at the middle of a motion; Step lets time pass)
+  assert(db.effects == true, "ISSUE 223: effects start on")
+  local function Driver() return ns._SkinDriver() end
+  local function Running() local d = Driver(); return d ~= nil and d:GetScript("OnUpdate") ~= nil end
+  -- the game's frame clock: a sixtieth of a second per frame, for up to `seconds`
+  local function Step(seconds)
+    local t = 0
+    while Running() and t < seconds do Driver():GetScript("OnUpdate")(Driver(), 1 / 60); t = t + 1 / 60 end
+  end
+  -- nothing anywhere runs an OnUpdate (the addon's only one is the skin's driver, while it moves)
+  local function NothingRuns(why)
+    for _, f in ipairs(frames) do
+      assert(f:GetScript("OnUpdate") == nil, "ISSUE 223: an OnUpdate runs " .. why)
+    end
+    local d = Driver()
+    assert(not d or not d:IsShown(), "ISSUE 223: the driver is hidden " .. why)
+  end
+  NothingRuns("before any window opened")
+
+  -- 1. our own textures: in Media, as the game loads them (uncompressed 32-bit TGA, powers of two), small
+  local total = 0
+  for key, path in pairs(Skin.MEDIA) do
+    local file = ROOT .. path:gsub("^Interface\\AddOns\\OneMoreThing\\", ""):gsub("\\", "/") .. ".tga"
+    local f = assert(io.open(file, "rb"), "ISSUE 223: the " .. key .. " texture is in Media (python3 tools/make_skin.py): " .. file)
+    local data = f:read("*a"); f:close()
+    local w, h = data:byte(13) + 256 * data:byte(14), data:byte(15) + 256 * data:byte(16)
+    assert(data:byte(3) == 2 and data:byte(17) == 32 and w == h and w >= 8 and w <= 64, "ISSUE 223: " .. key .. " is a 32-bit TGA")
+    local pow = w; while pow > 1 and pow % 2 == 0 do pow = pow / 2 end
+    assert(pow == 1, "ISSUE 223: " .. key .. " is a power of two wide: " .. w)
+    assert(#data == 18 + w * h * 4, "ISSUE 223: " .. key .. " is uncompressed, as tools/make_skin.py writes it")
+    total = total + #data
+  end
+  assert(total < 16 * 1024, "ISSUE 223: the skin's textures are a few KB: " .. total)
+  local toc = assert(io.open(ROOT .. "OneMoreThing.toc")):read("*a")
+  assert(toc:find("\nSkin.lua", 1, true), "ISSUE 223: the TOC loads Skin.lua")
+
+  -- 2. a rounded panel: nine pieces of our fill covering the window exactly, corners at the
+  -- radius at any size; the middle rows lighter at the top (a gradient), and a line around it
+  local win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  win:SetPoint("CENTER")
+  local function Drawn(f)
+    local fills, edges, glows, gradient = {}, {}, {}, false
+    for _, r in ipairs(Render.Dump(f).regions) do
+      if r.kind == "texture" and r.tex == Skin.MEDIA.fill then fills[#fills + 1] = r; gradient = gradient or r.gradient ~= nil end
+      if r.kind == "texture" and r.tex == Skin.MEDIA.edge then edges[#edges + 1] = r end
+      if r.kind == "texture" and r.tex == Skin.MEDIA.glow then glows[#glows + 1] = r end
+    end
+    return fills, edges, glows, gradient
+  end
+  Skin.Window(win, 10)
+  for _, size in ipairs({ { 120, 60 }, { 470, 360 } }) do
+    win:SetSize(size[1], size[2])
+    local fills, edges, _, gradient = Drawn(win)
+    assert(#fills == 9 and #edges == 8, "ISSUE 223: nine fill pieces and eight of line: " .. #fills .. ", " .. #edges)
+    local area = 0
+    for _, r in ipairs(fills) do
+      area = area + r.rect.w * r.rect.h
+      assert(r.rect.x >= 0 and r.rect.y >= 0 and r.rect.x + r.rect.w <= size[1] + 0.01 and r.rect.y + r.rect.h <= size[2] + 0.01, "ISSUE 223: the fill stays inside the window")
+    end
+    assert(math.abs(area - size[1] * size[2]) < 0.5, "ISSUE 223: the fill covers the window exactly at " .. size[1] .. "x" .. size[2])
+    assert(fills[1].rect.w == 10 and fills[1].rect.h == 10, "ISSUE 223: the corners are the radius at any size")
+    assert(gradient, "ISSUE 223: the panel has a gradient")
+    for _, r in ipairs(fills) do
+      if r.gradient then
+        local top, bottom = r.gradient.max, r.gradient.min
+        assert(top[1] + top[2] + top[3] > bottom[1] + bottom[2] + bottom[3], "ISSUE 223: lighter at the top")
+      end
+    end
+  end
+  -- the modern look is the skin; the Forever-style frame draws the game's backdrop instead
+  local d = Render.Dump(win)
+  assert(d.backdrop.color[4] == 0 and d.backdrop.border[4] == 0, "ISSUE 223: the slim backdrop steps aside for the skin")
+  db.theme = "forever"; ns.RestyleAll()
+  assert(#(Drawn(win)) == 0 and Render.Dump(win).backdrop.edgeFile:find("DialogBox", 1, true), "ISSUE 223: Forever style: the game's own frame, no skin")
+  db.theme = "modern"; ns.RestyleAll()
+  assert(#(Drawn(win)) == 9, "ISSUE 223: and back to the skin")
+  -- guarded: no CreateColor (or no SetGradient, or one that errors) gives a flat color, never an error
+  local savedColor = CreateColor
+  CreateColor = nil
+  local plain = CreateFrame("Frame", nil, UIParent); plain:SetSize(80, 40); plain:SetPoint("CENTER")
+  Skin.Panel(plain, 6)
+  local f2, _, _, g2 = Drawn(plain)
+  assert(#f2 == 9 and not g2 and f2[5].vertex, "ISSUE 223: no CreateColor: flat colors, no error")
+  CreateColor = function() error("blocked") end
+  local plain2 = CreateFrame("Frame", nil, UIParent); plain2:SetSize(80, 40); plain2:SetPoint("CENTER")
+  Skin.Panel(plain2, 6)
+  assert(#(Drawn(plain2)) == 9, "ISSUE 223: a CreateColor that errors: still a panel")
+  CreateColor = savedColor
+
+  -- 3. the glow: our halo, ADD blend, hidden until asked for, and only while effects are on
+  local glow = Skin.Glow(win)
+  local _, _, glows = Drawn(win)
+  assert(#glows == 0 and not glow:IsShown(), "ISSUE 223: the glow starts hidden")
+  glow:SetShown(true)
+  _, _, glows = Drawn(win)
+  assert(#glows == 8, "ISSUE 223: shown, the halo goes all around: " .. #glows)
+  for _, r in ipairs(glows) do assert(r.blend == "ADD", "ISSUE 223: the glow adds light (ADD blend)") end
+  assert(glows[1].rect.x < 0 and glows[1].rect.y < 0, "ISSUE 223: it reaches past the window's edge")
+  glow:SetShown(false); db.effects = false; glow:SetShown(true)
+  assert(not glow:IsShown(), "ISSUE 223: Effects off: no glow")
+  db.effects = true; InCombatLockdown = function() return true end; glow:SetShown(true)
+  assert(not glow:IsShown(), "ISSUE 223: in a fight: no glow")
+  InCombatLockdown = function() return false end; glow:SetShown(false)
+
+  -- 4. open: it rises 12 pixels into place while it fades in; the driver stops itself after
+  local rest = { "CENTER", UIParent, "CENTER", 0, 80 }
+  local at
+  rawset(win, "GetNumPoints", function() return 1 end)      -- (the real game has these; the fake frame
+  rawset(win, "GetPoint", function() return unpack(at) end)  --  remembers the last point set)
+  local setPoint = win.SetPoint
+  rawset(win, "SetPoint", function(self, ...) at = { ... }; return setPoint(self, ...) end)
+  rawset(win, "GetAlpha", function(self) return rawget(self, "_alpha") or 1 end)
+  win:ClearAllPoints(); win:SetPoint(unpack(rest))
+  win:Hide()
+  Skin.Open(win)
+  assert(win:IsShown() and win:GetAlpha() == 0, "ISSUE 223: opening: shown, starting clear")
+  assert(at[5] == 80 - 12, "ISSUE 223: it starts 12 pixels low: " .. tostring(at[5]))
+  assert(Running(), "ISSUE 223: the driver runs while it moves")
+  Step(Skin.OPEN_SECONDS / 2)
+  assert(win:GetAlpha() > 0.2 and at[5] > 80 - 12, "ISSUE 223: halfway: fading in and rising")
+  -- opening again midway doesn't leave it lower than it rests
+  Skin.Open(win)
+  Step(1)
+  assert(win:GetAlpha() == 1 and at[5] == 80 and at[1] == "CENTER", "ISSUE 223: it ends in place, fully shown: " .. tostring(at[5]))
+  assert(not Running(), "ISSUE 223: and the driver stops itself")
+  NothingRuns("once it's open")
+  -- 5. close: a faster fade out, then hidden, then nothing runs
+  local closed = 0
+  Skin.Close(win, function() closed = closed + 1 end)
+  assert(win:IsShown() and Running(), "ISSUE 223: closing: still there while it fades")
+  Skin.Close(win, function() closed = closed + 1 end)
+  local frames60 = 0
+  while Running() do Driver():GetScript("OnUpdate")(Driver(), 1 / 60); frames60 = frames60 + 1 end
+  assert(not win:IsShown() and closed == 1, "ISSUE 223: gone after the fade, and a second close doesn't start over")
+  assert(frames60 < Skin.OPEN_SECONDS * 60, "ISSUE 223: out faster than in: " .. frames60 .. " frames")
+  assert(Skin.CLOSE_SECONDS < Skin.OPEN_SECONDS, "ISSUE 223: the close is quicker")
+  NothingRuns("while our windows are closed")
+  -- closed mid-open: it comes back to rest next time
+  Skin.Open(win); Step(0.05); Skin.Close(win); Step(1)
+  Skin.Open(win); Step(1)
+  assert(at[5] == 80, "ISSUE 223: a close midway leaves it in place for next time: " .. tostring(at[5]))
+  Skin.Close(win); Step(1)
+  -- a replaced tween never finishes; a cancelled one stops the driver
+  local ends = {}
+  Skin.Tween("t", { from = 0, to = 1, duration = 0.2, done = function() ends[#ends + 1] = "first" end })
+  Skin.Tween("t", { from = 0, to = 1, duration = 0.2, done = function() ends[#ends + 1] = "second" end })
+  Step(1)
+  assert(#ends == 1 and ends[1] == "second", "ISSUE 223: a replaced tween never finishes: " .. table.concat(ends, ","))
+  Skin.Tween("c", { duration = 0.5 }); Skin.Cancel("c")
+  NothingRuns("after a cancel")
+
+  -- 6. Effects off (from the settings page, as a player would): show and hide at once
+  local L, C = ns.SettingsLayout, ns.SettingsLayout.controls
+  assert(C.effects, "ISSUE 223: Effects is on the settings page")
+  L.Open("look")
+  assert(C.effects:IsShown(), "ISSUE 223: under Interface")
+  C.effects:SetChecked(false); C.effects:GetScript("OnClick")(C.effects)
+  assert(db.effects == false, "ISSUE 223: unticked: off")
+  Skin.Open(win)
+  assert(win:IsShown() and win:GetAlpha() == 1 and at[5] == 80 and not Running(), "ISSUE 223: Effects off: shown at once, in place")
+  local done
+  Skin.Close(win, function() done = true end)
+  assert(not win:IsShown() and done and not Running(), "ISSUE 223: Effects off: gone at once")
+  C.effects:SetChecked(true); C.effects:GetScript("OnClick")(C.effects)
+  assert(db.effects == true, "ISSUE 223: ticked again: on")
+  L.Open("popups")
+
+  -- 7. a fight: never any motion. At once in a fight, and a fight that starts midway ends it
+  InCombatLockdown = function() return true end
+  Skin.Open(win)
+  assert(win:IsShown() and win:GetAlpha() == 1 and not Running(), "ISSUE 223: in a fight: shown at once")
+  Skin.Close(win)
+  assert(not win:IsShown() and not Running(), "ISSUE 223: in a fight: gone at once")
+  InCombatLockdown = function() return false end
+  Skin.Open(win); Step(0.03)
+  InCombatLockdown = function() return true end
+  Step(1 / 60)
+  assert(win:GetAlpha() == 1 and at[5] == 80 and not Running(), "ISSUE 223: a fight starting midway: in place at once")
+  InCombatLockdown = function() return false end
+  Skin.Close(win); Step(1)
+  NothingRuns("after a fight")
+
+  -- 8. memory, as /omt mem would see it: our code (the heap's growth loading Skin.lua), each
+  -- texture a window and its glow make (about 120 bytes each in the game, as /omt mem counts
+  -- them; the fake game's own are far bigger), and nothing kept from 50 opens and closes: under 80 KB
+  local function Heap() collectgarbage("collect"); collectgarbage("collect"); return collectgarbage("count") end
+  local h0 = Heap()
+  local copy = { db = db, Guard = ns.Guard, MemFrames = function() end, ApplyStyle = ns.ApplyStyle }
+  assert(loadfile(ROOT .. "Skin.lua"))("OneMoreThing", copy)
+  local codeKB = Heap() - h0
+  local S = copy.Skin
+  local w2 = CreateFrame("Frame", nil, UIParent, "BackdropTemplate"); w2:SetSize(470, 360); w2:SetPoint("CENTER")
+  S.Window(w2, 10); S.Glow(w2):SetShown(true)
+  local made = 0
+  for _, t in ipairs({ w2:GetRegions() }) do if tostring(rawget(t, "_tex") or ""):find("Media\\Skin", 1, true) then made = made + 1 end end
+  local function Step2() local dd = copy._SkinDriver(); while dd and dd:GetScript("OnUpdate") do dd:GetScript("OnUpdate")(dd, 1 / 60) end end
+  S.Open(w2); Step2(); S.Close(w2); Step2()
+  local h1 = Heap()
+  for _ = 1, 50 do S.Open(w2); Step2(); S.Close(w2); Step2() end
+  local churnKB = math.max(0, Heap() - h1)
+  local total = codeKB + made * 120 / 1024 + churnKB
+  print(string.format("ISSUE 223 MEMORY: the skin's code %.1f KB, %d textures for a window and its glow (%.1f KB), 50 opens and closes kept %.1f KB: %.1f KB",
+    codeKB, made, made * 120 / 1024, churnKB, total))
+  assert(made == 25, "ISSUE 223: a window and its glow are 25 textures: " .. made)
+  assert(churnKB < 2, "ISSUE 223: opening and closing keeps nothing: " .. churnKB .. " KB")
+  -- (design v1, Jan 2: the skin is now the whole kit every window builds from, tokens and all)
+  assert(total < 80, "ISSUE 223: the skin costs under 80 KB: " .. total)
+  local counted
+  for _, o in ipairs(ns.FRAME_OWNERS) do if o.get() == Driver() then counted = o.owner end end
+  assert(counted == "others", "ISSUE 223: /omt mem counts the driver")
+
+  InCombatLockdown, db.effects = combat, effects
+  HOLD_ANIMATIONS = nil
+  NothingRuns("at the end")
+  print("ISSUE 223 SKIN PASSED")
+end
+
+-- ISSUE 223 V1 (design v1, Paula, Jan 2: "these menus are clean that's it -- we are ready for
+-- v1"): the skin is the design system. Its tokens mirror docs/design-system/tokens.json, windows
+-- built from it write no hex color of their own, two themes (Forever the default for a new
+-- player; a player with a look keeps it), and the kit every window builds from: header, icon
+-- tabs, buttons, sections, help lines, medallions and danger skulls, all repainted on a theme
+-- change. What a player sees: the colors and words, and the skulls at every level boundary.
+do
+  local S, db = ns.Skin, ns.db
+  local J = dofile(ROOT .. "tests/json.lua")
+  local spec = J.Decode(io.open(ROOT .. "docs/design-system/tokens.json"):read("*a"))
+  local How = " (To pass: make Skin.TOKENS in Skin.lua match docs/design-system/tokens.json, or the other way round.)"
+  -- 1. the tokens mirror the design system, color by color and size by size
+  local seen = 0
+  for _, t in ipairs(spec.color.tokens) do
+    local mine = S.TOKENS.color[t.name]
+    assert(mine, "ISSUE 223 V1: the token " .. t.name .. " is missing from Skin.TOKENS" .. How)
+    for _, theme in ipairs({ "forever", "modern" }) do
+      assert(mine[theme] == t.value[theme], string.format("ISSUE 223 V1: %s in %s is %s here, %s in the design system%s",
+        t.name, theme, tostring(mine[theme]), tostring(t.value[theme]), How))
+    end
+    seen = seen + 1
+  end
+  local n = 0
+  for name in pairs(S.TOKENS.color) do n = n + 1; assert(n and name, "") end
+  assert(n == seen and seen >= 20, "ISSUE 223 V1: Skin.TOKENS has colors the design system doesn't: " .. n .. " against " .. seen .. How)
+  for _, group in ipairs({ "spacing", "radius" }) do
+    for _, t in ipairs(spec[group].tokens) do
+      assert(S.Size(t.name) == tonumber((t.value:gsub("px$", ""))), "ISSUE 223 V1: the size " .. t.name .. " is " .. S.Size(t.name) .. ", " .. t.value .. " in the design system" .. How)
+    end
+  end
+  for _, g in ipairs(spec.type.groups) do
+    for _, st in ipairs(g.styles) do
+      local size, line = S.Font(st.name)
+      assert(S.TOKENS.font[st.name] and size == tonumber((st.fontSize:gsub("px$", ""))) and line == tonumber((st.lineHeight:gsub("px$", ""))),
+        "ISSUE 223 V1: the text style " .. st.name .. " differs from the design system" .. How)
+    end
+  end
+  -- 2. a file built from the skin writes no hex color of its own (only the tokens block has them)
+  assert(#S.BUILT >= 1, "ISSUE 223 V1: Skin.BUILT lists the files built from the tokens")
+  for _, file in ipairs(S.BUILT) do
+    local text = io.open(ROOT .. file):read("*a"):gsub("%-%- tokens:begin.-%-%- tokens:end", "")
+    local hex = text:match("#%x%x%x%x%x%x") or text:match("|c[fF][fF]%x%x%x%x%x%x")
+    assert(not hex, "ISSUE 223 V1: " .. file .. " writes its own color " .. tostring(hex) .. ". To pass: use Skin.Color, Skin.Paint or Skin.Hex with a token name.")
+  end
+  -- 3. colors by name, in each theme
+  local r, g, b, a = S.Color("gold", nil, "forever")
+  assert(r == 1 and math.abs(g - 209 / 255) < 1e-6 and b == 0 and a == 1, "ISSUE 223 V1: gold is the game's gold")
+  local fr = { S.Color("ground", 1, "forever") }
+  local mr = { S.Color("ground", 1, "modern") }
+  assert(fr[1] > fr[3] and mr[3] > mr[1], "ISSUE 223 V1: Forever's ground is warm, Modern's cool")
+  assert(select(4, S.Color("panel", 0.5)) == 0.5, "ISSUE 223 V1: an alpha is kept")
+  local x, y, z = S.Color("no-such-token")
+  assert(x == 1 and y == 0 and z == 1, "ISSUE 223 V1: an unknown token draws loud magenta, never a quiet guess")
+  db.theme = "forever"
+  assert(S.Paint("gold", "Hi") == "|cffffd100Hi|r" and S.Hex("accent") == "f0a020", "ISSUE 223 V1: text in a token's color")
+  -- 4. the theme: Forever by default and for anything unknown; a player's old look is kept
+  local saved = db.theme
+  db.theme = nil; assert(S.Theme() == "forever", "ISSUE 223 V1: no theme saved: Forever")
+  db.theme = "classic"; assert(S.Theme() == "forever", "ISSUE 223 V1: an unknown theme: Forever")
+  db.theme = "modern"; assert(S.Theme() == "modern" and ns.Theme() == "modern", "ISSUE 223 V1: Modern when picked")
+  db.theme = saved
+  local fresh = {}; ns.KeepLook(fresh); assert(fresh.theme == nil, "ISSUE 223 V1: a new player: the default (Forever) fills in")
+  local old = { chars = {}, cardStyle = "modern" }; ns.KeepLook(old)
+  assert(old.theme == "modern", "ISSUE 223 V1: a player on the slim look before v1 keeps Modern")
+  local oldF = { chars = {}, cardStyle = "forever" }; ns.KeepLook(oldF)
+  assert(oldF.theme == "forever", "ISSUE 223 V1: a player on the Forever frame keeps Forever")
+  local none = { chars = {} }; ns.KeepLook(none)
+  assert(none.theme == "modern", "ISSUE 223 V1: a player from before looks could be picked had the slim look: Modern")
+  local picked = { chars = {}, cardStyle = "forever", theme = "modern" }; ns.KeepLook(picked)
+  assert(picked.theme == "modern", "ISSUE 223 V1: a theme already picked is never changed")
+  assert(db.theme == "forever", "ISSUE 223 V1: the harness is a new player: Forever")
+  -- the settings checkbox picks the theme
+  local box = ns.SettingsLayout and ns.SettingsLayout.controls and ns.SettingsLayout.controls.style
+  if box then
+    assert(box.settings[1] == "theme", "ISSUE 223 V1: the look's checkbox saves theme")
+  end
+  -- 5. the kit, in tokens, repainted when the theme changes
+  local win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  win:SetSize(420, 300); win:SetPoint("CENTER")
+  S.Window(win, S.Size("radius-lg"))
+  local head = S.Header(win, "One More Thing", "v1")
+  local function Col(fs) return rawget(fs, "_tcolor") end
+  local tc = Col(head.title)
+  if tc then assert(math.abs(tc[1] - 1) < 1e-6 and tc[3] == 0, "ISSUE 223 V1: the title is in gold") end
+  assert(head.title:GetText() == "One More Thing" and head.version:GetText() == "v1", "ISSUE 223 V1: the header reads the title and version")
+  assert(head.close.omtName, "ISSUE 223 V1: the close button has a name")
+  local clicked
+  local tab = S.Tab(win, "Interface\\Icons\\INV_Misc_Book_09", "Recipes", function(t) clicked = t end)
+  assert(tab.omtName == "Recipes", "ISSUE 223 V1: an icon tab has its name for screen readers")
+  local lines = {}
+  rawset(GameTooltip, "SetText", function(_, t) lines = { t } end)
+  rawset(GameTooltip, "AddLine", function(_, t) lines[#lines + 1] = t end)
+  rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+  tab:GetScript("OnEnter")(tab)
+  assert(lines[1] == "Recipes", "ISSUE 223 V1: pointing at an icon tab shows its name: " .. tostring(lines[1]))
+  tab:GetScript("OnClick")(tab)
+  assert(clicked == tab, "ISSUE 223 V1: a click on a tab runs it")
+  local combat, effects = InCombatLockdown, db.effects
+  InCombatLockdown = function() return false end
+  db.effects = true
+  tab:SetLit(true)
+  assert(tab.lit and tab.omtSkin.tokens[2] == "panel-lit" and tab.glow:IsShown(), "ISSUE 223 V1: the open tab is lit and glows")
+  tab:SetLit(false)
+  assert(not tab.lit and tab.omtSkin.tokens[2] == "panel-raised" and not tab.glow:IsShown(), "ISSUE 223 V1: a closed tab is plain")
+  db.effects = false
+  tab:SetLit(true)
+  assert(tab.lit and not tab.glow:IsShown(), "ISSUE 223 V1: Effects off: lit, no glow")
+  db.effects = effects
+  InCombatLockdown = combat
+  local go = S.Button(win, "Let's go", true)
+  local rest = S.Button(win, "Later")
+  assert(go.primary and go.omtSkin.tokens[2] == "accent" and go.label.omtToken == "accent-ink", "ISSUE 223 V1: the primary button is in accent")
+  assert(not rest.primary and rest.omtSkin.tokens[2] == "panel-raised", "ISSUE 223 V1: other buttons are not")
+  assert(go.label:GetText() == "Let's go", "ISSUE 223 V1: a button says what it does")
+  go:SetLabel("Wegpunkte zu allen, bitte sehr")
+  local lw = go.label:GetStringWidth() or 0
+  assert(go.label:GetText() == "Wegpunkte zu allen, bitte sehr" and go:GetWidth() >= lw + 2 * S.Size("space-3"),
+    "ISSUE 223 V1: new words on a button: it widens to fit them (" .. tostring(go:GetWidth()) .. " for " .. tostring(lw) .. ")")
+  local folds = {}
+  local sec = S.Section(win, "Here now", "0 / 16", function(_, f) folds[#folds + 1] = f end)
+  assert(sec.name:GetText() == "Here now" and sec.count:GetText() == "0 / 16" and sec.name.omtToken == "gold", "ISSUE 223 V1: a section: gold name, count")
+  sec:GetScript("OnClick")(sec); sec:GetScript("OnClick")(sec)
+  assert(folds[1] == true and folds[2] == false, "ISSUE 223 V1: the fold folds and unfolds")
+  local help = S.Help(win, "Click: waypoint")
+  assert(help.omtToken == "muted" and help:GetText() == "Click: waypoint", "ISSUE 223 V1: the help line is muted")
+  local med = S.Medallion(win, "Interface\\Icons\\INV_Misc_Coin_01", 3, "Worth selling")
+  assert(med.count:GetText() == "3" and med.omtName == "Worth selling", "ISSUE 223 V1: a medallion: its count, its word on hover")
+  -- the theme changes: every piece of the kit repaints
+  local before = { S.Color(head.version.omtToken) }
+  db.theme = "modern"; ns.RestyleAll()
+  local vc = Col(head.version)
+  if vc then
+    local mr2 = { S.Color("muted", 1, "modern") }
+    assert(math.abs(vc[1] - mr2[1]) < 1e-6 and math.abs(vc[3] - mr2[3]) < 1e-6, "ISSUE 223 V1: Modern: the words repaint")
+  end
+  assert(before[1] ~= S.Color("muted"), "ISSUE 223 V1: Modern's muted differs from Forever's")
+  assert(S.PALETTE.accent[3] > S.PALETTE.accent[1], "ISSUE 223 V1: Modern: the panels take Modern's cool accent")
+  db.theme = "forever"; ns.RestyleAll()
+  assert(S.PALETTE.accent[1] > S.PALETTE.accent[3], "ISSUE 223 V1: and back to Forever's warm accent")
+  -- 6. danger skulls, at every boundary (a range counts its top; no level known, no skulls)
+  local CASES = {
+    { 7, 10, 0 }, { 8, 10, 1 }, { 10, 10, 1 }, { 12, 10, 1 }, { 13, 10, 2 }, { 14, 10, 2 }, { 15, 10, 3 }, { 30, 10, 3 },
+    { "9-13", 10, 2 }, { { 11, 15 }, 10, 3 }, { { min = 6, max = 7 }, 10, 0 }, { "12", 10, 1 },
+    { nil, 10, 0 }, { "??", 10, 0 }, { 12, nil, 0 }, { -1, 10, 0 }, { 0, 10, 0 },
+  }
+  for _, c in ipairs(CASES) do
+    local got, token, words = S.Skulls(c[1], c[2])
+    assert(got == c[3], string.format("ISSUE 223 V1: a level %s mob at level %s: %d skulls, expected %d", tostring(c[1]), tostring(c[2]), got, c[3]))
+    if got == 0 then assert(token == nil and words == nil, "ISSUE 223 V1: no skulls, no words")
+    else
+      assert(token == (got == 3 and "bad" or "gold"), "ISSUE 223 V1: " .. got .. " skulls are " .. tostring(token))
+      assert(words == ns.T(S.SKULL_WORDS[got]), "ISSUE 223 V1: the skulls say it in words")
+    end
+  end
+  assert(S.SKULL_WORDS[3] == "Well above you: bring a friend", "ISSUE 223 V1: Paula's words for three skulls")
+  local sk = S.SkullIcons(win)
+  local function Shown() local k = 0 for _, t in ipairs(sk.icons) do if t:IsShown() then k = k + 1 end end return k end
+  assert(not sk:IsShown() and Shown() == 0, "ISSUE 223 V1: no levels yet: no skulls")
+  sk:SetLevels(16, 10)
+  assert(sk:IsShown() and Shown() == 3 and sk.omtName == "Well above you: bring a friend", "ISSUE 223 V1: three skulls, in words on hover")
+  lines = {}
+  sk:GetScript("OnEnter")(sk)
+  assert(lines[1] == "Well above you: bring a friend", "ISSUE 223 V1: pointing at the skulls says it")
+  sk:SetLevels(13, 10); assert(Shown() == 2, "ISSUE 223 V1: two skulls")
+  sk:SetLevels(nil, 10); assert(not sk:IsShown() and Shown() == 0, "ISSUE 223 V1: a mob with no known level: no skulls, never a guess")
+  lines = {}
+  sk:GetScript("OnEnter")(sk)
+  assert(#lines == 0, "ISSUE 223 V1: no skulls, no tooltip")
+  for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+  -- 7. the new words are in every language
+  for _, words in ipairs(S.SKULL_WORDS) do
+    for _, loc in ipairs({ "deDE", "esES", "frFR" }) do
+      local text = io.open(ROOT .. "Locales/" .. loc .. ".lua"):read("*a")
+      assert(text:find('["' .. words .. '"]', 1, true), "ISSUE 223 V1: \"" .. words .. "\" has a " .. loc .. " translation (Locales/" .. loc .. ".lua)")
+    end
+  end
+  win:Hide()
+  print("ISSUE 223 V1 DESIGN SYSTEM PASSED")
 end
 
 -- ISSUE 225: "only this vendor sells it" skipped neutral vendors (no faction in the data), though

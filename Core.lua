@@ -56,7 +56,9 @@ local DEFAULTS = {
     includeDrops = true,    -- mobs out in the world that drop a recipe you can use
     zoneDrops = true,       -- ...anywhere in the zone, not only nearby (issue #68, Jenology)
     zoneCheck = true,       -- built-in spots only count in the zone the game says they're in (issue #78)
-    cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
+    theme = "forever",      -- "forever" (the game's gold dialog edge, warm dark brown) or "modern" (flatter,
+                            -- cooler); design v1, Jan 2. (Before it, cardStyle held the look.)
+    effects = true,         -- our windows rise and fade in, fade out, and glow where you point; never in a fight (issue #223)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     cardTabs = true,        -- the card: a banner, a tab per character and kind, one list at a time (issue #75)
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
@@ -110,7 +112,7 @@ function ns.MemFrames(owner, get) ns.FRAME_OWNERS[#ns.FRAME_OWNERS + 1] = { owne
 -- What loading our code files keeps (functions, and the small tables they set up), in KB. The
 -- game can't measure code, so this is the harness's measure; its ISSUE 175 test fails, with the
 -- new number, when this is more than 15% off.
-ns.MEM_CODE_KB = 670
+ns.MEM_CODE_KB = 798
 local shouted = {}
 ns.MemCache("errors said once", function() return shouted end)
 function ns.Guard(label, fn, ...)
@@ -1335,27 +1337,43 @@ local function ForeverBorder(frame)
     return borderFile
 end
 ns.styled = ns.styled or {}
+-- The theme (design v1, Jan 2): "forever" (the default) or "modern", from the "theme" setting
+function ns.Theme() return (ns.Skin and ns.Skin.Theme()) or "forever" end
+-- Design v1 (Jan 2): Forever is the default theme for a new player (nothing saved yet); a player
+-- who already had a look (cardStyle, before v1) keeps it, so nobody's windows change under them.
+-- Runs on the saved settings before the defaults fill them in.
+function ns.KeepLook(saved)
+    if type(saved) ~= "table" or saved.theme ~= nil or next(saved) == nil then return end
+    saved.theme = (saved.cardStyle == "forever") and "forever" or "modern"
+end
 function ns.ApplyStyle(frame, alpha)
     if not (frame and frame.SetBackdrop) then return end
     ns.styled[frame] = alpha or 0.92
-    if db and db.cardStyle == "forever" then
-        frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = ForeverBorder(frame),
+    local theme, Skin = ns.Theme(), ns.Skin
+    local function Color(name, a) if Skin then return Skin.Color(name, a) end return 0.05, 0.06, 0.08, a or 1 end
+    if theme == "forever" then
+        -- the game's gold dialog edge on the warm dark brown ground
+        frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = ForeverBorder(frame),
             tile = true, tileSize = 32, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
-        frame:SetBackdropColor(1, 1, 1, 1)
+        frame:SetBackdropColor(Color("ground", alpha or 0.92))
         frame:SetBackdropBorderColor(1, 1, 1, 1)
         if frame.accent then frame.accent:Hide() end
     else
         frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-        frame:SetBackdropColor(0.05, 0.06, 0.08, alpha or 0.92)
-        frame:SetBackdropBorderColor(0.42, 0.36, 0.22, 0.9)
+        frame:SetBackdropColor(Color("ground", alpha or 0.92))
+        frame:SetBackdropBorderColor(Color("frame", 0.9))
         if frame.accent then frame.accent:Show() end
     end
-    frame.omtStyle = db and db.cardStyle or "modern"
+    frame.omtStyle = theme
+    if frame.omtSkin and Skin then Skin.Restyle(frame) end   -- (a window in our skin, issue #223)
 end
-function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
+function ns.RestyleAll()
+    if ns.Skin then ns.Skin.RestyleAll() end
+    for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end
+end
 -- How wide the border ns.ApplyStyle draws is, in pixels on each side (issue #205: text inside a
 -- styled frame keeps its distance from the border in either style)
-function ns.StyleInset() return (db and db.cardStyle == "forever") and 6 or 1 end
+function ns.StyleInset() return (ns.Theme() == "forever") and 6 or 1 end
 
 -- A margin worth mentioning: at least the "Selling on the auction house: at least" amount
 function ns.WorthNoting(copper)
@@ -3278,10 +3296,12 @@ local function OnEvent(self, event, arg1)
         if arg1 ~= ADDON then return end
         OneMoreThingDB = OneMoreThingDB or {}
         db = OneMoreThingDB
+        ns.KeepLook(db)
         for key, value in pairs(DEFAULTS) do
             if db[key] == nil then db[key] = (type(value) == "table") and {} or value end
         end
         ns.db = db
+        if ns.RestyleAll then ns.RestyleAll() end   -- (anything styled before the saved theme was read)
         ns.charKey = CharKey()
         me = db.chars[ns.charKey] or {}
         db.chars[ns.charKey] = me

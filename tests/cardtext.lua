@@ -30,13 +30,13 @@ function CardTextProblems(where)
 end
 
 local c = ns._CardFrame()
-local savedW, savedStyle, savedCompact, savedTabs = c._w, ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs
+local savedW, savedStyle, savedCompact, savedTabs = c._w, ns.db.theme, ns.db.compactCard, ns.db.cardTabs
 c:SetWidth(380)   -- the narrowest card: the hardest case
 
 -- A long recipe name and a long NPC name (the widest in the data) on the narrowest card: each
 -- line is cut to fit with "…", and the row's tooltip still says all of it
 do
-  ns.db.cardStyle, ns.db.compactCard = "modern", false
+  ns.db.theme, ns.db.compactCard = "modern", false
   ns.RestyleAll()
   local long = { kind = "vendor", recipe = "Enchant 2H Weapon - Mighty Healing Power", name = "Formula: Enchant 2H Weapon - Mighty Healing Power",
     prof = "Enchanting", rank = 290, req = 300, ready = false, reqSure = true, who = "Quartermaster Miranda Breechlock", cost = "6g", limited = true,
@@ -145,7 +145,7 @@ do
   ns.me.name = "Wwwwwwwwwwww"
   local MODES = { { false, false }, { false, true }, { true, false }, { true, true } }   -- { tabbed (#75), compact }
   for _, style in ipairs({ "modern", "forever" }) do
-    ns.db.cardStyle = style
+    ns.db.theme = style
     ns.RestyleAll()
     for _, mode in ipairs(MODES) do
       local tabbed, compact = mode[1], mode[2]
@@ -215,7 +215,7 @@ do
       ns.db.chars = savedChars
     end
   end
-  ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs = savedStyle, savedCompact, savedTabs
+  ns.db.theme, ns.db.compactCard, ns.db.cardTabs = savedStyle, savedCompact, savedTabs
   ns.me.name = savedName
   ns.RestyleAll()
   wipe(ns.db.folded); wipe(ns.db.opened)

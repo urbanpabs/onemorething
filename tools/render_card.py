@@ -468,6 +468,45 @@ def paste(canvas, im, x, y, w, h):
     canvas.alpha_composite(im, (int(round(x * SCALE)), int(round(y * SCALE))))
 
 
+def skin_tint(im, r, rc):
+    """The skin's textures (issue #223): a flat tint (SetVertexColor) or a vertical gradient
+    (SetGradient: min at the bottom, max at the top), color and alpha both multiplied"""
+    flat, grad = r.get("vertex"), r.get("gradient")
+    if not flat and not grad:
+        return im
+    W, H = max(1, int(round(rc["w"] * SCALE))), max(1, int(round(rc["h"] * SCALE)))
+    im = im.resize((W, H), Image.LANCZOS)
+    if flat:
+        top = bottom = flat
+    else:
+        top, bottom = grad["max"], grad["min"]
+    layer = Image.new("RGBA", (W, H))
+    px = layer.load()
+    for yy in range(H):
+        f = yy / max(1, H - 1)
+        c = [top[i] + (bottom[i] - top[i]) * f for i in range(4)]
+        col = tuple(int(255 * max(0, min(1, v))) for v in c)
+        for xx in range(W):
+            px[xx, yy] = col
+    return ImageChops.multiply(im, layer)
+
+
+def add_paste(canvas, im, x, y, w, h):
+    """ADD blend: the texture's color, weighted by its alpha, added to what's under it"""
+    W, H = int(round(w * SCALE)), int(round(h * SCALE))
+    if W <= 0 or H <= 0:
+        return
+    im = im.resize((W, H), Image.LANCZOS)
+    X, Y = int(round(x * SCALE)), int(round(y * SCALE))
+    box = (X, Y, X + W, Y + H)
+    under = canvas.crop(box)
+    a = im.getchannel("A")
+    rgb = ImageChops.multiply(im.convert("RGB"), Image.merge("RGB", (a, a, a)))
+    lit = ImageChops.add(under.convert("RGB"), rgb)
+    out = Image.merge("RGBA", lit.split() + (ImageChops.lighter(under.getchannel("A"), a),))
+    canvas.paste(out, box)
+
+
 def fill(canvas, x, y, w, h, color, alpha=1.0):
     r, g, b = [int(255 * c) for c in color[:3]]
     a = (color[3] if len(color) > 3 else 1) * alpha
@@ -650,6 +689,12 @@ def render(d):
     margin = 8
     minx, miny = min([0] + [t[2] for t in tips]), min([0] + [t[3] for t in tips])
     maxx, maxy = max([d["w"]] + [t[2] + t[4] for t in tips]), max([d["h"]] + [t[3] + t[5] for t in tips])
+    # (the skin's glow reaches past the window's edge, issue #223)
+    for r in d["regions"]:
+        if r.get("blend") == "ADD":
+            rc = r["rect"]
+            minx, miny = min(minx, rc["x"]), min(miny, rc["y"])
+            maxx, maxy = max(maxx, rc["x"] + rc["w"]), max(maxy, rc["y"] + rc["h"])
     ox, oy = margin - minx, margin - miny
     canvas = Image.new("RGBA", (int((maxx - minx + 2 * margin) * SCALE), int((maxy - miny + 2 * margin) * SCALE)), (0, 0, 0, 0))
     card_backdrop(canvas, d, ox, oy)
@@ -662,7 +707,11 @@ def render(d):
             else:
                 im = load_texture(art(r))
                 if im is not None:
-                    paste(canvas, fade(crop(im, r.get("coord")), a), ox + rc["x"], oy + rc["y"], rc["w"], rc["h"])
+                    im = skin_tint(crop(im, r.get("coord")), r, rc)
+                    if r.get("blend") == "ADD":
+                        add_paste(canvas, fade(im, a), ox + rc["x"], oy + rc["y"], rc["w"], rc["h"])
+                    else:
+                        paste(canvas, fade(im, a), ox + rc["x"], oy + rc["y"], rc["w"], rc["h"])
         elif r["kind"] == "text":
             draw_text(canvas, r, ox, oy, problems)
         elif r["kind"] == "button":
