@@ -56,7 +56,18 @@ local function Obj(kind)
       Hide = function(s) s._shown = false; s._toggled = true end,
       IsShown = function(s) return s._shown end,
       SetShown = function(s, v) s._shown = v and true or false; s._toggled = true end,
-      SetScript = function(s, e, f) s._scripts[e] = f end,
+      -- an OnUpdate runs a frame at a time (a sixtieth of a second) until it's taken away, like
+      -- an animation ends at once: what a player sees a moment later. A test holds it
+      -- (HOLD_ANIMATIONS) to look at the middle, and calls the script itself (issue #223).
+      SetScript = function(s, e, f)
+        s._scripts[e] = f
+        if e == "OnUpdate" and f and not HOLD_ANIMATIONS and not rawget(s, "_updating") then
+          rawset(s, "_updating", true)
+          local n = 0
+          while s._scripts.OnUpdate and n < 600 do s._scripts.OnUpdate(s, 1 / 60); n = n + 1 end
+          rawset(s, "_updating", nil)
+        end
+      end,
       GetScript = function(s, e) return s._scripts[e] end,
       SetText = function(s, v) s._text = v end,
       GetText = function(s) return s._text end,
@@ -9788,6 +9799,7 @@ do
   assert(Skin and Skin.Panel and Skin.Glow and Skin.Tween and Skin.Open and Skin.Close, "ISSUE 223: the skin is loaded")
   local combat, effects = InCombatLockdown, db.effects
   InCombatLockdown = function() return false end
+  HOLD_ANIMATIONS = true   -- (to look at the middle of a motion; Step lets time pass)
   assert(db.effects == true, "ISSUE 223: effects start on")
   local function Driver() return ns._SkinDriver() end
   local function Running() local d = Driver(); return d ~= nil and d:GetScript("OnUpdate") ~= nil end
@@ -9998,6 +10010,7 @@ do
   assert(counted == "others", "ISSUE 223: /omt mem counts the driver")
 
   InCombatLockdown, db.effects = combat, effects
+  HOLD_ANIMATIONS = nil
   NothingRuns("at the end")
   print("ISSUE 223 SKIN PASSED")
 end
