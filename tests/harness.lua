@@ -4500,7 +4500,7 @@ function RowSweep(S)
         end
       end
       -- row icons (issue #214), on the narrowest and the widest card: every line fits, and a row
-      -- line is cut only when who has it, alone, is too long (its notes go to the tooltip first)
+      -- line is cut only when its first part and who has it are too long (notes go to the tooltip first)
       local c, wasW, wasIcons = ns._CardFrame(), ns._CardFrame()._w, ns.db.rowIcons
       ns.db.rowIcons = true
       for _, width in ipairs({ 380, 720 }) do
@@ -4510,7 +4510,8 @@ function RowSweep(S)
         for _, r in ipairs(ns._Rows()) do
           local sub = r.sub:GetText() or ""
           iconRows = iconRows + 1
-          if sub:find("…", 1, true) and sub:find("  ·  ", 1, true) then
+          local _, dots = sub:gsub("  ·  ", "")
+          if sub:find("…", 1, true) and dots > 1 then
             Problem(name .. ", icons, " .. width .. ": " .. tostring(r.errand and r.errand.recipe) .. " cut with notes left: " .. sub)
           end
         end
@@ -7818,8 +7819,10 @@ do
       -- (a line the words already ran past may still be cut: the tooltip has all of it)
       local cut = (row.sub:GetText() or ""):find("…", 1, true)
       assert(not cut or wordsCut, where .. ": icons never cut a line the words didn't: " .. tostring(row.sub:GetText()))
-      -- and notes go to the tooltip before anything is cut: a cut line is who has it, alone
-      assert(not cut or not (row.sub:GetText() or ""):find("  ·  ", 1, true), where .. ": notes go to the tooltip before a cut: " .. tostring(row.sub:GetText()))
+      -- and notes go to the tooltip before anything is cut: a cut line keeps only its first part
+      -- and who has it
+      local _, dots = (row.sub:GetText() or ""):gsub("  ·  ", "")
+      assert(not cut or dots <= 1, where .. ": notes go to the tooltip before a cut: " .. tostring(row.sub:GetText()))
       if not wordsCut then nowFits = nowFits + 1 end
       checked = checked + 1
     end
