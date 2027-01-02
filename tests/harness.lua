@@ -10098,9 +10098,11 @@ do
   Login()
   assert(not Up(), "ISSUE 224: never again at login")
   -- /omt welcome shows it again, any time
-  SlashCmdList.ONEMORETHING("welcome"); Step()
-  assert(Up() and ns._WelcomeView() == "tour", "ISSUE 224: /omt welcome shows it again")
-  Close()
+  -- (the slash command belongs to the last copy of the addon loaded: its own welcome, by name)
+  SlashCmdList.ONEMORETHING("welcome")
+  local named = _G.OneMoreThingWelcome
+  assert(named and named:IsShown() and named.tour and named.tour:IsShown(), "ISSUE 224: /omt welcome shows it again")
+  named:Hide()
   local C = ns.SettingsLayout.controls
   C.welcome:GetScript("OnClick")(C.welcome); Step()
   assert(Up() and ns._WelcomeView() == "tour", "ISSUE 224: Help's Getting started shows it too")

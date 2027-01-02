@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Welcome page** [icon: Interface\AddOns\OneMoreThing\Media\Icon]: A short tour of what One More Thing does, once per account; /omt welcome shows it again. (thanks, Paula)
 - **Our own look** [icon: Interface\Icons\Spell_Nature_Lightning]: Our windows get rounded panels that rise and fade in; turn the motion off with Effects. (thanks, Paula)
 
 ## v0.10.37

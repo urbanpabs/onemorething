@@ -689,6 +689,21 @@ local function PostingShots(ns, write)
     f:Hide()
     ns.db.effects = effects
   end
+  -- The welcome page (issue #224): the first-run tour, in the skin, as a new player sees it
+  if ns.ShowWelcome and ns._WelcomeFrame then
+    ns.db.cardStyle = "modern"; ns.RestyleAll()
+    ns.ShowWelcome()
+    local f = ns._WelcomeFrame()
+    local d = R.Dump(f)
+    d.name, d.key, d.whatsNew = "welcome", "welcome", true
+    d.caption = "The welcome page: what One More Thing does, in eight cards. Once per account; /omt welcome shows it again."
+    d.match = { "Welcome page", "welcome" }
+    for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = "welcome: " .. p end
+    for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = "welcome: " .. p end
+    shots[#shots + 1] = d
+    if write then Write("new-welcome", d) end
+    f:Hide()
+  end
   ns.HideAll()
   c:SetWidth(saved.w)
   ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
