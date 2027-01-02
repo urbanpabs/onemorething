@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Tidier settings** [icon: Interface\Icons\INV_Misc_Gear_01]: Every switch and number sits in one column, and options that depend on another dim when it's off. (thanks, Paula)
+
 ## v0.10.37
 
 - **Your overview** [icon: Interface\Icons\INV_Misc_Map02]: Click the minimap button to see every profession's progress, and where to learn what's next. (thanks, Paula)

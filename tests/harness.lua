@@ -50,6 +50,9 @@ local function Obj(kind)
     local special = SPECIAL or {
       Show = function(s) s._shown = true end,
       Hide = function(s) s._shown = false; s._toggled = true end,
+      -- (issue #213: a dimmed setting is drawn see-through; the real game has both)
+      SetAlpha = function(s, a) rawset(s, "_alpha", a) end,
+      GetAlpha = function(s) return rawget(s, "_alpha") or 1 end,
       IsShown = function(s) return s._shown end,
       SetShown = function(s, v) s._shown = v and true or false; s._toggled = true end,
       SetScript = function(s, e, f) s._scripts[e] = f end,
@@ -3125,8 +3128,29 @@ do
           lang, L.pageWidth, tostring(ctl.label._text), ctl.label:GetStringWidth(), ctl.label._w))
       end
     end
+    -- (issue #213, Paula: "the form factor for all the slides are off") one control column:
+    -- every switch and stepper on the page starts at the same x, on every section of this size
+    for _, ctl in ipairs(L.list) do
+      local part = (ctl.isSwitch and ctl.track) or ctl.minus
+      if part and ctl:IsShown() then
+        local r = FontMeasure.Rect(part, ns.panel)
+        assert(r, "settings control " .. tostring(ctl.key) .. " has a place on the page")
+        local col = SETTINGS_COLUMN[lang .. L.pageWidth]
+        if not col then SETTINGS_COLUMN[lang .. L.pageWidth] = { x = r.l, who = tostring(ctl.key), where = L.section }
+        else
+          assert(math.abs(r.l - col.x) < 0.5, string.format("%s, %d wide, %s section, %s: \"%s\" starts its control at %.0f, \"%s\" (%s) at %.0f; every switch and stepper sits in one column",
+            lang, L.pageWidth, tostring(L.section), where, tostring(ctl.key), r.l, col.who, col.where, col.x))
+        end
+        if ctl.minus then
+          -- a stepper's words are whole too
+          assert(ctl.label:GetStringWidth() <= ctl.label._w + 0.5, string.format("%s, %d wide: stepper words \"%s\" are %.0f wide, their space %d",
+            lang, L.pageWidth, tostring(ctl.label._text), ctl.label:GetStringWidth(), ctl.label._w))
+        end
+      end
+    end
     checked = checked + 1
   end
+  SETTINGS_COLUMN = {}
   SETTINGS_PAGE_FITS = PageFits
   local STATES = {
     popups = function(Each)
@@ -3144,6 +3168,11 @@ do
     recipes = function(Each)
       for _, low in ipairs({ -1, 25 }) do ns.db.lowWindow = low; Each("far below " .. low) end
       ns.db.lowWindow = -1
+      -- (issue #213) each parent off: its sub-options stay, dimmed
+      for _, on in ipairs({ false, true }) do
+        ns.db.showSoon, ns.db.includeDrops = on, on
+        Each("coming soon and drops " .. tostring(on))
+      end
       -- Vendors and Trainers, each on or off (issue #101)
       for _, v in ipairs({ false, true }) do
         for _, t in ipairs({ false, true }) do
@@ -3163,11 +3192,13 @@ do
               for i = 1, profCount do out[PROFS[i]] = { rank = 100, max = 150 } end
               return out
             end
+            ns.db.altRecipes = profCount ~= 2   -- (issue #213: alts off dims its stepper)
             L.Open("characters", picks)
-            Each(string.format("new %s, picks %s, %d professions", tostring(forNew), tostring(picks), profCount))
+            Each(string.format("new %s, picks %s, %d professions, alts %s", tostring(forNew), tostring(picks), profCount, tostring(ns.db.altRecipes)))
           end
         end
       end
+      ns.db.altRecipes = true
       L.Open("characters", false)
     end,
     selling = function(Each)
@@ -3175,11 +3206,12 @@ do
         for _, auctionator in ipairs({ false, true }) do
           ns.db.forSale = forSale
           Auctionator = auctionator and { API = { v1 = {} } } or nil
+          ns.db.saleMin = forSale and 99000 or 5000   -- (issue #213: the widest price in its stepper)
           Each(string.format("sale %s, Auctionator %s", tostring(forSale), tostring(auctionator)))
           assert(L.resaleCheck:IsShown() == auctionator, "\"Check price age\" shows with Auctionator's prices")
         end
       end
-      Auctionator = nil
+      Auctionator, ns.db.saleMin = nil, 5000
     end,
     look = function(Each)
       -- the Collections line: Uncollected installed or not, the journal setting on or off (issue #15)
@@ -3387,6 +3419,116 @@ do
     assert(ns.db.cardTabs == before, "and back")
     print("ISSUE 103 SWITCHES PASSED")
     print("ISSUE 85 SETTINGS PASSED")
+  end
+
+  -- ISSUE 213 (Paula, Jan 1: "the form factor for all the slides are off - i get that some are
+  -- sub toggles but this looks bad"). One control column (checked in every sweep state above);
+  -- a sub-option indents its words only, with a thin line back to its parent, and dims (never
+  -- hides) when its parent is off; steppers say what they are, with an icon and their words on
+  -- hover; and every setting keeps its meaning and its saved value.
+  do
+    local L = ns.SettingsLayout
+    local C = L.controls
+    local db = ns.db
+    local wasShown = ns.panel._shown
+    ns.panel._shown = true
+    ns.panel._w, ns.panel._h = 620, 560
+    local saved = { db.autoShow, db.sound, db.includeDrops, db.showSoon, db.lowWindow, db.altRecipes, db.forSale, db.showMargin, db.trainerMakes }
+    Auctionator = { API = { v1 = {} } }
+    -- each sub-option, its parent, and how to turn the parent on or off
+    local SUBS = {
+      { "soundPinned", "sound", function(on) db.autoShow, db.sound = true, on end },
+      { "zoneDrops", "drops", function(on) db.includeDrops = on end },
+      { "soon", "showSoon", function(on) db.showSoon = on end },
+      { "low", "showLow", function(on) db.lowWindow = on and 25 or -1 end },   -- (it counts while "Gray recipes" is off)
+      { "laterAhead", "alts", function(on) db.altRecipes = on end },
+      { "saleMin", "forSale", function(on) db.forSale = on end },
+      { "resaleCheck", "forSale", function(on) db.forSale, db.showMargin = on, on end },
+      { "resaleProven", "forSale", function(on) db.forSale, db.showMargin = on, on end },
+      { "compare", "makes", function(on) db.trainerMakes = on end },
+    }
+    local function X(region) local r = FontMeasure.Rect(region, ns.panel) return r and r.l end
+    local function Dim(ctl) return ctl.label:GetAlpha() < 0.5 end   -- (an off switch is 0.6; dimmed is 0.35)
+    for _, sub in ipairs(SUBS) do
+      local name, parentName, Set = sub[1], sub[2], sub[3]
+      local ctl, parent = C[name], C[parentName]
+      for _, on in ipairs({ true, false }) do
+        Set(on)
+        L.Open(L.SectionOf(ctl))
+        assert(ctl:IsShown() and parent:IsShown(), string.format("%s shows with its parent %s on or off (parent %s)", name, parentName, tostring(on)))
+        assert(X(ctl.label) >= X(parent.label) + 16, string.format("%s's words sit indented under %s's: %.0f and %.0f", name, parentName, X(ctl.label), X(parent.label)))
+        local column = (ctl.track or ctl.minus)
+        local parentColumn = (parent.track or parent.minus)
+        assert(math.abs(X(column) - X(parentColumn)) < 0.5, name .. ": its control stays in the column, under its parent's")
+        assert(ctl.branch and ctl.branch:IsShown() and X(ctl.branch) < X(ctl.label) and X(ctl.branch) >= X(parent) ,
+          name .. ": a thin line back to " .. parentName)
+        assert(Dim(ctl) == not on, string.format("%s is %s when %s is %s", name, on and "bright" or "dimmed", parentName, on and "on" or "off"))
+      end
+      Set(true)
+    end
+    -- a top-level row has no line and no indent
+    L.Open("recipes")
+    assert(not (C.vendors.branch and C.vendors.branch:IsShown()), "a top-level row has no line")
+    assert(math.abs(X(C.vendors.label) - X(C.drops.label)) < 0.5, "top-level rows' words line up")
+    -- steppers: what they are, in a few words; an icon; the longer words on hover
+    local lines
+    rawset(GameTooltip, "SetText", function(_, t) lines = { t } end)
+    rawset(GameTooltip, "AddLine", function(_, t) lines[#lines + 1] = t end)
+    rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+    local steppers = 0
+    for name, ctl in pairs(C) do
+      if ctl.minus then
+        steppers = steppers + 1
+        local text = tostring(ctl.label._text)
+        assert(not text:find("...", 1, true) and not text:find("^%s"), name .. ": a stepper says what it is, not half a sentence: \"" .. text .. "\"")
+        assert(text:sub(1, 1):upper() == text:sub(1, 1), name .. ": starts with a capital: " .. text)
+        local words = 0
+        for _ in text:gmatch("%S+") do words = words + 1 end
+        assert(words <= 3, name .. ": one to three words: " .. text)
+        assert(ctl.icon and tostring(ctl.iconPath):find("Interface\\Icons\\", 1, true), name .. ": an icon, like the switches")
+        lines = nil
+        assert(ctl:GetScript("OnEnter"), name .. ": words on hover")
+        ctl:GetScript("OnEnter")(ctl)
+        assert(lines and lines[1] == text and lines[2] and #lines[2] > #text, name .. ": its tooltip names it and explains: " .. table.concat(lines or {}, " / "))
+      end
+    end
+    assert(steppers == 5, "five steppers: " .. steppers)
+    for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+    assert(C.low.label._text == "Skill below me", "\"...otherwise up to\" says what it is: " .. tostring(C.low.label._text))
+    assert(C.saleMin.label._text == "Minimum profit", "\"at least\" says what it is: " .. tostring(C.saleMin.label._text))
+    -- every setting keeps what it saves (the keys as of v0.10.37)
+    local SAVES = { autoShow = "autoShow", sound = "sound", soundPinned = "soundPinnedOnly", hideInCombat = "hideInCombat",
+      autoShowSoon = "autoShowSoon", autoShowGray = "autoShowGray", keepPill = "keepPill", collapse = "collapseAfter",
+      minimap = "minimap", chatNotes = "chatNotes", lookNew = "lookNew", lookSell = "lookSell", vendors = "includeVendors",
+      trainers = "includeTrainers", drops = "includeDrops", zoneDrops = "zoneDrops", ranks = "trainRanks", only = "markOnly",
+      showSoon = "showSoon", soon = "soonWindow", showLow = "lowWindow", unhide = "ignored", forget = "vendors trainers",
+      alts = "altRecipes", laterAhead = "laterAhead", buyAhead = "buyAhead", forNew = "forNew", margin = "showMargin",
+      forSale = "forSale", saleMin = "saleMin", resaleCheck = "resaleCheck", resaleProven = "resaleProven", cardTabs = "cardTabs",
+      compact = "compactCard", style = "cardStyle", collection = "showCollection", makes = "trainerMakes", compare = "recipeCompare",
+      uncollected = "showUncollected", lookVendor = "lookVendor", english = "english", calmCount = "calmCount", foodFor = "foodFor",
+      liveFace = "liveFace", rowMenu = "rowMenu", openAll = "openAll", whatsNew = "whatsNew" }
+    for name, keys in pairs(SAVES) do
+      assert(C[name] and L.SectionOf(C[name]), name .. " is still on the page, in a section")
+      assert(table.concat(C[name].settings or {}, " ") == keys, string.format("%s still saves %s, not %s", name, keys, table.concat(C[name].settings or {}, " ")))
+    end
+    -- a stepper's buttons still change the same saved value, by the same step
+    local STEPS = { collapse = { "collapseAfter", 5 }, soon = { "soonWindow", 5 }, laterAhead = { "laterAhead", 25 }, saleMin = { "saleMin", 1000 },
+      low = { "lastLowWindow", 5 } }
+    db.lowWindow = 25
+    for name, s in pairs(STEPS) do
+      local ctl = C[name]
+      L.Open(L.SectionOf(ctl))
+      local before = db[s[1]] or 25
+      ctl.plus:GetScript("OnClick")(ctl.plus)
+      assert(db[s[1]] == before + s[2], string.format("%s's + raises %s by %d: %s to %s", name, s[1], s[2], tostring(before), tostring(db[s[1]])))
+      ctl.minus:GetScript("OnClick")(ctl.minus)
+      assert(db[s[1]] == before, name .. "'s - takes it back")
+    end
+    db.autoShow, db.sound, db.includeDrops, db.showSoon, db.lowWindow, db.altRecipes, db.forSale, db.showMargin, db.trainerMakes = unpack(saved)
+    Auctionator = nil
+    ns.panel._w, ns.panel._h, ns.panel._shown = nil, nil, wasShown
+    L.Open("popups")
+    print("ISSUE 213 SETTINGS COLUMN PASSED")
   end
 
   -- The settings page check itself sees each kind of overlap, on any control (issue #58): a label
