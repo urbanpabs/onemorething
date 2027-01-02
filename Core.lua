@@ -111,7 +111,7 @@ function ns.MemFrames(owner, get) ns.FRAME_OWNERS[#ns.FRAME_OWNERS + 1] = { owne
 -- What loading our code files keeps (functions, and the small tables they set up), in KB. The
 -- game can't measure code, so this is the harness's measure; its ISSUE 175 test fails, with the
 -- new number, when this is more than 15% off.
-ns.MEM_CODE_KB = 670
+ns.MEM_CODE_KB = 818
 local shouted = {}
 ns.MemCache("errors said once", function() return shouted end)
 function ns.Guard(label, fn, ...)

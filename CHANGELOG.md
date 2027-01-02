@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Next steps** [icon: Interface\Icons\INV_Misc_Map02]: Your overview leads each profession with its next step, one click for a waypoint, then what gives skill now. (thanks, Paula)
+- **Next steps** [icon: Interface\Icons\INV_Misc_Map02]: Your overview is its own window: each profession's next step on top, a Waypoint button, and recipes to search. (thanks, Paula)
 
 ## v0.10.37
 

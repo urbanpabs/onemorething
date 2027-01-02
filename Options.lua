@@ -673,7 +673,7 @@ local function BuildPanel()
         function(v) db.rowMenu = v; if not v and ns.RowMenu then ns.RowMenu.Close() end; if ns.RefreshCard then ns.RefreshCard() end end), "rowMenu")
     -- (issue #212) the overview leads each profession with what to do next
     controls.overviewSteps = Saves(Checkbox(panel, "Overview: next step first",
-        "The overview (click the minimap button) leads each profession with its next step, one click for a waypoint, then what gives skill now, what opens soon, and the gray ones to collect. Off, it lists the recipes you don't know by skill.",
+        "The overview (click the minimap button) is its own window: each profession's next step on top with a Waypoint button, then its recipes as tiles you can search and filter. Off, it lists the recipes you don't know by skill.",
         function() return db.overviewSteps end,
         function(v) db.overviewSteps = v; if ns.Overview and ns.Overview.Refresh then ns.Overview.Refresh() end end), "overviewSteps")
     controls.openAll = Saves(Checkbox(panel, "Always show the full list",
@@ -1001,17 +1001,20 @@ ns.MemFrames("others", function()   -- the minimap button (issue #175, /omt mem)
     if registered and DBIcon and DBIcon.GetMinimapButton then return DBIcon:GetMinimapButton("OneMoreThing") end
 end)
 
+-- Paula, Jan 1 (issue #197): "If folks are navigating to One More Thing, let's give them the
+-- overview." One click, nothing to remember; right-click is the settings. (Its own function so the
+-- click-budget tests start where a player does, #212 and #219.)
+function ns.MinimapClick(button)
+    if button == "RightButton" then ns.OpenSettings() else ns.Overview.Toggle() end
+end
+
 local function BuildMinimap()
     if not (LDB and DBIcon) then return end
     local launcher = LDB:NewDataObject("OneMoreThing", {
         type = "launcher",
         label = "One More Thing",
         icon = ns.ICON,
-        OnClick = function(_, button)
-            -- Paula, Jan 1 (issue #197): "If folks are navigating to One More Thing, let's give them
-            -- the overview." One click, nothing to remember; the card is its first tile.
-            if button == "RightButton" then ns.OpenSettings() else ns.Overview.Toggle() end
-        end,
+        OnClick = function(_, button) ns.MinimapClick(button) end,
         OnTooltipShow = function(tip)
             tip:AddLine("One More Thing")
             tip:AddLine(T("Click: your overview"), 1, 1, 1)

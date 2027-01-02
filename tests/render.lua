@@ -637,6 +637,72 @@ local function PostingShots(ns, write)
     WShot("-open")
     f:Hide()
   end
+  -- The overview (issue #212, reworked Jan 2 on #222's patterns): its own window. Aeriis, as Paula
+  -- asked (Cooking 150 capped, Leatherworking 125, Skinning 120), each profession picked with its
+  -- chip as a player would; a tile hovered, its words; and the Characters section
+  if ns.Overview and ns.charKey then
+    local O, me = ns.Overview, ns.me
+    local was = { profs = me.profs, known = me.known, knownIDs = me.knownIDs, kp = me.knownProf, faction = me.faction,
+      level = me.level, name = me.name, steps = ns.db.overviewSteps, combat = InCombatLockdown, mine = ns.db.chars[ns.charKey] }
+    me.profs = { Cooking = { rank = 150, max = 150 }, Leatherworking = { rank = 125, max = 150 }, Skinning = { rank = 120, max = 150 } }
+    me.known, me.knownIDs, me.knownProf = {}, {}, { Leatherworking = true }
+    me.faction, me.level, me.name = "Alliance", 21, "Aeriis"
+    ns.db.chars[ns.charKey] = me
+    ns.db.overviewSteps = true
+    InCombatLockdown = function() return false end
+    if ns._ResetCollection then ns._ResetCollection() end
+    -- (the game names its maps; the fake one doesn't, so the pictures get the classic names)
+    local mapInfo = C_Map.GetMapInfo
+    local MAPS = { [1453] = "Stormwind City", [1455] = "Ironforge", [1457] = "Darnassus", [1429] = "Elwynn Forest", [1436] = "Westfall",
+      [1433] = "Redridge Mountains", [1431] = "Duskwood", [1437] = "Wetlands", [1426] = "Dun Morogh", [1432] = "Loch Modan",
+      [1438] = "Teldrassil", [1439] = "Darkshore", [1440] = "Ashenvale", [1434] = "Stranglethorn Vale", [1424] = "Hillsbrad Foothills",
+      [1413] = "The Barrens", [1444] = "Feralas", [1445] = "Dustwallow Marsh", [1446] = "Tanaris", [1443] = "Desolace",
+      [1441] = "Thousand Needles", [1442] = "Stonetalon Mountains", [1417] = "Arathi Highlands", [1418] = "Badlands",
+      [1427] = "Searing Gorge", [1428] = "Burning Steppes", [1435] = "Swamp of Sorrows", [1419] = "Blasted Lands",
+      [1425] = "The Hinterlands", [1422] = "Western Plaguelands", [1423] = "Eastern Plaguelands", [1448] = "Felwood",
+      [1449] = "Un'Goro Crater", [1447] = "Azshara", [1452] = "Winterspring", [1451] = "Silithus", [1416] = "Alterac Mountains" }
+    C_Map.GetMapInfo = function(id) return MAPS[id] and { mapID = id, name = MAPS[id] } or nil end
+    O._ForgetZones()
+    O.Open()
+    local f = O._Frame()
+    local function OShot(suffix, extra)
+      local d = R.Dump(f, extra)
+      d.name, d.key, d.whatsNew = "overview" .. suffix, "overview", true
+      d.caption = "Click the minimap button: your overview, in its own window. Each profession's next step on top, one click for a waypoint."
+      d.match = { "overview" }
+      for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = d.name .. ": " .. p end
+      for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = d.name .. ": " .. p end
+      shots[#shots + 1] = d
+      if write then Write("new-overview" .. suffix, d) end
+    end
+    local function Pick(prof)
+      for _, b in ipairs(O._StepTiles()) do if b:IsShown() and b.prof == prof then b:GetScript("OnClick")(b) end end
+    end
+    for _, prof in ipairs({ "Cooking", "Leatherworking", "Skinning" }) do
+      Pick(prof)
+      OShot(prof == "Cooking" and "" or "-" .. prof:lower())
+    end
+    -- a tile's words on hover: the skill it needs and its color, in words
+    Pick("Leatherworking")
+    local cell
+    for _, c in ipairs(O._StepRows()) do if c:IsShown() and c.mark:IsShown() and not cell then cell = c end end
+    if cell then
+      local lines = {}
+      for i, t in ipairs(cell.tip) do lines[#lines + 1] = { text = t, color = i == 1 and { 1, 1, 1 } or { 0.85, 0.85, 0.85 } } end
+      OShot("-leatherworking-hover", { hover = cell, tooltips = { { name = "GameTooltip", anchor = "ANCHOR_RIGHT", lines = lines } } })
+    else
+      problems[#problems + 1] = "overview: Leatherworking 125 has no tile that gives skill to hover"
+    end
+    for _, b in ipairs(O._Rail()) do if b:IsShown() and b.section == "chars" then b:GetScript("OnClick")(b) end end
+    OShot("-characters")
+    f:Hide()
+    me.profs, me.known, me.knownIDs, me.knownProf, me.faction = was.profs, was.known, was.knownIDs, was.kp, was.faction
+    me.level, me.name, ns.db.overviewSteps, InCombatLockdown = was.level, was.name, was.steps, was.combat
+    ns.db.chars[ns.charKey] = was.mine
+    C_Map.GetMapInfo = mapInfo
+    O._ForgetZones()
+    if ns._ResetCollection then ns._ResetCollection() end
+  end
   ns.HideAll()
   c:SetWidth(saved.w)
   ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
