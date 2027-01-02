@@ -27,6 +27,7 @@ read_globals = {
     "Auctionator",
     "BlizzMoveAPI",
     "CLOSE",
+    "CreateColor",
     "C_AddOns",
     "C_AuctionHouse",
     "C_Calendar",

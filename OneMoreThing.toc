@@ -27,6 +27,7 @@ Locales\frFR.lua
 
 Data.lua
 Core.lua
+Skin.lua
 Calm.lua
 Card.lua
 Gamepad.lua

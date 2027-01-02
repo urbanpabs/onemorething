@@ -35,6 +35,12 @@ RECORD = {
   SetBackdropBorderColor = function(s, r, g, b, a) rawset(s, "_bdBorder", { r, g, b, a or 1 }) end,
   SetNormalTexture = function(s, t) rawset(s, "_normal", t) end,
   SetAlpha = function(s, a) rawset(s, "_alpha", a) end,
+  -- the skin's tints (issue #223): a flat color, a gradient (ColorMixin colors) and ADD blend
+  SetVertexColor = function(s, r, g, b, a) rawset(s, "_vcolor", { r, g, b, a or 1 }); rawset(s, "_grad", nil) end,
+  SetGradient = function(s, orientation, min, max)
+    rawset(s, "_grad", { orientation = orientation, min = { min:GetRGBA() }, max = { max:GetRGBA() } }); rawset(s, "_vcolor", nil)
+  end,
+  SetBlendMode = function(s, mode) rawset(s, "_blend", mode) end,
 }
 -- Frames remember their template (UIPanelButtonTemplate, UIPanelCloseButton): they draw as the game's
 if CreateFrame and not R.wrapped then
@@ -97,8 +103,13 @@ function R.Dump(card, extra)
       if Visible(t, card) and (rawget(t, "_tex") or rawget(t, "_color")) then
         local rc = Rect(t)
         if rc and rc.r - rc.l > 0 and rc.t - rc.b > 0 then
-          regions[#regions + 1] = { kind = "texture", tex = rawget(t, "_tex"), color = Copy(rawget(t, "_color")),
+          local r = { kind = "texture", tex = rawget(t, "_tex"), color = Copy(rawget(t, "_color")),
             coord = Copy(rawget(t, "_coord")), alpha = Alpha(t, card), rect = Box(rc) }
+          -- (the skin's textures carry their tint, gradient and blend; others draw as before)
+          if tostring(r.tex or ""):find("Media\\Skin") then
+            r.vertex, r.gradient, r.blend = Copy(rawget(t, "_vcolor")), Copy(rawget(t, "_grad")), rawget(t, "_blend")
+          end
+          regions[#regions + 1] = r
         end
       end
     end
@@ -636,6 +647,67 @@ local function PostingShots(ns, write)
     f.more:GetScript("OnClick")(f.more)
     WShot("-open")
     f:Hide()
+  end
+  -- The skin (issue #223): a window in our own look, two cards on it, the second lit by its
+  -- glow as when you point at it. (A sample of the look; the welcome page, #224, is its first use.)
+  if ns.Skin then
+    local S, P = ns.Skin, ns.Skin.PALETTE
+    local effects = ns.db.effects
+    ns.db.effects = true
+    ns.db.cardStyle = "modern"; ns.RestyleAll()
+    local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    f:SetSize(420, 178); f:SetPoint("CENTER")
+    S.Window(f, 10)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 18, -16)
+    title:SetText("Our own look")
+    title:SetTextColor(P.accent[1], P.accent[2], P.accent[3])
+    local sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetText("Rounded, lighter at the top, with one gold accent.")
+    for i, words in ipairs({ { "Rounded panels", "Corners stay round at any size." },
+        { "A soft glow", "Where you point, with Effects on." } }) do
+      local c = CreateFrame("Frame", nil, f)
+      c:SetSize(183, 64)
+      c:SetPoint("TOPLEFT", 18 + (i - 1) * 201, -72)
+      S.Panel(c, 6, P.cardTop, P.cardBottom)
+      if i == 2 then S.Glow(c):SetShown(true) end
+      local h = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+      h:SetPoint("TOPLEFT", 12, -12); h:SetText(words[1]); h:SetTextColor(P.text[1], P.text[2], P.text[3])
+      local t = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      t:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -6); t:SetWidth(159); t:SetJustifyH("LEFT"); t:SetText(words[2])
+      t:SetTextColor(P.muted[1], P.muted[2], P.muted[3])
+    end
+    local d = R.Dump(f)
+    d.name, d.key, d.whatsNew = "skin", "skin", true
+    d.caption = "Our own look: rounded panels, lighter at the top, a gold accent, and a soft glow where you point."
+    d.match = { "Effects", "rounded" }
+    for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = "skin: " .. p end
+    for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = "skin: " .. p end
+    shots[#shots + 1] = d
+    if write then Write("new-skin", d) end
+    f:Hide()
+    ns.db.effects = effects
+  end
+  -- The welcome page (issue #224): the first-run tour, in the skin, as a new player sees it
+  if ns.ShowWelcome and ns._WelcomeFrame then
+    ns.db.cardStyle = "modern"; ns.RestyleAll()
+    -- (the version the game reads from the TOC; the harness has none, so "dev")
+    local version = ns.VERSION
+    local toc = io.open("OneMoreThing.toc")
+    if toc then ns.VERSION = toc:read("*a"):match("## Version: ([%d%.]+)") or version; toc:close() end
+    ns.ShowWelcome()
+    local f = ns._WelcomeFrame()
+    local d = R.Dump(f)
+    d.name, d.key, d.whatsNew = "welcome", "welcome", true
+    d.caption = "The welcome page: what One More Thing does, in eight cards. Once per account; /omt welcome shows it again."
+    d.match = { "Welcome page", "welcome" }
+    for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = "welcome: " .. p end
+    for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = "welcome: " .. p end
+    shots[#shots + 1] = d
+    if write then Write("new-welcome", d) end
+    f:Hide()
+    ns.VERSION = version
   end
   ns.HideAll()
   c:SetWidth(saved.w)

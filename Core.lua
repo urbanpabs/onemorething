@@ -57,6 +57,7 @@ local DEFAULTS = {
     zoneDrops = true,       -- ...anywhere in the zone, not only nearby (issue #68, Jenology)
     zoneCheck = true,       -- built-in spots only count in the zone the game says they're in (issue #78)
     cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
+    effects = true,         -- our windows rise and fade in, fade out, and glow where you point; never in a fight (issue #223)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     cardTabs = true,        -- the card: a banner, a tab per character and kind, one list at a time (issue #75)
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
@@ -1351,6 +1352,7 @@ function ns.ApplyStyle(frame, alpha)
         if frame.accent then frame.accent:Show() end
     end
     frame.omtStyle = db and db.cardStyle or "modern"
+    if frame.omtSkin and ns.Skin then ns.Skin.Restyle(frame) end   -- (a window in our skin, issue #223)
 end
 function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
 -- How wide the border ns.ApplyStyle draws is, in pixels on each side (issue #205: text inside a
@@ -3386,15 +3388,15 @@ local function OnEvent(self, event, arg1)
             C_Timer.After(8, function() ns.Guard("skill caps", ns.CapNudge) end)
             -- ask the game to load its calendar, for the Darkmoon Faire's dates
             if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
-            if not db.onboarded and ns.ShowWelcome then
-                C_Timer.After(3, ns.ShowWelcome)
+            if not db.tourSeen and ns.WelcomeAtLogin then
+                C_Timer.After(3, function() ns.Guard("welcome", ns.WelcomeAtLogin) end)   -- (the tour, once per account, #224)
             elseif not db.padNudged and ns.Gamepad and ns.ShowWelcome then
                 -- Playing with a controller and no button to reopen the card yet: say so, once
                 C_Timer.After(5, function()
                     if db.padNudged or not ns.Gamepad.InUse() or ns.Gamepad.CurrentKey() then return end
                     if InCombatLockdown and InCombatLockdown() then return end
                     db.padNudged = true
-                    ns.ShowWelcome()
+                    ns.ShowWelcome("setup")   -- (Getting set up, where the reopen button is)
                 end)
             end
         end
@@ -3710,7 +3712,7 @@ local function Command(msg)
         ns.Print("  /omt list - what I remember")
         ns.Print("  /omt unhide - bring back recipes you hid")
         ns.Print("  /omt demo - preview the card")
-        ns.Print("  /omt welcome - the getting-started window")
+        ns.Print("  /omt welcome - the welcome page again")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
         ns.Print("  /omt check - where the built-in data differs from what vendors and trainers showed you")
