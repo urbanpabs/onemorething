@@ -573,9 +573,13 @@ function O.RowIcon(r)
     return icon or r.icon or SOURCE_ICON[r.source]
 end
 
+-- One size and one inset for every waypoint pin on the right, the next step's and each row's, so
+-- they line up in one column: the next step's button is as wide as a row, and its border needs the inset
+local PIN_SIZE, PIN_INSET = 20, 8
+
 local function PinButton(parent)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(20, 20)
+    b:SetSize(PIN_SIZE, PIN_SIZE)
     b:SetNormalTexture(PIN)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b:SetScript("OnClick", function(self) if self.row then ns.Waypoint(self.row) end end)
@@ -646,7 +650,7 @@ local function StepRow(i)
     r.where:SetJustifyH("LEFT")
     r.where:SetWordWrap(false)
     r.way = PinButton(r)
-    r.way:SetPoint("RIGHT", 0, 0)
+    r.way:SetPoint("RIGHT", -PIN_INSET, 0)
     r:SetScript("OnEnter", Tip)
     r:SetScript("OnLeave", Untip)
     srows[i] = r
@@ -694,8 +698,8 @@ local function StepButton()
     b.where:SetJustifyH("LEFT")
     b.where:SetWordWrap(false)
     b.pin = b:CreateTexture(nil, "ARTWORK")
-    b.pin:SetSize(22, 22)
-    b.pin:SetPoint("RIGHT", -8, 0)
+    b.pin:SetSize(PIN_SIZE, PIN_SIZE)
+    b.pin:SetPoint("RIGHT", -PIN_INSET, 0)   -- the same spot as every row's pin below it (Paula, Jan 1: "not aligned")
     b.pin:SetTexture(PIN)
     b:SetScript("OnClick", function(self) if self.row then ns.Waypoint(self.row) end end)
     b:SetScript("OnEnter", Tip)
