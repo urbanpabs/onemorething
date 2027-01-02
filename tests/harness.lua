@@ -8897,7 +8897,11 @@ end
 -- the card (Available now when the skill is enough, else Coming soon), or hidden for a reason
 -- this sweep names from the data itself: more than the "coming soon" window ahead of your skill,
 -- or a master trainer who takes students only from a rank up. Hidden with no reason fails.
-do
+-- It takes minutes (over a million checks), so it runs nightly and before every release
+-- (OMT_FULL_SWEEP=1; Paula, Jan 2); every change runs the vendor sweep (ISSUE 203 SWEEP) instead.
+if not os.getenv("OMT_FULL_SWEEP") then
+  print("ISSUE 203 EVERY SOURCE SWEEP: skipped here (runs nightly and before each release; OMT_FULL_SWEEP=1 to run it)")
+else
   local db, S = ns.db, ns.SEED
   local t0 = os.clock()
   local saved = { ns.Professions, ns.me.knownProf, ns.me.known, ns.me.knownIDs, db.soonWindow, db.lowWindow, UnitLevel,
@@ -9154,7 +9158,7 @@ do
     MERCHANT, C_Item, C_TooltipInfo, TRAINER, GetTrainerServiceLevelReq, NPC_NAME, NPC_GUID, MAPID, ZONE, PX, PY, db.trainRanks = unpack(saved, 1, 35)
   assert(missCount == 0, "ISSUE 203: " .. missCount .. " recipes hidden with no reason, or in the wrong place:\n" .. table.concat(missLines, "\n")
     .. "\nTo pass: find why ns.Errands (Core.lua) drops or misplaces each; a real reason the data shows goes in this sweep's Expect")
-  assert(secs < 240, string.format("ISSUE 203: the sweep took %.0fs (budget 240s). To pass: fewer levels per recipe, or a faster ns.Errands", secs))
+  assert(secs < 600, string.format("ISSUE 203: the sweep took %.0fs (budget 600s, nightly). To pass: find what made ns.Errands slower (profile one state); never drop recipes, states or classes from the sweep", secs))
 end
 
 -- ISSUE 183: TEST THE IDEA BEFORE WE BUILD IT (Dec 31). Every feature or fix issue states a
@@ -9668,6 +9672,11 @@ do
   local stranger = { user = "someone", body = "go" }
   local paula = { user = "urbanpabs", body = "Go." }
   assert(R.MayMerge("medium", true, {}), "ISSUE 194: medium merges on green")
+  -- needs-paula holds every tier, medium included (Jan 2: the job merged #211 that way)
+  local held, heldWhy = R.MayMerge("medium", true, { job }, { "risk:medium", "needs-paula" })
+  assert(not held and heldWhy:find("needs-paula", 1, true), "ISSUE 194: a needs-paula label holds a medium merge")
+  assert(not R.MayMerge("low", true, {}, { "Needs-Paula" }), "ISSUE 194: and a low one, whatever its case")
+  assert(R.MayMerge("medium", true, { job, paula }, { "needs-paula" }), "ISSUE 194: Paula's own go releases it")
   assert(not R.MayMerge("medium", false, {}), "ISSUE 194: nothing merges on red")
   local ok, why = R.MayMerge("high", true, { job, footer, stranger })
   assert(not ok and why:find("needs-paula", 1, true), "ISSUE 194: high waits for Paula, labeled needs-paula: " .. tostring(why))

@@ -79,6 +79,8 @@ jobs:
       - name: Install Lua 5.1
         run: sudo apt-get update && sudo apt-get install -y lua5.1
       - name: Test suite
+        env:
+          OMT_FULL_SWEEP: "1"   # a release runs the full recipe sweep too (ISSUE 203)
         run: lua5.1 tests/harness.lua
       - name: Package and upload
         uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
