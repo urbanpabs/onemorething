@@ -17,7 +17,7 @@
 --   R.Tier(paths, diff)       -> "low" | "medium" | "high", and the reason
 --   R.Review(tier)            -> what the review needs: { checks, quick, lenses, paula }
 --   R.SignedOff(comments)     -> true when Paula herself (not a job) said go on the pull request
---   R.MayMerge(tier, checksGreen, comments) -> true, or false and why
+--   R.MayMerge(tier, checksGreen, comments, labels) -> true, or false and why (needs-paula holds any tier)
 -- From the shell:  lua tools/risk.lua [BASE]   (prints the label for the change from BASE, default origin/main)
 local R = {}
 
@@ -110,8 +110,15 @@ function R.SignedOff(comments)
   return false
 end
 
-function R.MayMerge(tier, checksGreen, comments)
+-- labels: the pull request's label names. A needs-paula label holds the merge at every tier, until
+-- Paula's own go (Jan 2: the hourly job merged #211, a medium change labeled needs-paula, on green)
+function R.MayMerge(tier, checksGreen, comments, labels)
   if not checksGreen then return false, "the test check isn't green" end
+  for _, l in ipairs(labels or {}) do
+    if tostring(l):lower() == "needs-paula" and not R.SignedOff(comments) then
+      return false, "it's labeled needs-paula: wait for Paula's own \"go\" on the pull request, whatever its tier"
+    end
+  end
   if R.Review(tier).paula and not R.SignedOff(comments) then
     return false, "risk:high needs Paula's sign-off: label it needs-paula and wait for her \"go\" on the pull request"
   end
