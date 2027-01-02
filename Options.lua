@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "uncollected", "lookVendor", "calmCount", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "overviewSteps", "uncollected", "lookVendor", "calmCount", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -284,6 +284,7 @@ local SHORT = {
     { "foodFor", "Buff food", "INV_Misc_Food_15" },
     { "liveFace", "Your face", "Achievement_Character_Human_Female" },
     { "rowMenu", "Row menu", "INV_Misc_Note_02" },
+    { "overviewSteps", "Overview: next steps", "INV_Misc_Map02" },
     { "uncollected", "Unlearned", "INV_Misc_Book_11" },
     { "lookVendor", "Transmog: vendor looks", "INV_Chest_Cloth_21" },
     { "calmCount", "Calm counts", "INV_Misc_PocketWatch_01" },
@@ -670,6 +671,11 @@ local function BuildPanel()
         "Right-click a row on the card for a short menu: a waypoint, a star, hide it, a link for the chat, its Wowhead link and the map. The row's buttons and clicks work as before.",
         function() return db.rowMenu end,
         function(v) db.rowMenu = v; if not v and ns.RowMenu then ns.RowMenu.Close() end; if ns.RefreshCard then ns.RefreshCard() end end), "rowMenu")
+    -- (issue #212) the overview leads each profession with what to do next
+    controls.overviewSteps = Saves(Checkbox(panel, "Overview: next step first",
+        "The overview (click the minimap button) leads each profession with its next step, one click for a waypoint, then what gives skill now, what opens soon, and the gray ones to collect. Off, it lists the recipes you don't know by skill.",
+        function() return db.overviewSteps end,
+        function(v) db.overviewSteps = v; if ns.Overview and ns.Overview.Refresh then ns.Overview.Refresh() end end), "overviewSteps")
     controls.openAll = Saves(Checkbox(panel, "Always show the full list",
         "The card opens on its whole list and scrolls with the mouse wheel. Drag its corner to make it taller or shorter.",
         function() return db.openAll end, function(v) db.openAll = v; if ns.RefreshCard then ns.RefreshCard() end end), "openAll")

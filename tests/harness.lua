@@ -9548,6 +9548,8 @@ do
   me.faction = "Alliance"
   saved.name = me.name
   me.name = me.name or "Aeriis"
+  -- (this test is about #197's list; #212's next steps have their own test below)
+  saved.steps, ns.db.overviewSteps = ns.db.overviewSteps, false
   ns._ResetCollection()
   -- 1. the summary: each profession with its bar numbers
   local sum = O.Summary(me)
@@ -9614,8 +9616,257 @@ do
   end
   me.profs, me.known, me.knownIDs, me.knownProf, me.faction, InCombatLockdown = saved.profs, saved.known, saved.knownIDs, saved.kp, saved.faction, saved.combat
   me.name = saved.name
+  ns.db.overviewSteps = saved.steps
   ns._ResetCollection()
   print("ISSUE 197 OVERVIEW PASSED")
+end
+
+-- ISSUE 212 (Paula, Jan 1, on the Overview, Aeriis, Cooking at 150: "we need to make this better for
+-- sure", then "let's make the visual context ui/ux to drive the user's behavior not walls of text.
+-- think icons, button clicks."). Each profession answers "what do I do next?": a next-step button
+-- (the rank or cap book, one click for a waypoint), then Gives skill now (the game's skill colors),
+-- Coming soon, Later and Collect (gray, folded). Tiles show skill of cap with a bar, header counts
+-- capped professions, the list says when there's more. Read the way a player sees it.
+do
+  local O = ns.Overview
+  local me, db = ns.me, ns.db
+  local saved = { profs = me.profs, known = me.known, knownIDs = me.knownIDs, kp = me.knownProf, faction = me.faction,
+                  level = me.level, name = me.name, combat = InCombatLockdown, way = ns.Waypoint, steps = db.overviewSteps }
+  me.profs = { Cooking = { rank = 150, max = 150 }, Leatherworking = { rank = 125, max = 150 }, Skinning = { rank = 120, max = 150 } }
+  me.known, me.knownIDs, me.knownProf = {}, {}, { Leatherworking = true }     -- the Cooking window never read
+  me.faction, me.level, me.name = "Alliance", 21, "Aeriis"
+  db.overviewSteps = true
+  ns._ResetCollection()
+  InCombatLockdown = function() return false end
+  local tip = FakeTooltip()
+  local function Hover(b) b._scripts.OnEnter(b) local t = tip.Text() b._scripts.OnLeave(b) return t end
+  local function TileFor(name)
+    for _, b in ipairs(O._StepTiles()) do if b:IsShown() and b.name:GetText() == name then return b end end
+    error("ISSUE 212: no tile for " .. name)
+  end
+  local function Fits(f, what)
+    local problems = FontMeasure.CardProblems(f)
+    assert(#problems == 0, "ISSUE 212: the overview fits (" .. what .. "):\n" .. table.concat(problems, "\n"))
+  end
+  -- every visible line on the right, as the player reads it, top to bottom, at one scroll position
+  local function Visible(f)
+    local out = {}
+    if f.next and f.next:IsShown() then out[#out + 1] = { kind = "next", text = f.next.name:GetText(), y = 0 } end
+    for _, h in ipairs(O._StepHeads()) do
+      if h:IsShown() then out[#out + 1] = { kind = "head", text = h.text:GetText(), key = h.key, y = h.top } end
+    end
+    for _, r in ipairs(O._StepRows()) do
+      if r:IsShown() then out[#out + 1] = { kind = "row", text = r.name:GetText(), row = r, y = r.top } end
+    end
+    table.sort(out, function(a, b) return a.y > b.y end)
+    return out
+  end
+  local function Wheel(f, d) f.right._scripts.OnMouseWheel(f.right, d) end
+  -- every name the list shows, folded sections opened, scrolled top to bottom
+  local function AllNames(f)
+    for _ = 1, 400 do Wheel(f, 1) end
+    local names, last = {}, nil
+    for _ = 1, 400 do
+      for _, l in ipairs(Visible(f)) do if l.kind == "row" then names[l.text] = true end end
+      local top = (Visible(f)[1] or {}).text
+      Wheel(f, -1)
+      local now = (Visible(f)[1] or {}).text
+      if now == top and last == top then break end
+      last = top
+    end
+    return names
+  end
+
+  assert(O.Open() == true, "ISSUE 212: opens")
+  local f = O._Frame()
+  -- 1. the header: who, and how many professions are capped, with its bar
+  assert(f.title:GetText() == "Aeriis · 1 of 3 professions capped", "ISSUE 212: the header counts capped professions: " .. f.title:GetText())
+  assert(f.stepBack:IsShown() and f.stepFill:IsShown(), "ISSUE 212: the header keeps its progress bar")
+  -- 2. the tiles: skill of cap, a bar, a next-step icon; the words on hover
+  local cooking, leather, skinning = TileFor("Cooking"), TileFor("Leatherworking"), TileFor("Skinning")
+  assert(cooking.skill:GetText() == "150 / 150" and cooking.barBack:IsShown() and cooking.barFill:IsShown(), "ISSUE 212: Cooking shows 150 / 150 with its bar")
+  assert(skinning.skill:GetText() == "120 / 150" and skinning.barBack:IsShown(), "ISSUE 212: a gathering profession shows its skill and cap")
+  assert(cooking.step:IsShown(), "ISSUE 212: Cooking's tile shows its next step's icon")
+  local ct = Hover(cooking)
+  assert(ct:find("Next: Expert Cookbook", 1, true), "ISSUE 212: Cooking's next step is the Expert Cookbook:\n" .. ct)
+  assert(ct:find("Open your Cooking window once to count its recipes.", 1, true) and not ct:find("(open it once)", 1, true),
+    "ISSUE 212: the tile says which window to open:\n" .. ct)
+  local st = Hover(skinning)
+  assert(st:find("skill 120 of 150", 1, true) and not st:find("recipes known", 1, true) and not st:find("window once", 1, true),
+    "ISSUE 212: a gathering profession's tile is about its skill, not a recipe count:\n" .. st)
+  local lt = Hover(leather)
+  assert(lt:find("of %d+ recipes known") or lt:find("recipes known", 1, true), "ISSUE 212: a read profession says how many recipes you know, on hover:\n" .. lt)
+  for _, b in ipairs(O._StepTiles()) do
+    if b:IsShown() then assert(not (b.skill:GetText() or ""):find(" of ", 1, true), "ISSUE 212: tiles show numbers, not 'x of y' words") end
+  end
+  Fits(f, "first open")
+  -- 3. Cooking at 150: the next step is a button, one click for a waypoint to the cookbook's vendor
+  cooking._scripts.OnClick(cooking)
+  assert(f.right.title:GetText() == "Cooking", "ISSUE 212: Cooking is open")
+  assert(f.next and f.next:IsShown() and f.next.name:GetText() == "Expert Cookbook", "ISSUE 212: Next step: Expert Cookbook")
+  assert(f.next.where:GetText():find("Shandrina", 1, true), "ISSUE 212: it says who sells it: " .. f.next.where:GetText())
+  local sent
+  ns.Waypoint = function(e) sent = e return true end
+  f.next._scripts.OnClick(f.next)
+  assert(sent and sent.who == "Shandrina" and sent.mapID and sent.x and sent.y, "ISSUE 212: one click sets the waypoint")
+  sent = nil
+  local vis = Visible(f)
+  assert(vis[1].kind == "next", "ISSUE 212: the next step comes first")
+  -- the sections in Paula's order; gray recipes are never drawn as giving skill, Collect starts folded
+  local order, rowsUnder, section = {}, {}, nil
+  for _, l in ipairs(vis) do
+    if l.kind == "head" then order[#order + 1] = l.key; section = l.key; rowsUnder[section] = 0
+    elseif l.kind == "row" and section then rowsUnder[section] = rowsUnder[section] + 1 end
+  end
+  local secs = O.Sections(me, "Cooking")
+  assert(#secs[4].rows > 0, "ISSUE 212: Cooking at 150 has gray recipes to collect")
+  for _, r in ipairs(secs[1].rows) do
+    assert(O.Color(r, 150) ~= "gray", "ISSUE 212: a gray recipe is not under Gives skill now: " .. r.name)
+  end
+  for _, r in ipairs(secs[4].rows) do assert(O.Color(r, 150) == "gray", "ISSUE 212: Collect is the gray ones: " .. r.name) end
+  -- on screen: each row under Gives skill now has its color mark, orange, then yellow, then green
+  local rank = { orange = 1, yellow = 2, green = 3 }
+  local prev, checked = 0, {}
+  for _ = 1, 50 do
+    local done = false
+    for _, l in ipairs(Visible(f)) do
+      if l.kind == "head" and l.key ~= "now" then done = true break end
+      if l.kind == "row" and not checked[l.text] then
+        checked[l.text] = true
+        local c = O.Color(l.row.way.row, 150)
+        assert(c ~= "gray", "ISSUE 212: a gray recipe is not drawn as giving skill: " .. l.text)
+        assert((rank[c] or 4) >= prev, "ISSUE 212: orange, then yellow, then green: " .. l.text)
+        prev = rank[c] or 4
+        if c then     -- (a recipe whose colors the data doesn't have shows no mark, and no color words)
+          assert(l.row.mark:IsShown(), "ISSUE 212: a row that gives skill shows its color: " .. l.text)
+          local words = Hover(l.row)
+          assert(words:find(c .. ": skill-up", 1, true), "ISSUE 212: the color is in the tooltip too (colorblind check): " .. words)
+        end
+      end
+    end
+    if done then break end
+    Wheel(f, -1)
+  end
+  for _ = 1, 400 do Wheel(f, 1) end
+  -- 4. the list says there's more, and stops saying it at the bottom
+  assert(f.more:IsShown() and f.more:GetText():match("^%d+ more$"), "ISSUE 212: the list shows there's more below")
+  for _ = 1, 400 do Wheel(f, -1) end
+  assert(not f.more:IsShown(), "ISSUE 212: at the bottom, no 'more'")
+  -- Collect is folded, with its count; a click opens it
+  local collectHead
+  for _, l in ipairs(Visible(f)) do if l.kind == "head" and l.key == "collect" then collectHead = l end end
+  assert(collectHead and collectHead.text == string.format("Collect  (%d)", #secs[4].rows), "ISSUE 212: Collect, folded, with its count")
+  local rowsAfter = false
+  for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.y < collectHead.y then rowsAfter = true end end
+  assert(not rowsAfter, "ISSUE 212: Collect starts folded")
+  for _, h in ipairs(O._StepHeads()) do if h:IsShown() and h.key == "collect" then h._scripts.OnClick(h) end end
+  local grayName = secs[4].rows[#secs[4].rows].name
+  local found = false
+  for _ = 1, 400 do
+    for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.text == grayName then found = true end end
+    if found then break end
+    Wheel(f, -1)
+  end
+  assert(found, "ISSUE 212: opened, Collect shows its gray recipes: " .. grayName)
+  Fits(f, "Cooking, Collect open")
+  -- scrolling and folding reuse what was built, they don't walk the data again (#175)
+  local calls, real = 0, O.Recipes
+  O.Recipes = function(...) calls = calls + 1 return real(...) end
+  for _ = 1, 20 do Wheel(f, 1) end
+  for _, h in ipairs(O._StepHeads()) do if h:IsShown() then h._scripts.OnClick(h) h._scripts.OnClick(h) break end end
+  O.Recipes = real
+  assert(calls == 0, "ISSUE 212: scrolling and folding don't rebuild the list: " .. calls)
+  if Render and Render.dir then
+    for _ = 1, 400 do Wheel(f, 1) end
+    local d = Render.Dump(f); d.name = "overview-212-cooking"
+    local fh = assert(io.open(Render.dir .. "/overview-212-cooking.json", "w")); fh:write(Render.Json(d)); fh:close()
+  end
+  -- 5. Leatherworking 125: Expert from a trainer, the pin on every row
+  leather._scripts.OnClick(leather)
+  assert(f.next:IsShown() and f.next.name:GetText():find("Leatherworking", 1, true) and f.next.pin:IsShown(),
+    "ISSUE 212: Leatherworking at 125: its next rank is the next step: " .. tostring(f.next.name:GetText()))
+  local anyRow
+  for _, l in ipairs(Visible(f)) do if l.kind == "row" then anyRow = l.row end end
+  assert(anyRow and anyRow.icon:IsShown() and anyRow.src:IsShown(), "ISSUE 212: each row leads with an icon and shows its source as one")
+  if anyRow.way:IsShown() then
+    anyRow.way._scripts.OnClick(anyRow.way)
+    assert(sent and sent.name == anyRow.name:GetText(), "ISSUE 212: a row's pin sets its waypoint")
+    assert(Hover(anyRow.way):find("Waypoint", 1, true), "ISSUE 212: the pin says what it does")
+  end
+  Fits(f, "Leatherworking")
+  if Render and Render.dir then
+    local d = Render.Dump(f); d.name = "overview-212-leatherworking"
+    local fh = assert(io.open(Render.dir .. "/overview-212-leatherworking.json", "w")); fh:write(Render.Json(d)); fh:close()
+  end
+  -- 6. Skinning, a gathering profession: its next rank, with the skill it asks
+  skinning._scripts.OnClick(skinning)
+  assert(f.next:IsShown() and f.next.name:GetText():find("Skinning", 1, true) and f.next.where:GetText():find("needs 125", 1, true),
+    "ISSUE 212: Skinning 120: next is its next rank, needs 125: " .. tostring(f.next.name:GetText()) .. " / " .. tostring(f.next.where:GetText()))
+  Fits(f, "Skinning")
+  if Render and Render.dir then
+    local d = Render.Dump(f); d.name = "overview-212-skinning"
+    local fh = assert(io.open(Render.dir .. "/overview-212-skinning.json", "w")); fh:write(Render.Json(d)); fh:close()
+  end
+  -- 7. add, never take away: every recipe today's list shows is still reachable, for each profession
+  me.knownProf = { Leatherworking = true, Cooking = true }
+  for _, prof in ipairs({ "Cooking", "Leatherworking" }) do
+    O.Open()
+    local t = TileFor(prof); t._scripts.OnClick(t)
+    local nextName = f.next and f.next:IsShown() and f.next.name:GetText()
+    for _, h in ipairs(O._StepHeads()) do if h:IsShown() and h.isFolded then h._scripts.OnClick(h) end end
+    for _ = 1, 3 do    -- (heads below the first screen, opened as the list scrolls to them)
+      for _ = 1, 400 do
+        for _, h in ipairs(O._StepHeads()) do if h:IsShown() and h.isFolded then h._scripts.OnClick(h) end end
+        Wheel(f, -1)
+      end
+    end
+    local seen = AllNames(f)
+    local total = 0
+    for _, g in ipairs(O.Groups(me, prof)) do
+      for _, r in ipairs(g.rows) do
+        total = total + 1
+        assert(seen[r.name] or r.name == nextName, "ISSUE 212: " .. prof .. ": today's row " .. r.name .. " is still reachable")
+      end
+    end
+    assert(total > 0, "ISSUE 212: " .. prof .. " has rows to check")
+  end
+  -- 8. guards: no professions, an alt, a profession at the top cap, no data
+  local alt = { name = "Nobody", faction = "Horde", profs = { Tailoring = { rank = 300, max = 300 } } }
+  assert(O.RankUp(alt, "Tailoring") == nil, "ISSUE 212: at 300 there's no next rank")
+  local bare = O.Sections({}, "Cooking").step
+  assert(O.RankUp({ profs = {} }, "Cooking") == nil and not (bare and bare.kind ~= "recipe"),
+    "ISSUE 212: a character without the profession gets no rank step, and no error")
+  local seed = ns.SEED; ns.SEED = nil
+  local ok = pcall(O.Sections, me, "Cooking")
+  ns.SEED = seed
+  assert(ok, "ISSUE 212: no data, no error")
+  local capped, n = O.Capped({})
+  assert(capped == 0 and n == 0, "ISSUE 212: no professions, nothing capped")
+  -- 9. off: the overview is #197's, exactly
+  db.overviewSteps = false
+  O.Open()
+  assert(f.title:GetText() == "Aeriis: overview", "ISSUE 212: off, the old title: " .. f.title:GetText())
+  for _, b in ipairs(O._StepTiles()) do assert(not b:IsShown(), "ISSUE 212: off, no next-step tiles") end
+  assert(not (f.next and f.next:IsShown()) and not f.more:IsShown() and not f.stepBack:IsShown(), "ISSUE 212: off, no next-step button, 'more' or new bar")
+  assert(O._Heads()[1]:IsShown() and O._Heads()[1]:GetText():find(ns.T("Good for your skill"), 1, true), "ISSUE 212: off, #197's groups")
+  -- and the setting redraws an open overview at once
+  db.overviewSteps = true
+  O.Refresh()
+  assert(f.title:GetText():find("professions capped", 1, true), "ISSUE 212: turned back on, the open overview redraws")
+  f.close._scripts.OnClick(f.close)
+  -- 10. every word, in every language
+  local fh = assert(io.open(ROOT .. "Overview.lua")); local src = fh:read("*a"); fh:close()
+  for text in src:gmatch('T%("([^"]+)"%)') do
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do assert(ns.Locale.strings[code][text], "ISSUE 212: " .. code .. " has \"" .. text .. "\"") end
+  end
+  for _, w in ipairs({ "orange: skill-up", "yellow: skill-up", "green: skill-up", "gray: no skill-up" }) do
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do assert(ns.Locale.strings[code][w], "ISSUE 212: " .. code .. " has " .. w) end
+  end
+  tip.Restore()
+  ns.Waypoint, InCombatLockdown, db.overviewSteps = saved.way, saved.combat, saved.steps
+  me.profs, me.known, me.knownIDs, me.knownProf, me.faction, me.level, me.name = saved.profs, saved.known, saved.knownIDs, saved.kp, saved.faction, saved.level, saved.name
+  ns._ResetCollection()
+  print("ISSUE 212 OVERVIEW NEXT STEPS PASSED")
 end
 
 -- ISSUE 203 (Paula, Jan 1: "filet of frenzy doesn't show", at Laird in Darkshore, Aeriis at Cooking

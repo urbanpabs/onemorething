@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Next steps** [icon: Interface\Icons\INV_Misc_Map02]: Your overview leads each profession with its next step, one click for a waypoint, then what gives skill now. (thanks, Paula)
+
 ## v0.10.37
 
 - **Your overview** [icon: Interface\Icons\INV_Misc_Map02]: Click the minimap button to see every profession's progress, and where to learn what's next. (thanks, Paula)
