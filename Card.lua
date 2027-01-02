@@ -505,11 +505,6 @@ local function GetRow(index)
         -- The row's own lines, below the game's tooltip for the recipe
         local function RowLines(tt)
             if self.subFull then tt:AddLine(self.subFull, 0.8, 0.8, 0.8, true) end
-            -- icons on (issue #214): the skill color in words too, for every reader
-            if self.ringKey then
-                local _, hex, label = ns.SkillColor(e)
-                tt:AddLine(string.format("|cff%s%s|r (%s)", hex or "ffffff", label or "", self.ringKey), 0.8, 0.8, 0.8)
-            end
             if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
             if e.newChar then
                 tt:AddLine("For a character you haven't made yet (" .. (e.prof or "") .. ").", 0.5, 0.75, 1, true)
@@ -559,19 +554,21 @@ local function GetRow(index)
                     tt:AddLine(string.format("%s can learn it (%s %d).", alt.name, e.prof or "", alt.rank or 0), 0.5, 0.75, 1, true)
                 end
             end
-            local key, hex = ns.SkillColor(e)
+            local key, hex, label = ns.SkillColor(e)
+            -- icons on (issue #214): the ring's words, said once with its color ("Green, skill-up")
+            local said = self.ringKey and (", " .. label) or ""
             if key and e.learnAt then
                 -- bought ahead (issue #154): when they can learn it, and its color then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
                 local who = e.alts and e.alts[1] and e.alts[1].name or e.forAlt or ""
-                tt:AddLine(string.format("%s can learn it at %s %d (has %d), |cff%s%s|r once learned.  Orange until %d, yellow until %d, green until %d.",
-                    who, e.prof or "", e.learnAt, e.rank or 0, hex, key, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+                tt:AddLine(string.format("%s can learn it at %s %d (has %d), |cff%s%s%s|r once learned.  Orange until %d, yellow until %d, green until %d.",
+                    who, e.prof or "", e.learnAt, e.rank or 0, hex, key, said, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
             elseif key then
                 local mid = math.floor((e.yellowAt + e.grayAt) / 2)
                 -- an alt's row: whose skill it is (the picture review, issue #155)
                 local alt = e.forAlt and not e.newChar and not e.sale and e.alts and e.alts[1] and e.alts[1].name
-                tt:AddLine(string.format("|cff%s%s|r at %s skill (%d).  Orange until %d, yellow until %d, green until %d.",
-                    hex, key:gsub("^%l", string.upper), alt and (alt .. "'s") or "your", e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
+                tt:AddLine(string.format("|cff%s%s%s|r at %s skill (%d).  Orange until %d, yellow until %d, green until %d.",
+                    hex, (key:gsub("^%l", string.upper)), said, alt and (alt .. "'s") or "your", e.rank or 0, e.yellowAt, mid, e.grayAt), 0.8, 0.8, 0.8, true)
             end
             if e.cost and not e.exactPrice then
                 tt:AddLine("~ list price from the game files; this vendor may charge less.", 0.9, 0.7, 0.3, true)
@@ -630,8 +627,9 @@ local function GetRow(index)
         self.omtLines = nil; HideMakes(); GameTooltip_Hide()
         if self.HideButtons then self:HideButtons() end
     end)
-    -- icons on (issue #214): hide and an unstarred star show while the row is pointed at (or in
-    -- the controller's focus); the row menu has both too. Off, they always show, as before.
+    -- icons on (issue #214): hide and an unstarred star show while the row is pointed at, or has
+    -- the controller's focus (the game's Gamepad UI runs the same OnEnter and OnLeave); the row
+    -- menu has both too. Off, they always show, as before.
     function row.ShowButtons(self)
         self.hide:Show()
         self.pin:Show()
@@ -847,22 +845,45 @@ ns.NEW_LOOK = NEW_LOOK
 -- from, a dungeon and a new look show as small icons in place of their words. The words are
 -- never lost: with icons on, the row's tooltip always carries the words line as it reads with
 -- icons off. Off (setting rowIcons, Interface), the row reads exactly as before.
-local function InlineIcon(path, crop)
-    if crop then return "|T" .. path .. ":14:14:0:0:64:64:5:59:5:59|t" end
-    return "|T" .. path .. ":14:14|t"
-end
-ns.ROW_ICON = {
-    vendor = InlineIcon("Interface\\GossipFrame\\VendorGossipIcon"),
-    trainer = InlineIcon("Interface\\GossipFrame\\TrainerGossipIcon"),
-    quest = InlineIcon("Interface\\GossipFrame\\AvailableQuestIcon"),
-    drop = InlineIcon("Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", true),
-    dungeon = InlineIcon("Interface\\Icons\\Achievement_Dungeon_GloryoftheHERO", true),
-    look = InlineIcon("Interface\\Icons\\INV_Misc_Eye_01", true),
+local ROW_ICON_PATH = {
+    vendor = { "Interface\\GossipFrame\\VendorGossipIcon" },
+    trainer = { "Interface\\GossipFrame\\TrainerGossipIcon" },
+    quest = { "Interface\\GossipFrame\\AvailableQuestIcon" },
+    drop = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", true },
+    dungeon = { "Interface\\Icons\\Achievement_Dungeon_GloryoftheHERO", true },
+    look = { "Interface\\Icons\\INV_Misc_Eye_01", true },
 }
+ns.ROW_ICON = {}
+for key, p in pairs(ROW_ICON_PATH) do
+    ns.ROW_ICON[key] = p[2] and ("|T" .. p[1] .. ":14:14:0:0:64:64:5:59:5:59|t") or ("|T" .. p[1] .. ":14:14|t")
+end
 function ns.RowIcons() return (ns.db and ns.db.rowIcons) and true or false end
--- the source icon for a row's kind: trainer, drop, quest, else vendor
-local function SourceIcon(e)
-    return ns.ROW_ICON[e.kind == "trainer" and "trainer" or e.kind == "drop" and "drop" or e.kind == "quest" and "quest" or "vendor"]
+-- Can the game draw this icon? Asked once per icon (GetFileIDFromPath, guarded). A client that
+-- can't say draws it; one that says the file isn't there, or errors, gets the words instead, so
+-- a missing icon never leaves an empty gap between the dots.
+local iconDraws = {}
+ns.MemCache("row icons", function() return iconDraws end)
+function ns.ForgetRowIcons() iconDraws = {} end
+local function Cue(key)
+    local ok = iconDraws[key]
+    if ok == nil then
+        local fn = _G.GetFileIDFromPath
+        ok = true
+        if type(fn) == "function" then
+            local fine, id = pcall(fn, ROW_ICON_PATH[key][1])
+            ok = fine and type(id) == "number" and id > 0 or false
+        end
+        iconDraws[key] = ok
+    end
+    return ok and ns.ROW_ICON[key] or nil
+end
+local SOURCE_WORD = { trainer = "trainer", drop = "mob", quest = "quest", vendor = "vendor" }
+-- who has it, after its source's icon; with no icon, who then the source's word, as before
+local function SourceCue(e)
+    local key = e.kind == "trainer" and "trainer" or e.kind == "drop" and "drop" or e.kind == "quest" and "quest" or "vendor"
+    local icon = Cue(key)
+    if icon then return icon .. " " .. (e.who or "?") end
+    return (e.who or "?") .. "  ·  " .. SOURCE_WORD[key]
 end
 -- a drop's chance as a number ("5%"), or nil when the game's data doesn't know it yet
 local function DropPercent(e)
@@ -969,13 +990,15 @@ local function SubLine(e, icons)
         end
         -- the data isn't sure it sells: say so, and don't promise (issue #33)
         local parts = { why and ("|cffffb347" .. why .. "|r")
-            or (icons and (ns.ROW_ICON.vendor .. " |cff80c0ff" .. (e.who or "a vendor") .. "|r"))
+            or (icons and Cue("vendor") and (Cue("vendor") .. " |cff80c0ff" .. (e.who or "a vendor") .. "|r"))
             or ("|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r") }
         -- nobody of yours has sold one yet: one, never more (issue #73)
         if e.tryOne and not why then parts[#parts + 1] = "|cffffb347try one first|r" end
-        if e.margin and ns.Money and not why then parts[#parts + 1] = "|cff80ff80make " .. ns.MarginText(e) .. " on the AH|r" end
+        if e.margin and ns.Money and not why then
+            parts[#parts + 1] = icons and ("|cff80ff80+" .. ns.MarginText(e) .. " AH|r") or ("|cff80ff80make " .. ns.MarginText(e) .. " on the AH|r")
+        end
         if e.cost then parts[#parts + 1] = (icons and "" or "costs ") .. (e.exactPrice and "" or "~") .. e.cost end
-        if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = icons and ns.ROW_ICON.look or NEW_LOOK end
+        if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = icons and Cue("look") or NEW_LOOK end
         if e.limited then parts[#parts + 1] = "limited" end
         return table.concat(parts, "  ·  ")
     end
@@ -988,7 +1011,7 @@ local function SubLine(e, icons)
         if e.needsLevel then parts[#parts + 1] = string.format("|cffffb347needs level %d|r", e.needsLevel) end
         if e.needSkill then parts[#parts + 1] = string.format("|cffffb347needs %s %d|r", prof, e.needSkill) end
         if icons then
-            parts[#parts + 1] = SourceIcon(e) .. " " .. (e.who or "?")
+            parts[#parts + 1] = SourceCue(e)
         else
             parts[#parts + 1] = e.who or "?"
             parts[#parts + 1] = e.kind == "trainer" and "trainer" or "vendor"
@@ -1008,10 +1031,12 @@ local function SubLine(e, icons)
     -- icons (issue #214): the source's icon before who has it, the dungeon's icon before its name,
     -- a distance in yards, a quest by its name; the words are in the row's tooltip
     if icons then
-        parts = { SourceIcon(e) .. " " .. (e.who or "?") }
-        if e.dungeon then parts[#parts + 1] = ns.ROW_ICON.dungeon .. " |cff80c0ff" .. e.dungeon .. "|r" end
+        parts = { SourceCue(e) }
+        if e.dungeon then
+            parts[#parts + 1] = Cue("dungeon") and (Cue("dungeon") .. " |cff80c0ff" .. e.dungeon .. "|r") or ("|cff80c0ffin " .. e.dungeon .. "|r")
+        end
         if e.zoneDrop and e.yards then parts[#parts + 1] = "|cff80c0ff" .. e.yards .. " yd|r" end
-        if e.quest then parts[#parts + 1] = "|cff80c0ff" .. e.quest .. ((e.questLevel or 0) > 0 and (" (" .. e.questLevel .. ")") or "") .. "|r" end
+        if e.quest then parts[#parts + 1] = "|cff80c0ff" .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
     end
     -- what it costs first: it's the fact you act on here, and an auction note after it may be cut
     -- short with "…" (Paula, Dec 20: Filet of Redgill showed "listed at about 2g 40s, no sal…"
@@ -1026,7 +1051,7 @@ local function SubLine(e, icons)
     -- what it makes has a look you haven't collected (issue #123): a note, never a new row;
     -- and when it asks a higher level to wear, the level (issue #160)
     if ns.Looks and ns.Looks.RowIsNew(e) then
-        parts[#parts + 1] = icons and ns.ROW_ICON.look or NEW_LOOK
+        parts[#parts + 1] = icons and Cue("look") or NEW_LOOK
         local wear = ns.WearLevel(e)
         -- learning it already waits on that level or more: said once, there (the picture review)
         if wear and e.levelAhead and wear <= e.levelAhead then wear = nil end
@@ -2229,8 +2254,24 @@ function Layout()  -- (the local declared at the top)
             end
             local sub = SubLine(e, icons)
             local words = icons and SubLine(e) or sub
+            local subRoom = rowWidth - NAME_LEFT - SUB_RIGHT
+            local cut = ns.FitText(row.sub, sub, subRoom)
+            -- icons on: notes go to the tooltip, last first, before anything is cut short (#214)
+            if icons and cut then
+                local parts, from = {}, 1
+                while true do
+                    local at = sub:find("  ·  ", from, true)
+                    parts[#parts + 1] = sub:sub(from, (at or 0) - 1)
+                    if not at then break end
+                    from = at + #"  ·  "
+                end
+                while cut and #parts > 1 do
+                    parts[#parts] = nil
+                    cut = ns.FitText(row.sub, table.concat(parts, "  ·  "), subRoom)
+                end
+            end
             -- (icons on: the tooltip always has the words, issue #214; off: only when it's cut short)
-            row.subFull = (ns.FitText(row.sub, sub, rowWidth - NAME_LEFT - SUB_RIGHT) or icons) and words or nil
+            row.subFull = (cut or icons) and words or nil
             row:SetAlpha((e.mailed or e.later) and 0.55 or ((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7))
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
             local starred = e.pinned

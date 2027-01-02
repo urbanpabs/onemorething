@@ -4410,6 +4410,7 @@ function RowSweep(S)
   local RestoreLooks = FakeLooks(looks, {})
   local SOURCE = { trainer = "Taught by ", vendor = "Sold by ", drop = "Dropped by ", quest = "Quest: " }
   local problems, rowsSeen, entries, beside, books = {}, 0, 0, 0, 0
+  local iconRows = 0
   local function Problem(s) if #problems < 25 then problems[#problems + 1] = s end end
   local function Try(kind, npc, name, faction, spot, want)
     UnitFactionGroup = function() return faction == "H" and "Horde" or "Alliance" end
@@ -4498,6 +4499,24 @@ function RowSweep(S)
           tt.Restore(); mt.Restore()
         end
       end
+      -- row icons (issue #214), on the narrowest and the widest card: every line fits, and a row
+      -- line is cut only when who has it, alone, is too long (its notes go to the tooltip first)
+      local c, wasW, wasIcons = ns._CardFrame(), ns._CardFrame()._w, ns.db.rowIcons
+      ns.db.rowIcons = true
+      for _, width in ipairs({ 380, 720 }) do
+        c:SetWidth(width)
+        ns.RefreshCardList()
+        for _, p in ipairs(FontMeasure.CardProblems(c)) do Problem(name .. ", icons, " .. width .. ": " .. p) end
+        for _, r in ipairs(ns._Rows()) do
+          local sub = r.sub:GetText() or ""
+          iconRows = iconRows + 1
+          if sub:find("…", 1, true) and sub:find("  ·  ", 1, true) then
+            Problem(name .. ", icons, " .. width .. ": " .. tostring(r.errand and r.errand.recipe) .. " cut with notes left: " .. sub)
+          end
+        end
+      end
+      ns.db.rowIcons = wasIcons
+      c:SetWidth(wasW)
     end
   end
   local function Spot(spots) return spots and spots[1] end
@@ -4592,7 +4611,8 @@ do
   assert(books >= 5, "the every-row sweep tries each book that raises a cap: " .. books)
   assert(#problems == 0, #problems .. "+ rows break the row contract:\n" .. table.concat(problems, "\n"))
   assert(beside > 1000, "trainer rows show what they make beside them: " .. beside)
-  print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered, " .. beside .. " with what they make beside them")
+  print("EVERY-ROW SWEEP PASSED: " .. entries .. " data rows, " .. rowsSeen .. " card rows hovered, " .. beside .. " with what they make beside them, "
+    .. iconRows .. " with icons at 380 and 720")
 end
 
 -- Property tests (issue #144): thousands of seeded made-up characters, and the card's rules for each
@@ -7708,6 +7728,7 @@ do
   Add("no chance", function() return { H.R({ kind = "drop", itemID = 6391, who = "A Mob", cost = "drop chance not known yet", exactPrice = true }) } end)
   Add("dungeon", function() return { H.R({ kind = "drop", itemID = 6391, who = "Bazil Thredd", dungeon = "The Stockade", cost = "12% drop", exactPrice = true }) } end)
   Add("zone drop", function() return { H.R({ kind = "drop", itemID = 6391, who = "A Far Mob", zoneDrop = true, yards = 550, cost = "3% drop", exactPrice = true }) } end)
+  Add("quest level", function() return { H.R({ kind = "quest", itemID = 2700, quest = "Westfall Stew", questLevel = 9, who = "Salma Saldean" }) } end)
   Add("priced", function() return { H.R({ itemID = 2697, cost = "1g 20s", exactPrice = true }) } end)
   Add("new look", function() return { H.R({ itemID = 2697, demoNewLook = true }) } end)
   for _, color in ipairs({ { "orange", 80 }, { "yellow", 105 }, { "green", 125 }, { "gray", 150 } }) do
@@ -7765,7 +7786,15 @@ do
       -- nothing lost: the words line and the skill color in words, in the tooltip
       local tip = Plain(Tip(row))
       assert(tip:find(Plain(words), 1, true), where .. ": the tooltip has the words:\n" .. Plain(words) .. "\n---\n" .. tip)
-      if key0 then assert(tip:find(label .. " (" .. key0 .. ")", 1, true), where .. ": the skill color in words: " .. tip) end
+      if key0 then
+        -- said once, with its color: "Green, skill-up at your skill (125)" (the review: not twice)
+        local color = key0:gsub("^%l", string.upper)
+        assert(tip:find(color .. ", " .. label, 1, true), where .. ": the skill color in words: " .. tip)
+        local n = 0
+        for _ in tip:gmatch("skill%-up") do n = n + 1 end
+        assert(n == 1, where .. ": the skill color said once, not " .. n .. " times: " .. tip)
+      end
+      if key == "quest level" then assert(Plain(sub):find("level 9", 1, true), where .. ": the quest's level, as a level: " .. Plain(sub)) end
       -- hide on hover (and in the row menu); an unstarred star too; a starred one always shows
       row = ns._Rows()[1]
       assert(not row.hide:IsShown() and not row.pin:IsShown(), where .. ": hide and the star wait for the pointer")
@@ -7789,9 +7818,29 @@ do
       -- (a line the words already ran past may still be cut: the tooltip has all of it)
       local cut = (row.sub:GetText() or ""):find("…", 1, true)
       assert(not cut or wordsCut, where .. ": icons never cut a line the words didn't: " .. tostring(row.sub:GetText()))
+      -- and notes go to the tooltip before anything is cut: a cut line is who has it, alone
+      assert(not cut or not (row.sub:GetText() or ""):find("  ·  ", 1, true), where .. ": notes go to the tooltip before a cut: " .. tostring(row.sub:GetText()))
       if not wordsCut then nowFits = nowFits + 1 end
       checked = checked + 1
     end
+  end
+  -- an icon the game can't draw: its words, as before, and no empty gap between the dots
+  do
+    local savedFile = _G.GetFileIDFromPath
+    _G.GetFileIDFromPath = function(path) if path:find("HumanSkull", 1, true) then return nil end return 1 end
+    ns.ForgetRowIcons()
+    ns.db.rowIcons = true
+    local row = H.Show(KINDS["chance"]())
+    local sub = row.sub:GetText() or ""
+    assert(not sub:find("HumanSkull", 1, true) and Plain(sub):find("A Mob  ·  mob", 1, true), "no drop icon: who, then mob: " .. sub)
+    assert(not Plain(sub):find("·%s*·"), "no empty gap between the dots: " .. Plain(sub))
+    _G.GetFileIDFromPath = function() error("no") end
+    ns.ForgetRowIcons()
+    row = H.Show(KINDS["dungeon"]())
+    sub = row.sub:GetText() or ""
+    assert(not sub:find("|T", 1, true) and Plain(sub):find("in The Stockade", 1, true), "the check errors: the words: " .. sub)
+    _G.GetFileIDFromPath = savedFile
+    ns.ForgetRowIcons()
   end
   -- the heading's bar: there with icons on, restyled, saying the same count
   ns.db.rowIcons = false

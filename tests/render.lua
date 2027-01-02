@@ -534,7 +534,7 @@ local function Posting(ns)
         Vendor(66, 6325, { rank = 125 }),
         Quest(38, { rank = 140, demoCollection = { 44, 118 } }),
         Drop(644, 252780, { rank = 90, cost = "12% drop", exactPrice = true, demoCollection = { 23, 134 } }),
-        Drop(2375, 6391, { rank = 100, cost = "drop chance not known yet", exactPrice = true }),
+        Drop(2375, 6391, { rank = 95, cost = "drop chance not known yet", exactPrice = true, demoCollection = { 31, 118 } }),
         Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
           forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bags", mailLearn = true,
           itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
@@ -551,7 +551,7 @@ local function Posting(ns)
         Vendor(66, 6325, { rank = 125 }),
         Quest(38, { rank = 140, demoCollection = { 44, 118 } }),
         Drop(644, 252780, { rank = 90, cost = "12% drop", exactPrice = true, demoCollection = { 23, 134 } }),
-        Drop(2375, 6391, { rank = 100, cost = "drop chance not known yet", exactPrice = true }),
+        Drop(2375, 6391, { rank = 95, cost = "drop chance not known yet", exactPrice = true, demoCollection = { 31, 118 } }),
         Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
           forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bags", mailLearn = true,
           itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
@@ -714,6 +714,13 @@ function R.Test(ns)
     assert(said:find(w, 1, true), "the row menu's picture has " .. w .. ": " .. said)
   end
   assert(byName["tooltips"].tooltips[1].lines[2].text:find("Reagents", 1, true), "reagents on the recipe's tooltip")
+  -- row icons (issue #214, the review): on the wide and the narrow card, no row's line is cut
+  for _, key in ipairs({ "row-icons", "row-icons-narrow" }) do
+    local d = assert(byName[key], "the " .. key .. " state")
+    for _, r in ipairs(d.regions) do
+      assert(not (r.kind == "text" and r.text:find("…", 1, true)), key .. ": nothing cut short: " .. tostring(r.text))
+    end
+  end
   assert(byName["compact-compact"] and byName["compact-compact-open"] and byName["compact"].style == "forever", "compact next to full, Forever style")
   -- What's new (issue #166): its title, then more of it once the earlier updates are open
   -- what a player reads, not how many text regions draw it (issue #182)
