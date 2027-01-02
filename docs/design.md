@@ -2,6 +2,8 @@
 
 Paula, Jan 2, issue #222, with a screenshot of Books on map Forever v3.0.3: "this addon is spectacular from a user experience we should aspire! i'm not asking for you to copy code but the user experience here is what we need to incorporate -- love how the data is presented; clean, simple interface. It's 'crisp'."
 
+The v1 build spec that applies these is `docs/design-v1.md` (approved Jan 2).
+
 These are patterns, not code. Books on map Forever's code and textures have no license: learn the technique, write our own, copy nothing (AGENTS.md Rules; `docs/principles.md` on other addons).
 
 ## The eight patterns
