@@ -5,6 +5,7 @@
 Interface\AddOns\OneMoreThing\Media\Icon
 Interface\Icons\Ability_DualWield
 Interface\Icons\Achievement_Character_Human_Female
+Interface\Icons\Achievement_Dungeon_GloryoftheHERO
 Interface\Icons\Achievement_GarrisonFollower_LevelUp
 Interface\Icons\INV_Chest_Cloth_17
 Interface\Icons\INV_Chest_Cloth_21
@@ -16,12 +17,14 @@ Interface\Icons\INV_Misc_Bag_10
 Interface\Icons\INV_Misc_Bag_11
 Interface\Icons\INV_Misc_Bandage_15
 Interface\Icons\INV_Misc_Bell_01
+Interface\Icons\INV_Misc_Bone_HumanSkull_01
 Interface\Icons\INV_Misc_Book_08
 Interface\Icons\INV_Misc_Book_09
 Interface\Icons\INV_Misc_Book_11
 Interface\Icons\INV_Misc_Coin_01
 Interface\Icons\INV_Misc_Coin_02
 Interface\Icons\INV_Misc_Coin_03
+Interface\Icons\INV_Misc_Eye_01
 Interface\Icons\INV_Misc_Food_15
 Interface\Icons\INV_Misc_Gear_01
 Interface\Icons\INV_Misc_Gem_Diamond_01

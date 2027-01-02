@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Row icons** [icon: Interface\Icons\INV_Misc_Eye_01]: Rows show icons in place of words, and pointing at a row shows the words. (thanks, Paula)
 - **One vendor gem:** The gem for recipes only one vendor sells now counts vendors who serve both sides. (thanks, the recipe sweep)
 
 ## v0.10.37

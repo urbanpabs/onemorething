@@ -143,13 +143,15 @@ do
   -- the card's name in the tabbed card's banner: the widest a character's first name can be (12)
   local savedName = ns.me.name
   ns.me.name = "Wwwwwwwwwwww"
-  local MODES = { { false, false }, { false, true }, { true, false }, { true, true } }   -- { tabbed (#75), compact }
+  -- { tabbed (#75), compact, row icons (#214) }
+  local MODES = { { false, false }, { false, true }, { true, false }, { true, true }, { false, false, true }, { true, false, true }, { true, true, true } }
+  local savedIcons = ns.db.rowIcons
   for _, style in ipairs({ "modern", "forever" }) do
     ns.db.cardStyle = style
     ns.RestyleAll()
     for _, mode in ipairs(MODES) do
-      local tabbed, compact = mode[1], mode[2]
-      ns.db.cardTabs, ns.db.compactCard = tabbed, compact
+      local tabbed, compact, icons = mode[1], mode[2], mode[3] or false
+      ns.db.cardTabs, ns.db.compactCard, ns.db.rowIcons = tabbed, compact, icons
       for _, perSection in ipairs({ 1, 8 }) do
         for _, mask in ipairs(masks) do
           for _, foldAll in ipairs({ false, true }) do
@@ -161,7 +163,7 @@ do
               if where == "later" then ns.db.opened[key] = not foldAll or nil elseif foldAll then ns.db.folded[key] = true end
             end
             ns.ShowCard(list, "The Temple of Atal'Hakkar")
-            local where = string.format("%s, %s%s, sections %d, %d each%s", style, tabbed and "tabs, " or "", compact and "compact" or "full", mask, perSection, foldAll and ", folded" or "")
+            local where = string.format("%s, %s%s%s, sections %d, %d each%s", style, tabbed and "tabs, " or "", icons and "icons, " or "", compact and "compact" or "full", mask, perSection, foldAll and ", folded" or "")
             if tabbed then
               if Render then Render.Sweep(ns, c, where .. ", the banner") end
               for _, p in ipairs(FontMeasure.CardProblems(c)) do Add({ where .. ", the banner: " .. p }) end
@@ -193,7 +195,7 @@ do
       -- the preview: one of everything the card can say
       ns.db.chars = { ["Rime-Realm"] = { name = "Rime" } }   -- (the names the pictures use: Kaldares and Rime)
       ns.ShowDemo()
-      local where = string.format("%s, %s%s, the preview", style, tabbed and "tabs, " or "", compact and "compact" or "full")
+      local where = string.format("%s, %s%s%s, the preview", style, tabbed and "tabs, " or "", icons and "icons, " or "", compact and "compact" or "full")
       if tabbed then
         for i, tab in ipairs(ns._CardTabs()) do
           if tab.entries then
@@ -215,7 +217,7 @@ do
       ns.db.chars = savedChars
     end
   end
-  ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs = savedStyle, savedCompact, savedTabs
+  ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs, ns.db.rowIcons = savedStyle, savedCompact, savedTabs, savedIcons
   ns.me.name = savedName
   ns.RestyleAll()
   wipe(ns.db.folded); wipe(ns.db.opened)

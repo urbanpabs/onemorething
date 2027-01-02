@@ -523,6 +523,41 @@ local function Posting(ns)
         Vendor(66, 6328, { rank = 60, bind = "equip", demoCollection = { 22, 118 } }),
         Vendor(66, 6325, { rank = 60, bind = "equip" }),
       }) end },
+    -- (issue #214) row icons: every kind of row, on the wide card and the narrow one, words on hover
+    { key = "row-icons", file = "new-row-icons", width = 460, zone = "Stormwind City", tabs = false, rowIcons = true, hover = "Blue Linen Robe",
+      caption = "Row icons: where each recipe comes from, the skill color as a ring, a dungeon, a drop's chance and a new look. Point at a row for the words.",
+      match = { "Row icons", "icons in place of words" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(4168, 6272, { rank = 95, demoNewLook = true, demoCollection = { 31, 118 } }),
+        Trainer(1430, 2562, { rank = 80, demoCollection = { 27, 118 } }),
+        Vendor(66, 6328, { rank = 125 }),
+        Vendor(66, 6325, { rank = 125 }),
+        Quest(38, { rank = 140, demoCollection = { 44, 118 } }),
+        Drop(644, 252780, { rank = 90, cost = "12% drop", exactPrice = true, demoCollection = { 23, 134 } }),
+        Drop(2376, 3871, { rank = 160, cost = "drop chance not known yet", exactPrice = true, demoCollection = { 38, 118 } }),
+        Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
+          forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bags", mailLearn = true,
+          itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
+        Vendor(4168, 10311, { forAlt = "Rime", alts = rime(110), rank = 110 }),
+        Vendor(4168, 6275, { forAlt = "sale", sale = true, alts = {}, margin = 58900, about = true, ahPrice = 63000, priceAge = 1 }),
+      }) end },
+    { key = "row-icons-narrow", file = "new-row-icons-narrow", width = 380, zone = "Stormwind City", tabs = false, rowIcons = true,
+      caption = "Row icons on the narrowest card: every kind of row, nothing cut short that wasn't before.",
+      match = { "Row icons", "icons in place of words" }, whatsNew = true,
+      list = function() return Ready({
+        Vendor(4168, 6272, { rank = 95, demoNewLook = true, demoCollection = { 31, 118 } }),
+        Trainer(1430, 2562, { rank = 80, demoCollection = { 27, 118 } }),
+        Vendor(66, 6328, { rank = 125 }),
+        Vendor(66, 6325, { rank = 125 }),
+        Quest(38, { rank = 140, demoCollection = { 44, 118 } }),
+        Drop(644, 252780, { rank = 90, cost = "12% drop", exactPrice = true, demoCollection = { 23, 134 } }),
+        Drop(2376, 3871, { rank = 160, cost = "drop chance not known yet", exactPrice = true, demoCollection = { 38, 118 } }),
+        Base({ kind = "mail", recipe = "Iron Shield Spike", name = "Plans: Iron Shield Spike", prof = "Blacksmithing", req = 125,
+          forAlt = "Rime", mailed = "Rime", alts = rime(110), mailStatus = "bags", mailLearn = true,
+          itemID = 6044, icon = S.items[6044][3], quality = S.items[6044][2] }),
+        Vendor(4168, 10311, { forAlt = "Rime", alts = rime(110), rank = 110 }),
+        Vendor(4168, 6275, { forAlt = "sale", sale = true, alts = {}, margin = 58900, about = true, ahPrice = 63000, priceAge = 1 }),
+      }) end },
     { key = "capped", file = "new-capped-skill", width = 420, zone = "Stormwind City", hover = "Expert Cookbook",
       caption = "Cooking 149 of 150: the card says the Expert Cookbook is next, who sells it and where. Click it for a waypoint.",
       match = { "capped", "raise it" }, whatsNew = true,
@@ -541,7 +576,7 @@ local function PostingShots(ns, write)
   local c = ns._CardFrame()
   local saved = { w = c._w, style = ns.db.cardStyle, compact = ns.db.compactCard, chars = ns.db.chars,
     coin = GetCoinTextureString, item = C_Item, folded = ns.db.folded, opened = ns.db.opened,
-    icons = ns.db.profIcons, tabs = ns.db.cardTabs, name = ns.me.name }
+    icons = ns.db.profIcons, tabs = ns.db.cardTabs, name = ns.me.name, rowIcons = ns.db.rowIcons, lookNew = ns.db.lookNew }
   local shots, problems = {}, {}
   GetCoinTextureString = Coins
   -- Rime is a mage; her race isn't on file, so her tab wears the mage icon (demo rows tell the truth)
@@ -578,6 +613,8 @@ local function PostingShots(ns, write)
     for _, compact in ipairs(st.compare and { false, true } or { false }) do
       -- the card players get: the tabbed card (issue #75), unless the state is about the long list
       ns.db.cardStyle, ns.db.compactCard, ns.db.cardTabs = st.style or "modern", compact, st.tabs ~= false
+      ns.db.rowIcons = st.rowIcons or false   -- (issue #214: the states about row icons turn them on)
+      if st.rowIcons then ns.db.lookNew = true end
       ns.RestyleAll()
       ns.ShowCard(list, st.zone)
       -- (a state about another tab opens it, as a player would)
@@ -640,7 +677,7 @@ local function PostingShots(ns, write)
   ns.HideAll()
   c:SetWidth(saved.w)
   ns.db.cardStyle, ns.db.compactCard, ns.db.chars, ns.db.folded, ns.db.opened = saved.style, saved.compact, saved.chars, saved.folded, saved.opened
-  ns.db.cardTabs, ns.me.name = saved.tabs, saved.name
+  ns.db.cardTabs, ns.me.name, ns.db.rowIcons, ns.db.lookNew = saved.tabs, saved.name, saved.rowIcons, saved.lookNew
   ns.RestyleAll()
   GetCoinTextureString, C_Item, ns.db.profIcons = saved.coin, saved.item, saved.icons
   return shots, problems
@@ -677,6 +714,13 @@ function R.Test(ns)
     assert(said:find(w, 1, true), "the row menu's picture has " .. w .. ": " .. said)
   end
   assert(byName["tooltips"].tooltips[1].lines[2].text:find("Reagents", 1, true), "reagents on the recipe's tooltip")
+  -- row icons (issue #214, the review): on the wide and the narrow card, no row's line is cut
+  for _, key in ipairs({ "row-icons", "row-icons-narrow" }) do
+    local d = assert(byName[key], "the " .. key .. " state")
+    for _, r in ipairs(d.regions) do
+      assert(not (r.kind == "text" and r.text:find("…", 1, true)), key .. ": nothing cut short: " .. tostring(r.text))
+    end
+  end
   assert(byName["compact-compact"] and byName["compact-compact-open"] and byName["compact"].style == "forever", "compact next to full, Forever style")
   -- What's new (issue #166): its title, then more of it once the earlier updates are open
   -- what a player reads, not how many text regions draw it (issue #182)
