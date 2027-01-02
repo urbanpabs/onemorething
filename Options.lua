@@ -36,12 +36,18 @@ end
 local SWITCH_W, SWITCH_H, ICON = 38, 20, 18
 local ROW_MAX = 420   -- on a wide page the switch stays near its words
 -- One control column (issue #213, Paula, Jan 1: "the form factor for all the slides are off"):
--- every switch and stepper starts at the same x, CONTROL_W from the row's right end, on every
+-- every switch and stepper's control fills the same column, SWITCH_W wide at the row's right end
+-- (a stepper's - and + are as wide together as a switch, its value just left of them), on every
 -- section. A sub-option indents only its icon and words (SUB), with a thin line back to its
 -- parent, and dims when its parent is off; its control stays in the column.
-local STEP_BTN, STEP_VALUE = 18, 60   -- (room for "9 gold 90 silver" in coins)
-local CONTROL_W = STEP_BTN + 1 + STEP_VALUE + 1 + STEP_BTN
-local DIM = 0.35   -- a setting its parent turns off: still there, clearly asleep
+local STEP_GAP, STEP_VALUE = 2, 60   -- (room for "9 gold 90 silver" in coins)
+local STEP_BTN = (SWITCH_W - STEP_GAP) / 2
+-- A setting that does nothing right now (what it needs is off): still there, clearly asleep, in
+-- gray and faint, where a switch that is merely off keeps its white words at 0.6
+local DIM = 0.3
+local DIM_TEXT = { 0.55, 0.55, 0.55 }
+local WHITE, GOLD = { 1, 1, 1 }, { 1, 0.82, 0 }
+local function TextColor(fs, c) if fs.SetTextColor then fs:SetTextColor(c[1], c[2], c[3]) end end
 -- In WoW Forever's own colors (Paula, Dec 22): on is the game's gold, off a dark leather brown,
 -- and the knob is parchment.
 local ON_COLOR, OFF_COLOR = { 1.00, 0.78, 0.10 }, { 0.27, 0.22, 0.15 }
@@ -64,6 +70,7 @@ local function Paint(box)
     box.knob:SetAlpha(enabled and 1 or 0.5)
     box.shadow:SetAlpha(enabled and 0.35 or 0.15)
     box.label:SetAlpha(not enabled and DIM or on and 1 or 0.6)
+    TextColor(box.label, enabled and WHITE or DIM_TEXT)
     if box.icon then box.icon:SetAlpha(not enabled and DIM or on and 1 or 0.45) end
 end
 
@@ -86,7 +93,7 @@ local function Checkbox(parent, label, tip, get, set, icon)
     -- the track: an invisible frame for its size, a bar between two round caps
     box.track = CreateFrame("Frame", nil, box)
     box.track:SetSize(SWITCH_W, SWITCH_H)
-    box.track:SetPoint("LEFT", box, "RIGHT", -2 - CONTROL_W, 0)   -- (the control column, issue #213)
+    box.track:SetPoint("RIGHT", box, "RIGHT", -2, 0)   -- (the control column, issue #213)
     local function Piece(tex, w, layer)
         local t = box.track:CreateTexture(nil, layer or "ARTWORK")
         t:SetTexture(tex)
@@ -125,6 +132,7 @@ local function Checkbox(parent, label, tip, get, set, icon)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(T(self.key ~= "" and self.key or (self.label:GetText() or "")), 1, 1, 1)
         if self.tip then GameTooltip:AddLine(T(self.tip), 0.8, 0.8, 0.8, true) end
+        if self.why then GameTooltip:AddLine(self.why, 1, 0.6, 0.25, true) end   -- (asleep: what wakes it, issue #213)
         GameTooltip:Show()
     end)
     box:SetScript("OnLeave", GameTooltip_Hide)
@@ -176,15 +184,15 @@ local function Stepper(parent, label, minValue, maxValue, step, get, set, format
     row.minus = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.minus:SetSize(STEP_BTN, 20)
     row.minus:SetText("-")
-    row.minus:SetPoint("LEFT", row, "RIGHT", -2 - CONTROL_W, 0)
-    row.value = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.value:SetWidth(STEP_VALUE)
-    row.value:SetJustifyH("CENTER")
-    row.value:SetPoint("LEFT", row.minus, "RIGHT", 1, 0)
+    row.minus:SetPoint("LEFT", row, "RIGHT", -2 - SWITCH_W, 0)
     row.plus = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.plus:SetSize(STEP_BTN, 20)
     row.plus:SetText("+")
-    row.plus:SetPoint("LEFT", row.value, "RIGHT", 1, 0)
+    row.plus:SetPoint("LEFT", row.minus, "RIGHT", STEP_GAP, 0)
+    row.value = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    row.value:SetWidth(STEP_VALUE)
+    row.value:SetJustifyH("RIGHT")
+    row.value:SetPoint("RIGHT", row.minus, "LEFT", -4, 0)
     local function Show()
         row.value:SetText(format and format(get()) or tostring(get()))
     end
@@ -201,6 +209,7 @@ local function Stepper(parent, label, minValue, maxValue, step, get, set, format
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(T(self.key), 1, 1, 1)
         if self.tip then GameTooltip:AddLine(T(self.tip), 0.8, 0.8, 0.8, true) end
+        if self.why then GameTooltip:AddLine(self.why, 1, 0.6, 0.25, true) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
@@ -209,6 +218,7 @@ local function Stepper(parent, label, minValue, maxValue, step, get, set, format
         self.minus:SetEnabled(on); self.plus:SetEnabled(on)
         local a = on and 1 or DIM
         self.label:SetAlpha(a); self.value:SetAlpha(a); self.minus:SetAlpha(a); self.plus:SetAlpha(a)
+        TextColor(self.label, on and WHITE or DIM_TEXT); TextColor(self.value, on and GOLD or DIM_TEXT)
         if self.icon then self.icon:SetAlpha(a) end
     end
     return row
@@ -403,7 +413,9 @@ local function FitLabels(list, columnWidth)
                 end
                 control.label:ClearAllPoints()
                 control.label:SetPoint("LEFT", control, "LEFT", ICON + 8 + indent, 0)
-                control.label:SetWidth(w - (ICON + 8 + indent) - (2 + CONTROL_W + 6))
+                -- a stepper's value sits left of the column, so its words stop before it
+                local controlW = 2 + SWITCH_W + (control.isStepper and 4 + STEP_VALUE or 0) + 6
+                control.label:SetWidth(w - (ICON + 8 + indent) - controlW)
                 Branch(control, indent)
             else
                 control.label:SetWidth(columnWidth - indent - 30)
@@ -441,6 +453,34 @@ end
 local function Saves(control, ...)
     control.settings = { ... }
     return control
+end
+
+-- A setting that does nothing right now, dimmed (never hidden), and why: its tooltip names what
+-- to turn on (issue #213). why is already in the player's language.
+local function Sleep(control, awake, why)
+    awake = awake and true or false
+    if control.isStepper then control:SetEnabledState(awake) else control:SetEnabled(awake) end
+    control.why = (not awake) and why or nil
+end
+-- "Turn on Alts to use this." / "Turn off Gray recipes to use this.", with the switches' short
+-- words as the page shows them
+local function Wake(how, join, ...)
+    local names = {}
+    for i = 1, select("#", ...) do names[#names + 1] = T((select(i, ...))) end
+    local list = table.concat(names, join and T(join) or ", ")
+    return how == "off" and T("Turn off %s to use this.", list) or T("Turn on %s to use this.", list)
+end
+
+-- An amount in the game's coins, gold and silver, short enough for a stepper (issue #213: it read
+-- "5000c"). Copper is left out: the steps are whole silver.
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t"
+function ns.CoinText(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local gold, silver = math.floor(copper / 10000), math.floor(copper / 100) % 100
+    local out = {}
+    if gold > 0 then out[#out + 1] = gold .. COIN:format("Gold") end
+    if silver > 0 or gold == 0 then out[#out + 1] = silver .. COIN:format("Silver") end
+    return table.concat(out, " ")
 end
 
 local function BuildPanel()
@@ -540,7 +580,6 @@ local function BuildPanel()
     controls.lookSell = Saves(Checkbox(panel, "Keep looks before I sell",
         "At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes.",
         function() return db.lookSell end, function(v) db.lookSell = v end), "lookSell")
-    controls.lookSell.indent = 24
 
     ---------------------------------------------------------------------------
     -- Recipes: what counts as something for you
@@ -585,7 +624,7 @@ local function BuildPanel()
         function() return db.lowWindow < 0 and (db.lastLowWindow or 25) or db.lowWindow end,
         function(v) db.lastLowWindow = v; if db.lowWindow >= 0 then db.lowWindow = v end end, nil, "INV_Scroll_03",
         "With Gray recipes off: recipes up to this many skill points below yours still show.")
-    controls.low.indent = 24
+    -- (its own row, not under Gray recipes: it counts only while Gray recipes is off)
     controls.unhide = Saves(Button(panel, "Show hidden recipes", 160, function()
         wipe(db.ignored)
         ns.Print(T("hidden recipes are back."))
@@ -606,7 +645,7 @@ local function BuildPanel()
         function() return db.altRecipes end, function(v) db.altRecipes = v end), "altRecipes")
     controls.alts.gap = 8
     -- How far ahead "Later, for your other characters" looks (issue #57); the top shows all
-    controls.laterAhead = Saves(Stepper(panel, "Later for alts", 25, ns.LATER_ALL or 300, 25,
+    controls.laterAhead = Saves(Stepper(panel, "Later", 25, ns.LATER_ALL or 300, 25,
         function() return db.laterAhead end, function(v) db.laterAhead = v end,
         function(v) return v >= (ns.LATER_ALL or 300) and T("all") or ("+" .. v) end, "Achievement_GarrisonFollower_LevelUp",
         "Their recipes up to this many skill points above their skill. At the top, all of them."), "laterAhead")
@@ -651,7 +690,7 @@ local function BuildPanel()
     -- (issue #213: it was "at least", half a sentence)
     controls.saleMin = Saves(Stepper(panel, "Minimum profit", 10, 1000, 10,
         function() return math.floor((db.saleMin or 5000) / 100) end, function(v) db.saleMin = v * 100 end,
-        function(v) return (ns.Money and ns.Money(v * 100)) or (v .. "s") end, "INV_Misc_Coin_03",
+        function(v) return ns.CoinText(v * 100) end, "INV_Misc_Coin_03",
         "The least a recipe must make after the auction house's cut to show under Selling."), "saleMin")
     controls.saleMin.indent = 24
     ns.SettingsLayout.saleMin = controls.saleMin
@@ -829,7 +868,7 @@ local function BuildPanel()
             controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
             Add(controls.minimap); Add(controls.chatNotes)
             -- (issue #213: these two were listed here but never drawn)
-            Add(controls.lookSell); Add(controls.lookNew)
+            Add(controls.lookNew); Add(controls.lookSell)   -- (the two Transmog alerts together)
         elseif key == "recipes" then
             Add(controls.vendors); Add(controls.trainers); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
             Add(controls.showSoon); Add(controls.soon)   -- (issue #213: dimmed when off, never hidden)
@@ -887,16 +926,18 @@ local function BuildPanel()
         elseif key == "selling" then
             local hasPrices = Auctionator and Auctionator.API and true or false
             Add(controls.margin); Add(controls.forSale)
-            controls.forSale:SetEnabled(hasPrices)
+            Sleep(controls.forSale, hasPrices, nil)   -- (the note below says why)
             -- (said on a line of its own: next to the label it ran past the column)
             if not hasPrices then Add(controls.needsAuctionator) end
             if hasPrices then Add(controls.saleMin); Add(controls.resaleCheck) end
             Add(controls.resaleProven)
             -- (issue #213) dimmed, never hidden, when what they weigh is off
+            -- (the minimum and the price checks weigh both Flip profit and Worth selling)
             local selling = db.forSale or db.showMargin
-            controls.saleMin:SetEnabledState(db.forSale and true or false)
-            controls.resaleCheck:SetEnabled(hasPrices and selling)
-            controls.resaleProven:SetEnabled(hasPrices and selling)   -- (needs its prices)
+            local wake = not hasPrices and T("needs the Auctionator addon") or Wake("on", " or ", "Flip profit", "Worth selling")
+            Sleep(controls.saleMin, selling, wake)
+            Sleep(controls.resaleCheck, hasPrices and selling, wake)
+            Sleep(controls.resaleProven, hasPrices and selling, wake)   -- (needs its prices)
         elseif key == "look" then
             Add(controls.cardTabs); Add(controls.compact); Add(controls.openAll); Add(controls.style); Add(controls.collection)
             Add(controls.makes); Add(controls.compare); Add(controls.foodFor); Add(controls.liveFace); Add(controls.rowMenu)
@@ -925,21 +966,23 @@ local function BuildPanel()
         ns.SettingsLayout.pageWidth, ns.SettingsLayout.pageHeight = W, H
         for _, w in ipairs(words) do w[1]:SetText(T(w[2])) end
         for _, c in pairs(controls) do if c.Load then c:Load() end end
-        controls.soon:SetEnabledState(db.showSoon)
-        controls.low:SetEnabledState(db.lowWindow >= 0)
-        controls.autoShowSoon:SetEnabled(db.autoShow and db.showSoon)
-        controls.sound:SetEnabled(db.autoShow)
-        controls.autoShowGray:SetEnabled(db.autoShow)
-        controls.soundPinned:SetEnabled(db.autoShow and db.sound)
-        controls.compare:SetEnabled(db.trainerMakes)
-        controls.zoneDrops:SetEnabled(db.includeDrops)   -- (issue #213: it needs Mob drops)
-        controls.laterAhead:SetEnabledState(db.altRecipes and true or false)
-        controls.buyAhead:SetEnabled(db.altRecipes)      -- (issue #213: both are about your other characters)
-        controls.lookSell:SetEnabled(db.chatNotes ~= false)   -- (it says so in the chat)
+        -- what each setting needs to do anything (issue #213: checked against Core.lua by the
+        -- sweep): asleep without it, and its tooltip says what to turn on
+        Sleep(controls.soon, db.showSoon, Wake("on", nil, "Coming soon"))
+        Sleep(controls.low, db.lowWindow >= 0, Wake("off", nil, "Gray recipes"))
+        Sleep(controls.autoShowSoon, db.autoShow and db.showSoon, Wake("on", " and ", "On arrival", "Coming soon"))
+        Sleep(controls.sound, db.autoShow, Wake("on", nil, "On arrival"))
+        Sleep(controls.autoShowGray, db.autoShow, Wake("on", nil, "On arrival"))
+        Sleep(controls.soundPinned, db.autoShow and db.sound, Wake("on", " and ", "On arrival", "Sound"))
+        Sleep(controls.compare, db.trainerMakes, Wake("on", nil, "Crafted item"))
+        Sleep(controls.zoneDrops, db.includeDrops, Wake("on", nil, "Mob drops"))
+        Sleep(controls.laterAhead, db.altRecipes, Wake("on", nil, "Alts"))
+        Sleep(controls.buyAhead, db.altRecipes, Wake("on", nil, "Alts"))
+        Sleep(controls.lookSell, db.chatNotes ~= false, Wake("on", nil, "Chat notes"))
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
         controls.uncollected.label:SetText(aside and T("Uncollected: %s", aside) or T("Unlearned"))
-        controls.uncollected:SetEnabled(not aside)
+        Sleep(controls.uncollected, not aside, nil)
 
         -- the section icons, spread over the page's width, the open one framed in gold
         local slot = math.min(96, math.floor((W - 2 * LEFT_X) / #SECTIONS))

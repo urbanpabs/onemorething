@@ -3141,6 +3141,25 @@ do
           assert(math.abs(r.l - col.x) < 0.5, string.format("%s, %d wide, %s section, %s: \"%s\" starts its control at %.0f, \"%s\" (%s) at %.0f; every switch and stepper sits in one column",
             lang, L.pageWidth, tostring(L.section), where, tostring(ctl.key), r.l, col.who, col.where, col.x))
         end
+        -- ...and ends at the same x: a stepper's - and + are as wide as a switch
+        local right = ctl.isSwitch and r.r or FontMeasure.Rect(ctl.plus, ns.panel).r
+        local colR = SETTINGS_COLUMN["r" .. lang .. L.pageWidth]
+        if not colR then SETTINGS_COLUMN["r" .. lang .. L.pageWidth] = { x = right, who = tostring(ctl.key), where = L.section }
+        else
+          assert(math.abs(right - colR.x) < 0.5, string.format("%s, %d wide, %s section, %s: \"%s\" ends its control at %.0f, \"%s\" (%s) at %.0f; the column's right edge lines up too",
+            lang, L.pageWidth, tostring(L.section), where, tostring(ctl.key), right, colR.who, colR.where, colR.x))
+        end
+        -- asleep exactly when it does nothing (SETTING_EFFECT, from what Core.lua reads), and then
+        -- its tooltip says what to turn on
+        local name = SETTING_NAME[ctl]
+        if name then
+          local effect = SETTING_EFFECT[name]
+          local awake = effect == nil or effect(ns.db)
+          local dim = ctl.label:GetAlpha() < 0.5
+          assert(dim == not awake, string.format("%s, %s section, %s: \"%s\" is %s, but it %s", lang, tostring(L.section), where,
+            tostring(ctl.key), dim and "dimmed" or "bright", awake and "does something now" or "does nothing now"))
+          assert(awake or ctl.why or SETTING_WHY_SHOWN[name], string.format("%s: dimmed \"%s\" needs a tooltip line saying what to turn on", lang, tostring(ctl.key)))
+        end
         if ctl.minus then
           -- a stepper's words are whole too
           assert(ctl.label:GetStringWidth() <= ctl.label._w + 0.5, string.format("%s, %d wide: stepper words \"%s\" are %.0f wide, their space %d",
@@ -3151,6 +3170,31 @@ do
     checked = checked + 1
   end
   SETTINGS_COLUMN = {}
+  SETTING_NAME = {}
+  for name, c in pairs(C) do SETTING_NAME[c] = name end
+  -- (issue #213) when each setting does anything, read from Core.lua, Card.lua and Looks.lua, not
+  -- from the settings page: a row is dimmed exactly when this says no
+  local function Prices() return Auctionator and Auctionator.API and true or false end
+  SETTING_EFFECT = {
+    soon = function(db) return db.showSoon end,                              -- (Core: showSoon and soonWindow)
+    low = function(db) return db.lowWindow >= 0 end,                          -- (Core: only while lowWindow >= 0)
+    autoShowSoon = function(db) return db.autoShow and db.showSoon end,
+    autoShowGray = function(db) return db.autoShow end,
+    sound = function(db) return db.autoShow end,                              -- (the ping comes with a pop-up)
+    soundPinned = function(db) return db.autoShow and db.sound end,           -- (PlayAlertSound: not db.sound returns first)
+    compare = function(db) return db.trainerMakes end,                        -- (Card: ShowMakes only with trainerMakes)
+    zoneDrops = function(db) return db.includeDrops end,                      -- (Core: no drops at all without includeDrops)
+    laterAhead = function(db) return db.altRecipes end,                       -- (Core: alts' recipes need altRecipes)
+    buyAhead = function(db) return db.altRecipes end,
+    lookSell = function(db) return db.chatNotes ~= false end,                 -- (Looks: chatNotes == false returns nil)
+    saleMin = function(db) return db.showMargin or db.forSale end,            -- (Core: margins and resale both clear saleMin)
+    resaleCheck = function(db) return Prices() and (db.showMargin or db.forSale) end,
+    resaleProven = function(db) return Prices() and (db.showMargin or db.forSale) end,
+    forSale = function() return Prices() end,
+    uncollected = function() return not ns.Collections.SteppedAside() end,
+  }
+  -- rows whose reason shows on the page itself (the Auctionator note, "Uncollected: ...")
+  SETTING_WHY_SHOWN = { forSale = true, uncollected = true }
   SETTINGS_PAGE_FITS = PageFits
   local STATES = {
     popups = function(Each)
@@ -3160,10 +3204,11 @@ do
           GetBindingKey = pad and function() return "PAD1" end or nil
           GetBindingText = pad and function(k) return "Shift-Controller Button 1" end or nil
           ns.db.autoShow = auto
-          Each(string.format("a key and controller %s, pop up %s", tostring(pad), tostring(auto)))
+          ns.db.chatNotes = auto or not pad   -- (issue #213: chat notes off too)
+          Each(string.format("a key and controller %s, pop up %s, chat notes %s", tostring(pad), tostring(auto), tostring(ns.db.chatNotes)))
         end
       end
-      InputUtil, GetBindingKey, GetBindingText, ns.db.autoShow = nil, nil, nil, true
+      InputUtil, GetBindingKey, GetBindingText, ns.db.autoShow, ns.db.chatNotes = nil, nil, nil, true, true
     end,
     recipes = function(Each)
       for _, low in ipairs({ -1, 25 }) do ns.db.lowWindow = low; Each("far below " .. low) end
@@ -3440,14 +3485,12 @@ do
       { "soundPinned", "sound", function(on) db.autoShow, db.sound = true, on end },
       { "zoneDrops", "drops", function(on) db.includeDrops = on end },
       { "soon", "showSoon", function(on) db.showSoon = on end },
-      { "low", "showLow", function(on) db.lowWindow = on and 25 or -1 end },   -- (it counts while "Gray recipes" is off)
       { "laterAhead", "alts", function(on) db.altRecipes = on end },
-      { "saleMin", "forSale", function(on) db.forSale = on end },
+      { "saleMin", "forSale", function(on) db.forSale, db.showMargin = on, on end },   -- (it weighs both)
       { "resaleCheck", "forSale", function(on) db.forSale, db.showMargin = on, on end },
       { "resaleProven", "forSale", function(on) db.forSale, db.showMargin = on, on end },
       { "compare", "makes", function(on) db.trainerMakes = on end },
       { "buyAhead", "alts", function(on) db.altRecipes = on end },
-      { "lookSell", "chatNotes", function(on) db.chatNotes = on end },
     }
     local function X(region) local r = FontMeasure.Rect(region, ns.panel) return r and r.l end
     local function Dim(ctl) return ctl.label:GetAlpha() < 0.5 end   -- (an off switch is 0.6; dimmed is 0.35)
@@ -3468,6 +3511,43 @@ do
       end
       Set(true)
     end
+    -- "Skill below me" counts only while Gray recipes is off: its own row, asleep while Gray
+    -- recipes shows them all, and its tooltip says so
+    L.Open("recipes")
+    assert(not (C.low.branch and C.low.branch:IsShown()) and math.abs(X(C.low.label) - X(C.vendors.label)) < 0.5, "Skill below me is its own row")
+    db.lowWindow = -1; L.Open("recipes")
+    assert(Dim(C.low) and C.low.why == "Turn off Gray recipes to use this.", "asleep while Gray recipes is on: " .. tostring(C.low.why))
+    db.lowWindow = 25; L.Open("recipes")
+    assert(not Dim(C.low) and not C.low.why, "awake with Gray recipes off")
+    -- the two Transmog alerts sit together
+    L.Open("popups")
+    local at = {}
+    for i, c in ipairs(L.list) do at[c] = i end
+    assert(at[C.lookSell] == at[C.lookNew] + 1, "Transmog: new looks and before selling sit together")
+    -- a dimmed row's tooltip says what to turn on
+    db.autoShow, db.sound = true, false
+    L.Open("sound")
+    local tipLines
+    rawset(GameTooltip, "SetText", function(_, t) tipLines = { t } end)
+    rawset(GameTooltip, "AddLine", function(_, t) tipLines[#tipLines + 1] = t end)
+    rawset(GameTooltip, "SetOwner", function() end); rawset(GameTooltip, "Show", function() end)
+    C.soundPinned:GetScript("OnEnter")(C.soundPinned)
+    assert(tipLines[#tipLines] == "Turn on On arrival and Sound to use this.", "a dimmed switch says what wakes it: " .. table.concat(tipLines, " / "))
+    db.sound = true
+    L.Open("sound")
+    C.soundPinned:GetScript("OnEnter")(C.soundPinned)
+    assert(not tostring(tipLines[#tipLines]):find("Turn on", 1, true), "awake: no such line")
+    db.altRecipes = false; L.Open("characters")
+    C.laterAhead:GetScript("OnEnter")(C.laterAhead)
+    assert(tipLines[#tipLines] == "Turn on Alts to use this.", "a dimmed stepper too: " .. table.concat(tipLines, " / "))
+    db.altRecipes = true
+    for _, m in ipairs({ "AddLine", "SetOwner", "SetText", "Show" }) do rawset(GameTooltip, m, nil) end
+    -- the price stepper in the game's coins, never "5000c"
+    assert(ns.CoinText(5000) == "50|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t", "50 silver: " .. ns.CoinText(5000))
+    assert(ns.CoinText(99000) == "9|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t 90|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t", "9 gold 90 silver: " .. ns.CoinText(99000))
+    assert(ns.CoinText(100000) == "10|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t", "10 gold: " .. ns.CoinText(100000))
+    db.forSale = true; L.Open("selling")
+    assert(C.saleMin.value._text == ns.CoinText(db.saleMin), "the Minimum profit stepper shows coins: " .. tostring(C.saleMin.value._text))
     -- a top-level row has no line and no indent
     L.Open("recipes")
     assert(not (C.vendors.branch and C.vendors.branch:IsShown()), "a top-level row has no line")
@@ -4265,7 +4345,9 @@ do
 
   -- 5. the settings page: under Selling, on by default, needs Auctionator, follows the card
   local box = ns.SettingsLayout.resaleProven
-  box.SetEnabled = function(self, on) self._enabled = on end   -- (the fake checkbox's is a no-op)
+  -- (remember what it was told; keep the switch's own SetEnabled, which dims it, issue #213)
+  local realSetEnabled = box.SetEnabled
+  box.SetEnabled = function(self, on) self._enabled = on; realSetEnabled(self, on) end
   assert(ns.SettingsLayout.SectionOf(box) == "selling", "under Selling")
   ns.SettingsLayout.Open("selling")
   assert(box and box:IsShown() and box:GetChecked() == true and box._enabled, "a setting under Selling, on by default")
@@ -4282,7 +4364,7 @@ do
   assert(not box._enabled, "no Auctionator: greyed out")
   Auctionator = savedA
   ns.SettingsLayout.Open("popups")
-  box.SetEnabled = nil
+  box.SetEnabled = realSetEnabled
   assert(#UNEXPECTED_ERRORS + #(ns.db.errors or {}) == errorsBefore, "no errors")
   W.Restore()
 end
