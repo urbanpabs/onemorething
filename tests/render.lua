@@ -692,6 +692,10 @@ local function PostingShots(ns, write)
   -- The welcome page (issue #224): the first-run tour, in the skin, as a new player sees it
   if ns.ShowWelcome and ns._WelcomeFrame then
     ns.db.cardStyle = "modern"; ns.RestyleAll()
+    -- (the version the game reads from the TOC; the harness has none, so "dev")
+    local version = ns.VERSION
+    local toc = io.open("OneMoreThing.toc")
+    if toc then ns.VERSION = toc:read("*a"):match("## Version: ([%d%.]+)") or version; toc:close() end
     ns.ShowWelcome()
     local f = ns._WelcomeFrame()
     local d = R.Dump(f)
@@ -703,6 +707,7 @@ local function PostingShots(ns, write)
     shots[#shots + 1] = d
     if write then Write("new-welcome", d) end
     f:Hide()
+    ns.VERSION = version
   end
   ns.HideAll()
   c:SetWidth(saved.w)
