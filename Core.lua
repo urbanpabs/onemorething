@@ -772,12 +772,18 @@ local function Near(mapID, x, y, px, py)
     return Reach(mapID, x, y, px, py) <= 1
 end
 
-local function FactionOK(faction)
+-- Does an NPC of this faction in the data serve this side ("Alliance", "Horde" or nil)? No faction,
+-- "" and "AH" are neutral: both sides shop there (issue #225: the only-seller check once skipped
+-- them). One rule, used everywhere a faction from the data meets a character's side.
+function ns.ServesSide(faction, side)
     if not faction or faction == "" or faction == "AH" then return true end
-    local mine = UnitFactionGroup and Clean(UnitFactionGroup("player"))
-    if mine == "Alliance" then return faction == "A" end
-    if mine == "Horde" then return faction == "H" end
+    if side == "Alliance" then return faction == "A" end
+    if side == "Horde" then return faction == "H" end
     return true
+end
+
+local function FactionOK(faction)
+    return ns.ServesSide(faction, UnitFactionGroup and Clean(UnitFactionGroup("player")))
 end
 
 -- Some recipes come in a Horde and an Alliance version under one name, at the same trainer
@@ -1232,9 +1238,9 @@ function ns.OnlySeller(itemID)
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if not onlyIndex or onlyFaction ~= faction then
         onlyIndex, onlyFaction = {}, faction
-        local letter = faction == "Horde" and "H" or faction == "Alliance" and "A" or nil
+        local side = Clean(faction)
         for _, v in pairs(S.vendors) do
-            if not v[5] and (not letter or (v[2] or ""):find(letter)) then
+            if not v[5] and ns.ServesSide(v[2], side) then
                 for _, row in ipairs(v[4]) do
                     local seen = onlyIndex[row[1]]
                     if seen == nil then onlyIndex[row[1]] = (row[5] == 1) and v[1] or false
