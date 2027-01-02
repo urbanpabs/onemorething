@@ -10055,6 +10055,76 @@ do
   print("ISSUE 225 ONLY SELLER PASSED")
 end
 
+-- ISSUE 236: danger skulls need mob levels (design v1; Paula, Jan 2: "better to err on side of
+-- caution we don't want folks mad they got killed going for loot"). The data build carries
+-- ForeverDB's level range for every mob that drops a recipe, and each drop row the player gets
+-- carries its mob's levels. No level known, no entry: never a guess.
+do
+  local S = ns.SEED
+  assert(type(S.mobLevels) == "table", "ISSUE 236: Data.lua has no S.mobLevels. To pass: rebuild Data.lua with tools/make_data.lua (the command is in AGENTS.md, Rebuilding Data.lua)")
+  -- the levels ForeverDB gives, for mobs out in the world and in Blackrock Mountain
+  local KNOWN = { [4003] = { 20, 21 }, [4357] = { 40, 41 }, [5254] = { 42, 43 }, [8890] = { 49, 50 }, [2374] = { 28, 29 } }
+  for npc, want in pairs(KNOWN) do
+    local got = ns.MobLevel(npc)
+    assert(got and got[1] == want[1] and got[2] == want[2], string.format("ISSUE 236: %s (%d) should be level %d-%d, data says %s",
+      S.drops[npc] and S.drops[npc][1] or "?", npc, want[1], want[2], got and (got[1] .. "-" .. got[2]) or "nothing"))
+  end
+  -- every entry is a drop mob with a real range; every drop mob either has one or is listed in the audit
+  local count, total = 0, 0
+  for npc in pairs(S.mobLevels) do
+    count = count + 1
+    assert(S.drops[npc], "ISSUE 236: a level for " .. npc .. ", which drops nothing here")
+    local lv = ns.MobLevel(npc)
+    assert(lv and #lv == 2 and lv[1] >= 1 and lv[2] >= lv[1] and lv[2] <= 100, "ISSUE 236: a bad level range for " .. npc)
+  end
+  local fa = assert(io.open("data/audit.txt")); local report = fa:read("*a"); fa:close()
+  for npc, d in pairs(S.drops) do
+    total = total + 1
+    if not S.mobLevels[npc] then
+      assert(report:find("- " .. d[1] .. " (" .. npc .. "): ForeverDB has no level for it", 1, true),
+        "ISSUE 236: " .. d[1] .. " (" .. npc .. ") has no level and the audit doesn't say so. To pass: rebuild Data.lua and data/audit.txt together")
+    end
+  end
+  assert(report:find("\nnoLevel %d+"), "ISSUE 236: the audit counts the mobs with no level")
+  -- on the card's rows: a drop row carries its mob's levels, and a mob with none carries nothing
+  local savedProfs, savedKP = ns.Professions, ns.me.knownProf
+  ns.Professions = function() return { Cooking = { rank = 300, max = 300 }, ["First Aid"] = { rank = 300, max = 300 },
+    Enchanting = { rank = 190, max = 225 } } end
+  ns.me.knownProf = { Cooking = true, ["First Aid"] = true, Enchanting = true }
+  local savedZD, savedLow = ns.db.zoneDrops, ns.db.lowWindow
+  ns.db.zoneDrops, ns.db.lowWindow = true, -1
+  local ok, err = pcall(function()
+    local seen = 0
+    for _, e in ipairs(ns.Errands(1442, "Stonetalon Mountains", 0.5, 0.5)) do
+      if e.kind == "drop" then
+        local npc = tonumber(tostring(e.npcKey or ""):match("^drop(%d+)$"))
+        local want = npc and ns.MobLevel(npc)
+        if want then
+          seen = seen + 1
+          assert(e.mobLevel and e.mobLevel[1] == want[1] and e.mobLevel[2] == want[2], "ISSUE 236: " .. e.who .. "'s row carries its levels")
+        else
+          assert(e.mobLevel == nil, "ISSUE 236: " .. tostring(e.who) .. " has no known level, so its row carries none")
+        end
+      end
+    end
+    assert(seen > 0, "ISSUE 236: Stonetalon's drop rows carry levels (Windshear Geomancer)")
+    -- a mob with no level: its row carries none
+    local NOLEVEL = 999236
+    S.drops[NOLEVEL] = { "Unknown Mob", "", { { 1442, 5000, 5000 } }, S.drops[4003][4] }
+    local found = false
+    for _, e in ipairs(ns.Errands(1442, "Stonetalon Mountains", 0.5, 0.5)) do
+      if e.kind == "drop" and e.who == "Unknown Mob" then found = true; assert(e.mobLevel == nil, "ISSUE 236: no level known, none on the row") end
+    end
+    assert(found, "ISSUE 236: the made-up mob shows in Stonetalon")
+    assert(ns.MobLevel(NOLEVEL) == nil and ns.MobLevel(nil) == nil and ns.MobLevel("x") == nil, "ISSUE 236: no entry, no level")
+  end)
+  S.drops[999236] = nil
+  ns.Professions, ns.me.knownProf = savedProfs, savedKP
+  ns.db.zoneDrops, ns.db.lowWindow = savedZD, savedLow
+  if not ok then error(err, 0) end
+  print(string.format("ISSUE 236 MOB LEVELS PASSED: %d of %d drop mobs have a level", count, total))
+end
+
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
 do
   local left = {}

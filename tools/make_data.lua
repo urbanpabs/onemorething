@@ -438,6 +438,20 @@ for spell, src in pairs(WT.srcOf) do
 end
 print("What's Training: boss drops added", wtBoss)
 
+-- Mob levels for danger skulls (design v1, #236; Paula, Jan 2: "better to err on side of caution").
+-- ForeverDB's own creature levels (minLevel, maxLevel), for every mob that drops a recipe here. A
+-- mob ForeverDB has no level for (none, 0, or a bad range) gets no entry: no level known, no skulls.
+local mobLevels, noLevel = {}, {}
+for npc, d in pairs(drops) do
+  local n = D.npc[npc] or (F.npc and F.npc[npc])
+  local lo, hi = n and tonumber(n[3]), n and tonumber(n[4])
+  if lo and hi and lo >= 1 and hi >= lo and hi <= 100 and lo == math.floor(lo) and hi == math.floor(hi) then
+    mobLevels[npc] = { lo, hi }
+  else
+    noLevel[#noLevel + 1] = string.format("%s (%d): ForeverDB has no level for it", d[1], npc)
+  end
+end
+
 -- trainers
 local trainers, spells, nt, nts = {}, {}, 0, 0
 -- Profession ranks (Apprentice X, Journeyman X...) are kept too, with the skill cap each one
@@ -1131,7 +1145,9 @@ do
     { "notTaughtItem", "Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)" },
     { "borderDropped", "NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)" },
     { "noSource", "Recipes our sources know, with a recipe item, that no vendor, trainer, drop or quest here gives (issue #91)" },
+    { "noLevel", "Mobs that drop a recipe with no level in ForeverDB: they get no danger skulls (#236)" },
   }
+  AUDIT.noLevel = noLevel
   -- Recipes with nowhere to get them (issue #91: the Winter Veil patterns were in our sources, with
   -- nothing to say where they're sold, so the card never showed them). Every recipe What's Training
   -- (Forever's own recipe data) knows with a recipe item, that no row here teaches. What's Training's
@@ -1188,7 +1204,14 @@ for _, k in ipairs(keys) do
   w("[" .. k .. "]={" .. q(v[1]) .. "," .. q(v[2]) .. "," .. spots(v[3]) .. ",{" .. table.concat(rows, ",") .. "}" .. (v[5] and ("," .. q(v[5])) or "") .. "},")
 end
 w("}")
+w("-- [npcID] = lowest level * 1000 + highest level: ForeverDB's levels for the mobs in S.drops (#236: danger")
+w("-- skulls; one number, not a table, to keep memory down, read with ns.MobLevel). No known level, no entry.")
+w("S.mobLevels = {")
+keys = {} for k in pairs(mobLevels) do keys[#keys+1] = k end table.sort(keys)
+for _, k in ipairs(keys) do w("[" .. k .. "]=" .. (mobLevels[k][1] * 1000 + mobLevels[k][2]) .. ",") end
+w("}")
 print("mobs with recipe drops", nd, "drop rows", ndi, "of them in dungeons (at the entrance)", ndungeon)
+print("mob levels (danger skulls)", #keys, "of", nd, "mobs; no level known", #noLevel)
 -- What each recipe item makes (issue #123: the card's "new look" note), by the recipe spell it
 -- teaches: ForeverDB's own spell table, then RecipeFinder's product. Trainer recipes are in S.makes.
 do

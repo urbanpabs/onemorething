@@ -12,6 +12,7 @@ notTaught 47  # Trainer recipes Forever marks not taught on that profession (Acq
 notTaughtItem 1  # Recipe items whose spell Forever marks AcquireMethod 3, kept (what 3 means for items is unconfirmed)
 borderDropped 949  # NPCs and mobs taken off a map whose rectangle holds them but whose zone border doesn't (issue #78)
 noSource 357  # Recipes our sources know, with a recipe item, that no vendor, trainer, drop or quest here gives (issue #91)
+noLevel 20  # Mobs that drop a recipe with no level in ForeverDB: they get no danger skulls (#236)
 
 ## Trainer recipes renamed to Forever's own name
 - Bolt of Silk (3874) -> Bolt of Silk Cloth
@@ -1416,3 +1417,25 @@ noSource 357  # Recipes our sources know, with a recipe item, that no vendor, tr
 - Schematic: Unsanctified Grenade (284870), Engineering 260: What's Training says drop
 - Schematic: White Rocket Cluster (286083), Engineering 225: What's Training says nothing
 - Schematic: Yellow Rocket Cluster (286084), Engineering 225: What's Training says nothing
+
+## Mobs that drop a recipe with no level in ForeverDB: they get no danger skulls (#236)
+- Alcaz Jailer (255377): ForeverDB has no level for it
+- Blackmaw Druid (258516): ForeverDB has no level for it
+- Dragonmaw Saboteur (275045): ForeverDB has no level for it
+- Enraged Apparition (263389): ForeverDB has no level for it
+- Fallen Necromancer (255964): ForeverDB has no level for it
+- Flesh Golem (255109): ForeverDB has no level for it
+- Ironhide Ravasaur (261786): ForeverDB has no level for it
+- Legashi Summoner (247248): ForeverDB has no level for it
+- Profane Necromancer (263196): ForeverDB has no level for it
+- Rath'mael (250657): ForeverDB has no level for it
+- Relic Guardian (260326): ForeverDB has no level for it
+- Renegade Conjurer (255364): ForeverDB has no level for it
+- Saltseer Murderer (259979): ForeverDB has no level for it
+- Shade of the Archmage (246020): ForeverDB has no level for it
+- Shadetooth (260325): ForeverDB has no level for it
+- Skeletal Soldier (250626): ForeverDB has no level for it
+- Strashaz Soldier (255995): ForeverDB has no level for it
+- Twilight Grunt (258042): ForeverDB has no level for it
+- Twilight Outrider (258102): ForeverDB has no level for it
+- Unstable Sentinel (246017): ForeverDB has no level for it
