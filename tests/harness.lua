@@ -4603,10 +4603,10 @@ function RowSweep(S)
   RestoreLooks()
   ns.Professions, ns.HolidayOpen, UnitFactionGroup, UnitLevel, C_Item, ns.me.knownProf, db.trainers, db.vendors,
     db.includeDrops, db.lowWindow, db.forNew, db.forSale, db.altRecipes, db.ignored, db.pins, db.profOff, ns.IsKnown = unpack(saved, 1, 17)
-  return problems, entries, rowsSeen, beside, books, newLooks
+  return problems, entries, rowsSeen, beside, books, newLooks, iconRows
 end
 do
-  local problems, entries, rowsSeen, beside, books, newLooks = RowSweep(ns.SEED)
+  local problems, entries, rowsSeen, beside, books, newLooks, iconRows = RowSweep(ns.SEED)
   assert(newLooks > 3000, "rows that make an uncollected look say so: " .. tostring(newLooks))
   assert(books >= 5, "the every-row sweep tries each book that raises a cap: " .. books)
   assert(#problems == 0, #problems .. "+ rows break the row contract:\n" .. table.concat(problems, "\n"))
