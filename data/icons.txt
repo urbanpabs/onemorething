@@ -3,6 +3,10 @@
 # for Forever: Gethe/wow-ui-textures, branch forever, commit 04522546e468ac33a7685d5ee5a5f47a9404da76;
 # our own Media against the repo. Never edit by hand; rebuild with: python3 tools/make_icons.py
 Interface\AddOns\OneMoreThing\Media\Icon
+Interface\AddOns\OneMoreThing\Media\SkinDot
+Interface\AddOns\OneMoreThing\Media\SkinEdge
+Interface\AddOns\OneMoreThing\Media\SkinFill
+Interface\AddOns\OneMoreThing\Media\SkinGlow
 Interface\Icons\Ability_DualWield
 Interface\Icons\Achievement_Character_Human_Female
 Interface\Icons\Achievement_GarrisonFollower_LevelUp
@@ -49,6 +53,7 @@ Interface\Icons\Spell_ChargePositive
 Interface\Icons\Spell_Holy_PrayerOfFortitude
 Interface\Icons\Spell_Holy_SealOfSacrifice
 Interface\Icons\Spell_Holy_SealOfWisdom
+Interface\Icons\Spell_Nature_Lightning
 Interface\Icons\Spell_Nature_NatureTouchGrow
 Interface\Icons\Trade_Alchemy
 Interface\Icons\Trade_BlackSmithing

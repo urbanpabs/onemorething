@@ -234,7 +234,7 @@ local SECTIONS = {
         controls = { "margin", "forSale", "needsAuctionator", "saleMin", "resaleCheck", "resaleProven" } },
     { key = "look", name = "Interface", line = "How it looks", icon = "Interface\\Icons\\INV_Misc_Spyglass_02",
         tip = "How the card, its rows and their tooltips look.",
-        controls = { "cardTabs", "compact", "openAll", "style", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "uncollected", "lookVendor", "calmCount", "english" } },
+        controls = { "cardTabs", "compact", "openAll", "style", "effects", "collection", "makes", "compare", "foodFor", "liveFace", "rowMenu", "uncollected", "lookVendor", "calmCount", "english" } },
     { key = "sound", name = "Sound", line = "What you hear", icon = "Interface\\Icons\\INV_Misc_Bell_01",
         tip = "The sound when the card pops up.",
         controls = { "sound", "soundPinned" } },
@@ -278,6 +278,7 @@ local SHORT = {
     { "cardTabs", "Tabs", "INV_Misc_Note_04" },
     { "compact", "Compact", "INV_Misc_Bag_08" },
     { "style", "Gold trim", "INV_Misc_Gem_Diamond_01" },
+    { "effects", "Effects", "Spell_Nature_Lightning" },
     { "collection", "Collection bars", "INV_Misc_Book_08" },
     { "makes", "Crafted item", "INV_Misc_Food_15" },
     { "compare", "Compare gear", "INV_Chest_Cloth_17" },
@@ -623,6 +624,10 @@ local function BuildPanel()
         "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
         function() return db.cardStyle == "forever" end,
         function(v) db.cardStyle = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end), "cardStyle")
+    -- (issue #223) the skin's motion and glow: off, our windows show and hide at once
+    controls.effects = Saves(Checkbox(panel, "Motion and glow on our windows",
+        "Our windows rise and fade in, fade out a little faster, and glow softly where you point. Never in a fight. Untick for windows that show and hide at once.",
+        function() return db.effects ~= false end, function(v) db.effects = v end), "effects")
     controls.collection = Saves(Checkbox(panel, "How much of each profession I've collected",
         "On each profession heading: a thin bar and \"42 of 118\", out of the recipes found so far. Under your other characters' sections, it's theirs.",
         function() return db.showCollection end, function(v) db.showCollection = v; if ns.RefreshCard then ns.RefreshCard() end end), "showCollection")
@@ -832,7 +837,7 @@ local function BuildPanel()
             Add(controls.resaleProven)
             controls.resaleProven:SetEnabled(hasPrices)   -- (needs its prices)
         elseif key == "look" then
-            Add(controls.cardTabs); Add(controls.compact); Add(controls.openAll); Add(controls.style); Add(controls.collection)
+            Add(controls.cardTabs); Add(controls.compact); Add(controls.openAll); Add(controls.style); Add(controls.effects); Add(controls.collection)
             Add(controls.makes); Add(controls.compare); Add(controls.uncollected)
             if ns.Locale.Translated() or db.english == true then Add(controls.english) end
         elseif key == "sound" then

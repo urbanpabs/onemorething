@@ -294,4 +294,7 @@ ns.Locale.Register("enUS", {
     ["drop"] = true,
     ["Nothing left to learn here."] = true,
     ["the overview opens after the fight."] = true,
+    ["Motion and glow on our windows"] = true,
+    ["Our windows rise and fade in, fade out a little faster, and glow softly where you point. Never in a fight. Untick for windows that show and hide at once."] = true,
+    ["Effects"] = true,
 })

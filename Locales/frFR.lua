@@ -294,4 +294,7 @@ ns.Locale.Register("frFR", {
     ["drop"] = "butin",
     ["Nothing left to learn here."] = "Plus rien à apprendre ici.",
     ["the overview opens after the fight."] = "l'aperçu s'ouvre après le combat.",
+    ["Motion and glow on our windows"] = "Mouvement et lueur sur nos fenêtres",
+    ["Our windows rise and fade in, fade out a little faster, and glow softly where you point. Never in a fight. Untick for windows that show and hide at once."] = "Nos fenêtres montent et apparaissent en fondu, disparaissent un peu plus vite et brillent doucement là où vous pointez. Jamais en combat. Décochez pour des fenêtres qui s'ouvrent et se ferment aussitôt.",
+    ["Effects"] = "Effets",
 })

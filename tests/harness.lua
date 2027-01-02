@@ -28,7 +28,11 @@ NOOP_FN = function() return nil end
 FAKE_NOW = os.time({ year = 2026, month = 12, day = 13, hour = 10 })
 date = function(fmt, t) return os.date(fmt, t or FAKE_NOW) end
 NOOP = {}
-for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture SetVertexColor UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture"):gmatch("%S+") do NOOP[name] = true end
+for name in ("SetSize SetTexture SetJustifyH RegisterForClicks SetColorTexture SetVertexColor UnregisterEvent SetFrameStrata SetBackdrop SetBackdropColor SetBackdropBorderColor SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetNormalTexture SetHighlightTexture SetTextColor SetFromAlpha SetToAlpha SetDuration SetTexCoord GetNormalTexture SetAlpha SetEnabled Play SetAllPoints EnableKeyboard EnableGamePadButton SetAutoFocus SetMultiLine SetFontObject SetScrollChild SetCursorPosition SetFocus HighlightText SetResizable SetResizeBounds StartSizing StopMovingOrSizing SetPushedTexture SetGradient SetBlendMode"):gmatch("%S+") do NOOP[name] = true end
+-- The game's ColorMixin colors (SharedXML's CreateColor), which Texture:SetGradient takes (issue #223)
+CreateColor = function(r, g, b, a)
+  return { r = r, g = g, b = b, a = a or 1, GetRGBA = function(c) return c.r, c.g, c.b, c.a end }
+end
 -- Text is measured with the game's own fonts, and placed by its anchors (issue #42)
 assert(loadfile(ROOT .. "tests/fontmeasure.lua"))(ROOT)
 local SPECIAL   -- (the methods below, built once: the sweeps call them millions of times)
@@ -9772,6 +9776,230 @@ do
   db.keepPill = keepPill
   ns.HideAll()
   print("ISSUE 204 FADE OUT PASSED")
+end
+
+-- ISSUE 223 (Paula, Jan 2, about Books on map Forever: "It's 'crisp'"): the skin. Our own
+-- textures (tools/make_skin.py), rounded panels by 9-slice with a gradient, a glow by ADD blend,
+-- and one tween engine for opening and closing. What a player gets: the window rises 12 pixels
+-- while it fades in and fades out faster; with Effects off, or in a fight, it shows and hides at
+-- once. Nothing runs (no OnUpdate) while our windows are shut, and it costs under 50 KB.
+do
+  local db, Skin = ns.db, ns.Skin
+  assert(Skin and Skin.Panel and Skin.Glow and Skin.Tween and Skin.Open and Skin.Close, "ISSUE 223: the skin is loaded")
+  local combat, effects = InCombatLockdown, db.effects
+  InCombatLockdown = function() return false end
+  assert(db.effects == true, "ISSUE 223: effects start on")
+  local function Driver() return ns._SkinDriver() end
+  local function Running() local d = Driver(); return d ~= nil and d:GetScript("OnUpdate") ~= nil end
+  -- the game's frame clock: a sixtieth of a second per frame, for up to `seconds`
+  local function Step(seconds)
+    local t = 0
+    while Running() and t < seconds do Driver():GetScript("OnUpdate")(Driver(), 1 / 60); t = t + 1 / 60 end
+  end
+  -- nothing anywhere runs an OnUpdate (the addon's only one is the skin's driver, while it moves)
+  local function NothingRuns(why)
+    for _, f in ipairs(frames) do
+      assert(f:GetScript("OnUpdate") == nil, "ISSUE 223: an OnUpdate runs " .. why)
+    end
+    local d = Driver()
+    assert(not d or not d:IsShown(), "ISSUE 223: the driver is hidden " .. why)
+  end
+  NothingRuns("before any window opened")
+
+  -- 1. our own textures: in Media, as the game loads them (uncompressed 32-bit TGA, powers of two), small
+  local total = 0
+  for key, path in pairs(Skin.MEDIA) do
+    local file = ROOT .. path:gsub("^Interface\\AddOns\\OneMoreThing\\", ""):gsub("\\", "/") .. ".tga"
+    local f = assert(io.open(file, "rb"), "ISSUE 223: the " .. key .. " texture is in Media (python3 tools/make_skin.py): " .. file)
+    local data = f:read("*a"); f:close()
+    local w, h = data:byte(13) + 256 * data:byte(14), data:byte(15) + 256 * data:byte(16)
+    assert(data:byte(3) == 2 and data:byte(17) == 32 and w == h and w >= 8 and w <= 64, "ISSUE 223: " .. key .. " is a 32-bit TGA")
+    local pow = w; while pow > 1 and pow % 2 == 0 do pow = pow / 2 end
+    assert(pow == 1, "ISSUE 223: " .. key .. " is a power of two wide: " .. w)
+    assert(#data == 18 + w * h * 4, "ISSUE 223: " .. key .. " is uncompressed, as tools/make_skin.py writes it")
+    total = total + #data
+  end
+  assert(total < 16 * 1024, "ISSUE 223: the skin's textures are a few KB: " .. total)
+  local toc = assert(io.open(ROOT .. "OneMoreThing.toc")):read("*a")
+  assert(toc:find("\nSkin.lua", 1, true), "ISSUE 223: the TOC loads Skin.lua")
+
+  -- 2. a rounded panel: nine pieces of our fill covering the window exactly, corners at the
+  -- radius at any size; the middle rows lighter at the top (a gradient), and a line around it
+  local win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  win:SetPoint("CENTER")
+  local function Drawn(f)
+    local fills, edges, glows, gradient = {}, {}, {}, false
+    for _, r in ipairs(Render.Dump(f).regions) do
+      if r.kind == "texture" and r.tex == Skin.MEDIA.fill then fills[#fills + 1] = r; gradient = gradient or r.gradient ~= nil end
+      if r.kind == "texture" and r.tex == Skin.MEDIA.edge then edges[#edges + 1] = r end
+      if r.kind == "texture" and r.tex == Skin.MEDIA.glow then glows[#glows + 1] = r end
+    end
+    return fills, edges, glows, gradient
+  end
+  Skin.Window(win, 10)
+  for _, size in ipairs({ { 120, 60 }, { 470, 360 } }) do
+    win:SetSize(size[1], size[2])
+    local fills, edges, _, gradient = Drawn(win)
+    assert(#fills == 9 and #edges == 8, "ISSUE 223: nine fill pieces and eight of line: " .. #fills .. ", " .. #edges)
+    local area = 0
+    for _, r in ipairs(fills) do
+      area = area + r.rect.w * r.rect.h
+      assert(r.rect.x >= 0 and r.rect.y >= 0 and r.rect.x + r.rect.w <= size[1] + 0.01 and r.rect.y + r.rect.h <= size[2] + 0.01, "ISSUE 223: the fill stays inside the window")
+    end
+    assert(math.abs(area - size[1] * size[2]) < 0.5, "ISSUE 223: the fill covers the window exactly at " .. size[1] .. "x" .. size[2])
+    assert(fills[1].rect.w == 10 and fills[1].rect.h == 10, "ISSUE 223: the corners are the radius at any size")
+    assert(gradient, "ISSUE 223: the panel has a gradient")
+    for _, r in ipairs(fills) do
+      if r.gradient then
+        local top, bottom = r.gradient.max, r.gradient.min
+        assert(top[1] + top[2] + top[3] > bottom[1] + bottom[2] + bottom[3], "ISSUE 223: lighter at the top")
+      end
+    end
+  end
+  -- the modern look is the skin; the Forever-style frame draws the game's backdrop instead
+  local d = Render.Dump(win)
+  assert(d.backdrop.color[4] == 0 and d.backdrop.border[4] == 0, "ISSUE 223: the slim backdrop steps aside for the skin")
+  db.cardStyle = "forever"; ns.RestyleAll()
+  assert(#(Drawn(win)) == 0 and Render.Dump(win).backdrop.bgFile:find("DialogBox", 1, true), "ISSUE 223: Forever style: the game's own frame, no skin")
+  db.cardStyle = "modern"; ns.RestyleAll()
+  assert(#(Drawn(win)) == 9, "ISSUE 223: and back to the skin")
+  -- guarded: no CreateColor (or no SetGradient, or one that errors) gives a flat color, never an error
+  local savedColor = CreateColor
+  CreateColor = nil
+  local plain = CreateFrame("Frame", nil, UIParent); plain:SetSize(80, 40); plain:SetPoint("CENTER")
+  Skin.Panel(plain, 6)
+  local f2, _, _, g2 = Drawn(plain)
+  assert(#f2 == 9 and not g2 and f2[5].vertex, "ISSUE 223: no CreateColor: flat colors, no error")
+  CreateColor = function() error("blocked") end
+  local plain2 = CreateFrame("Frame", nil, UIParent); plain2:SetSize(80, 40); plain2:SetPoint("CENTER")
+  Skin.Panel(plain2, 6)
+  assert(#(Drawn(plain2)) == 9, "ISSUE 223: a CreateColor that errors: still a panel")
+  CreateColor = savedColor
+
+  -- 3. the glow: our halo, ADD blend, hidden until asked for, and only while effects are on
+  local glow = Skin.Glow(win)
+  local _, _, glows = Drawn(win)
+  assert(#glows == 0 and not glow:IsShown(), "ISSUE 223: the glow starts hidden")
+  glow:SetShown(true)
+  _, _, glows = Drawn(win)
+  assert(#glows == 8, "ISSUE 223: shown, the halo goes all around: " .. #glows)
+  for _, r in ipairs(glows) do assert(r.blend == "ADD", "ISSUE 223: the glow adds light (ADD blend)") end
+  assert(glows[1].rect.x < 0 and glows[1].rect.y < 0, "ISSUE 223: it reaches past the window's edge")
+  glow:SetShown(false); db.effects = false; glow:SetShown(true)
+  assert(not glow:IsShown(), "ISSUE 223: Effects off: no glow")
+  db.effects = true; InCombatLockdown = function() return true end; glow:SetShown(true)
+  assert(not glow:IsShown(), "ISSUE 223: in a fight: no glow")
+  InCombatLockdown = function() return false end; glow:SetShown(false)
+
+  -- 4. open: it rises 12 pixels into place while it fades in; the driver stops itself after
+  local rest = { "CENTER", UIParent, "CENTER", 0, 80 }
+  local at
+  rawset(win, "GetNumPoints", function() return 1 end)      -- (the real game has these; the fake frame
+  rawset(win, "GetPoint", function() return unpack(at) end)  --  remembers the last point set)
+  local setPoint = win.SetPoint
+  rawset(win, "SetPoint", function(self, ...) at = { ... }; return setPoint(self, ...) end)
+  rawset(win, "GetAlpha", function(self) return rawget(self, "_alpha") or 1 end)
+  win:ClearAllPoints(); win:SetPoint(unpack(rest))
+  win:Hide()
+  Skin.Open(win)
+  assert(win:IsShown() and win:GetAlpha() == 0, "ISSUE 223: opening: shown, starting clear")
+  assert(at[5] == 80 - 12, "ISSUE 223: it starts 12 pixels low: " .. tostring(at[5]))
+  assert(Running(), "ISSUE 223: the driver runs while it moves")
+  Step(Skin.OPEN_SECONDS / 2)
+  assert(win:GetAlpha() > 0.2 and at[5] > 80 - 12, "ISSUE 223: halfway: fading in and rising")
+  -- opening again midway doesn't leave it lower than it rests
+  Skin.Open(win)
+  Step(1)
+  assert(win:GetAlpha() == 1 and at[5] == 80 and at[1] == "CENTER", "ISSUE 223: it ends in place, fully shown: " .. tostring(at[5]))
+  assert(not Running(), "ISSUE 223: and the driver stops itself")
+  NothingRuns("once it's open")
+  -- 5. close: a faster fade out, then hidden, then nothing runs
+  local closed = 0
+  Skin.Close(win, function() closed = closed + 1 end)
+  assert(win:IsShown() and Running(), "ISSUE 223: closing: still there while it fades")
+  Skin.Close(win, function() closed = closed + 1 end)
+  local frames60 = 0
+  while Running() do Driver():GetScript("OnUpdate")(Driver(), 1 / 60); frames60 = frames60 + 1 end
+  assert(not win:IsShown() and closed == 1, "ISSUE 223: gone after the fade, and a second close doesn't start over")
+  assert(frames60 < Skin.OPEN_SECONDS * 60, "ISSUE 223: out faster than in: " .. frames60 .. " frames")
+  assert(Skin.CLOSE_SECONDS < Skin.OPEN_SECONDS, "ISSUE 223: the close is quicker")
+  NothingRuns("while our windows are closed")
+  -- closed mid-open: it comes back to rest next time
+  Skin.Open(win); Step(0.05); Skin.Close(win); Step(1)
+  Skin.Open(win); Step(1)
+  assert(at[5] == 80, "ISSUE 223: a close midway leaves it in place for next time: " .. tostring(at[5]))
+  Skin.Close(win); Step(1)
+  -- a replaced tween never finishes; a cancelled one stops the driver
+  local ends = {}
+  Skin.Tween("t", { from = 0, to = 1, duration = 0.2, done = function() ends[#ends + 1] = "first" end })
+  Skin.Tween("t", { from = 0, to = 1, duration = 0.2, done = function() ends[#ends + 1] = "second" end })
+  Step(1)
+  assert(#ends == 1 and ends[1] == "second", "ISSUE 223: a replaced tween never finishes: " .. table.concat(ends, ","))
+  Skin.Tween("c", { duration = 0.5 }); Skin.Cancel("c")
+  NothingRuns("after a cancel")
+
+  -- 6. Effects off (from the settings page, as a player would): show and hide at once
+  local L, C = ns.SettingsLayout, ns.SettingsLayout.controls
+  assert(C.effects, "ISSUE 223: Effects is on the settings page")
+  L.Open("look")
+  assert(C.effects:IsShown(), "ISSUE 223: under Interface")
+  C.effects:SetChecked(false); C.effects:GetScript("OnClick")(C.effects)
+  assert(db.effects == false, "ISSUE 223: unticked: off")
+  Skin.Open(win)
+  assert(win:IsShown() and win:GetAlpha() == 1 and at[5] == 80 and not Running(), "ISSUE 223: Effects off: shown at once, in place")
+  local done
+  Skin.Close(win, function() done = true end)
+  assert(not win:IsShown() and done and not Running(), "ISSUE 223: Effects off: gone at once")
+  C.effects:SetChecked(true); C.effects:GetScript("OnClick")(C.effects)
+  assert(db.effects == true, "ISSUE 223: ticked again: on")
+  L.Open("popups")
+
+  -- 7. a fight: never any motion. At once in a fight, and a fight that starts midway ends it
+  InCombatLockdown = function() return true end
+  Skin.Open(win)
+  assert(win:IsShown() and win:GetAlpha() == 1 and not Running(), "ISSUE 223: in a fight: shown at once")
+  Skin.Close(win)
+  assert(not win:IsShown() and not Running(), "ISSUE 223: in a fight: gone at once")
+  InCombatLockdown = function() return false end
+  Skin.Open(win); Step(0.03)
+  InCombatLockdown = function() return true end
+  Step(1 / 60)
+  assert(win:GetAlpha() == 1 and at[5] == 80 and not Running(), "ISSUE 223: a fight starting midway: in place at once")
+  InCombatLockdown = function() return false end
+  Skin.Close(win); Step(1)
+  NothingRuns("after a fight")
+
+  -- 8. memory, as /omt mem would see it: our code (the heap's growth loading Skin.lua), each
+  -- texture a window and its glow make (about 120 bytes each in the game, as /omt mem counts
+  -- them; the fake game's own are far bigger), and nothing kept from 50 opens and closes: under 50 KB
+  local function Heap() collectgarbage("collect"); collectgarbage("collect"); return collectgarbage("count") end
+  local h0 = Heap()
+  local copy = { db = db, Guard = ns.Guard, MemFrames = function() end, ApplyStyle = ns.ApplyStyle }
+  assert(loadfile(ROOT .. "Skin.lua"))("OneMoreThing", copy)
+  local codeKB = Heap() - h0
+  local S = copy.Skin
+  local w2 = CreateFrame("Frame", nil, UIParent, "BackdropTemplate"); w2:SetSize(470, 360); w2:SetPoint("CENTER")
+  S.Window(w2, 10); S.Glow(w2):SetShown(true)
+  local made = 0
+  for _, t in ipairs({ w2:GetRegions() }) do if tostring(rawget(t, "_tex") or ""):find("Media\\Skin", 1, true) then made = made + 1 end end
+  local function Step2() local dd = copy._SkinDriver(); while dd and dd:GetScript("OnUpdate") do dd:GetScript("OnUpdate")(dd, 1 / 60) end end
+  S.Open(w2); Step2(); S.Close(w2); Step2()
+  local h1 = Heap()
+  for _ = 1, 50 do S.Open(w2); Step2(); S.Close(w2); Step2() end
+  local churnKB = math.max(0, Heap() - h1)
+  local total = codeKB + made * 120 / 1024 + churnKB
+  print(string.format("ISSUE 223 MEMORY: the skin's code %.1f KB, %d textures for a window and its glow (%.1f KB), 50 opens and closes kept %.1f KB: %.1f KB",
+    codeKB, made, made * 120 / 1024, churnKB, total))
+  assert(made == 25, "ISSUE 223: a window and its glow are 25 textures: " .. made)
+  assert(churnKB < 2, "ISSUE 223: opening and closing keeps nothing: " .. churnKB .. " KB")
+  assert(total < 50, "ISSUE 223: the skin costs under 50 KB: " .. total)
+  local counted
+  for _, o in ipairs(ns.FRAME_OWNERS) do if o.get() == Driver() then counted = o.owner end end
+  assert(counted == "others", "ISSUE 223: /omt mem counts the driver")
+
+  InCombatLockdown, db.effects = combat, effects
+  NothingRuns("at the end")
+  print("ISSUE 223 SKIN PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

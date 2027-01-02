@@ -57,6 +57,7 @@ local DEFAULTS = {
     zoneDrops = true,       -- ...anywhere in the zone, not only nearby (issue #68, Jenology)
     zoneCheck = true,       -- built-in spots only count in the zone the game says they're in (issue #78)
     cardStyle = "modern",   -- "modern" (slim dark panel) or "forever" (the game's own gold-bordered frame)
+    effects = true,         -- our windows rise and fade in, fade out, and glow where you point; never in a fight (issue #223)
     compactCard = false,    -- a slim bar on arrival; a button per category opens its list
     cardTabs = true,        -- the card: a banner, a tab per character and kind, one list at a time (issue #75)
     showCollection = true,  -- "42 of 118" and a thin bar on each profession heading
@@ -1345,6 +1346,7 @@ function ns.ApplyStyle(frame, alpha)
         if frame.accent then frame.accent:Show() end
     end
     frame.omtStyle = db and db.cardStyle or "modern"
+    if frame.omtSkin and ns.Skin then ns.Skin.Restyle(frame) end   -- (a window in our skin, issue #223)
 end
 function ns.RestyleAll() for frame, alpha in pairs(ns.styled) do ns.ApplyStyle(frame, alpha) end end
 -- How wide the border ns.ApplyStyle draws is, in pixels on each side (issue #205: text inside a
