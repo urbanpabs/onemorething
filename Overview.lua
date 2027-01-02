@@ -1131,6 +1131,7 @@ local function DrawChar(b, l, i)
     local parts = {}
     if tonumber(c.char.level) then parts[#parts + 1] = string.format(T("level %d"), c.char.level) end
     for _, p in ipairs(sum.profs) do parts[#parts + 1] = string.format("%s %d / %d", p.name, p.rank, p.max) end
+    if #sum.profs == 0 then parts[#parts + 1] = T("Open your profession windows once, and your progress shows here.") end
     SetFit(b.sub, table.concat(parts, " · "), room)
     b.tip = { c.char.name or "?", T("Click to see their professions.") }
     for _, p in ipairs(b.profs) do p:Hide() end

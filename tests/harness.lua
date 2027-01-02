@@ -10021,6 +10021,15 @@ do
   local rime
   for _, b in ipairs(O._CharRows()) do if b:IsShown() and b.name:GetText() == "Rime" then rime = b end end
   assert(rime.sub:GetText():find("Tailoring 80 / 150", 1, true), "ISSUE 212: each says its professions: " .. rime.sub:GetText())
+  db.chars["Nobody-Elsewhere"] = { name = "Nobody", faction = "Alliance" }
+  Click(RailFor("chars"))
+  for _, b in ipairs(O._CharRows()) do
+    if b:IsShown() and b.name:GetText() == "Nobody" then
+      assert(b.sub:GetText():find("profession windows", 1, true), "ISSUE 212: a character with no professions seen says how to fill it: " .. tostring(b.sub:GetText()))
+    end
+  end
+  db.chars["Nobody-Elsewhere"] = nil
+  Click(RailFor("chars"))
   Fits(f, "Characters")
   -- an alt's profession: minimap, Characters, the profession (3, as today's tab then tile)
   clicks = 0
