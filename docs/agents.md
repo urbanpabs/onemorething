@@ -68,7 +68,7 @@ Never, for every agent: .github/workflows; secrets; the ## Version line in OneMo
 
 - **Kind:** Workflow (`.github/workflows/ci.yml`)
 - **Owner:** Paula (urbanpabs)
-- **Trigger:** push; pull request
+- **Trigger:** push; pull request; cron 17 8 * * * (UTC); by hand
 - **May read:** the pushed commit
 - **May change:** nothing: it is the "test" check main requires
 - **Never:** secrets, and the rules above
