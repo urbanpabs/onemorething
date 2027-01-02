@@ -3004,9 +3004,12 @@ do
   ns.db.cardTabs = true
   local savedScale, savedW = ns.db.cardScale, c._w
   local extraAlts = { "Nyx", "Bram", "Ash", "Cole" }
-  for _, width in ipairs({ 380, 720 }) do
+  -- (and with row icons, issue #214: full, at both widths)
+  for _, wi in ipairs({ { 380 }, { 720 }, { 380, true }, { 720, true } }) do
+    local width = wi[1]
+    ns.db.rowIcons = wi[2] or false
     c:SetWidth(width)
-    for _, compact in ipairs({ false, true }) do
+    for _, compact in ipairs(wi[2] and { false } or { false, true }) do
       ns.db.compactCard = compact
       ns.db.cardScale = compact and 1.5 or 1
       for _, perSection in ipairs({ 1, 8 }) do
@@ -3021,7 +3024,7 @@ do
           end
           wipe(ns.db.folded); wipe(ns.db.opened)
           ns.ShowCard(list, "Stormwind City")
-          local where0 = string.format("tabs %d, %s, sections %d, %d each", width, compact and "compact" or "full", mask, perSection)
+          local where0 = string.format("tabs %d, %s%s, sections %d, %d each", width, wi[2] and "icons, " or "", compact and "compact" or "full", mask, perSection)
           local fit = FontMeasure.CardProblems(c)
           assert(#fit == 0, where0 .. ": the banner and tabs:\n" .. table.concat(fit, "\n"))
           local shownTabs = ns._CardTabs()
@@ -3086,7 +3089,7 @@ do
     end
   end
   c:SetWidth(savedW)
-  ns.db.cardTabs, ns.db.compactCard, ns.db.cardScale = false, false, savedScale
+  ns.db.cardTabs, ns.db.compactCard, ns.db.cardScale, ns.db.rowIcons = false, false, savedScale, false
   wipe(ns.db.folded)
   ns.HideAll()
   print("CARD SWEEP: " .. layouts .. " layouts checked")
