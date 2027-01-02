@@ -1583,6 +1583,17 @@ local function AltNames(alts)
 end
 ns.AltNames = AltNames
 
+-- A mob's level range from the data, { lowest, highest }, for danger skulls (#236), or nil when
+-- the data doesn't know it: no level known, no skulls. S.mobLevels keeps each as one number
+-- (lowest * 1000 + highest) to keep memory down.
+function ns.MobLevel(npcID)
+    local v = ns.SEED and ns.SEED.mobLevels and ns.SEED.mobLevels[tonumber(npcID) or 0]
+    if type(v) ~= "number" then return nil end
+    local lo, hi = math.floor(v / 1000), v % 1000
+    if lo < 1 or hi < lo then return nil end
+    return { lo, hi }
+end
+
 -- A level requirement above yours: hidden when the game showed it (your own scan, or a
 -- player saw it), but only the data's guess keeps the row with "may need level N"
 -- (Journeyman Cook was hidden over a wrong level 10, Dec 12). Returns false to hide,
@@ -1664,7 +1675,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = entry.builtIn, npcKey = place.key,
+            builtIn = entry.builtIn, npcKey = place.key, mobLevel = entry.mobLevel,
             exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID,
             blockedBy = blockedBy, bind = bind, pinned = db.pins[ignoreKey] or nil,
@@ -1687,7 +1698,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
+            builtIn = entry.builtIn, npcKey = place.key, mobLevel = entry.mobLevel, exactPrice = entry.exactPrice or (entry.currencyID and true) or nil,
             learnID = entry.learnID, blockedBy = ns.MissingRequirement(entry), bind = ns.BindType(entry.itemID),
             pinned = db.pins[ignoreKey] or nil,
             only = db.markOnly and kind == "vendor" and ns.OnlySeller(entry.itemID) or nil,
@@ -1710,7 +1721,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             icon = entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             currencyID = entry.currencyID,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = entry.builtIn, npcKey = place.key, exactPrice = entry.exactPrice or nil,
+            builtIn = entry.builtIn, npcKey = place.key, mobLevel = entry.mobLevel, exactPrice = entry.exactPrice or nil,
             learnID = entry.learnID, blockedBy = ns.MissingRequirement(entry), bind = bind,
             pinned = db.pins[ignoreKey] or nil,
             only = db.markOnly and ns.OnlySeller(entry.itemID) or nil,
@@ -1833,7 +1844,7 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
             cost = ns.CurrencyText(entry.currencyID, entry.currencyAmount) or entry.cost,
             icon = (makes and makes.icon) or entry.icon, quality = entry.quality, limited = entry.limited, copper = entry.copper,
             who = place.name, mapID = place.mapID, x = place.x, y = place.y, ignoreKey = ignoreKey,
-            builtIn = builtIn, npcKey = place.key,
+            builtIn = builtIn, npcKey = place.key, mobLevel = entry.mobLevel,
             exactPrice = entry.exactPrice or not builtIn or (entry.currencyID and true) or nil,  -- Favor costs are exact
             yellowAt = entry.yellowAt, grayAt = entry.grayAt, learnID = entry.learnID or (makes and makes.learnID),
             pinned = db.pins[ignoreKey] or nil, only = only,
@@ -1937,6 +1948,8 @@ function ns.Errands(mapID, zone, px, py, cx, cy)
                             yellowAt = row[6], grayAt = row[7],
                             icon = item[3] ~= 0 and item[3] or nil,
                             dungeon = d[5],
+                            -- the mob's level range, for danger skulls (#236); none when not known
+                            mobLevel = ns.MobLevel(npcID),
                             zoneDrop = zoneWide or nil,
                             yards = zoneWide and ns.YardsTo(mapID, x, y, px, py) or nil,
                         }, place, "drop", "i" .. row[1], true)
