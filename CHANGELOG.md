@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Our own look** [icon: Interface\Icons\Spell_Nature_Lightning]: Our windows get rounded panels that rise and fade in; turn the motion off with Effects. (thanks, Paula)
+- **Two themes** [icon: Interface\Icons\Spell_Nature_Lightning]: Our windows wear Forever, the game's gold edge on warm brown, or the cooler Modern; Effects adds motion. (thanks, Paula)
 - **One vendor gem:** The gem for recipes only one vendor sells now counts vendors who serve both sides. (thanks, the recipe sweep)
 
 ## v0.10.37

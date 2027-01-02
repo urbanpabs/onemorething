@@ -25,18 +25,117 @@ Skin.MEDIA = {
     dot = "Interface\\AddOns\\OneMoreThing\\Media\\SkinDot",
 }
 
--- One palette: One More Thing's gold on a warm dark (r, g, b, a)
-Skin.PALETTE = {
-    bgTop = { 0.12, 0.11, 0.09, 0.96 },
-    bgBottom = { 0.05, 0.05, 0.06, 0.97 },
-    cardTop = { 0.20, 0.17, 0.12, 0.90 },
-    cardBottom = { 0.11, 0.10, 0.08, 0.90 },
-    line = { 0.62, 0.50, 0.27, 0.80 },
-    accent = { 0.96, 0.77, 0.32, 1 },
-    text = { 0.96, 0.93, 0.86, 1 },
-    muted = { 0.68, 0.64, 0.56, 1 },
-    good = { 0.45, 0.85, 0.45, 1 },
+---------------------------------------------------------------------------
+-- The tokens (design v1, Paula, Jan 2): every color and size a window uses, mirroring
+-- docs/design-system/tokens.json (the ISSUE 223 V1 test fails when the two differ). Windows
+-- ask for a token by name (Skin.Color, Skin.Size, Skin.Font), never write a number or a hex
+-- color of their own. Two themes: Forever (the game's gold dialog edge, warm dark brown), the
+-- default, and Modern (flatter, cooler). Never "Classic": that is another game.
+---------------------------------------------------------------------------
+-- tokens:begin (the only hex colors in a window file: the ISSUE 223 V1 test skips this block)
+Skin.TOKENS = {
+    version = 1,
+    themes = { "forever", "modern" },
+    color = {
+        ["ground"] = { forever = "#140d08", modern = "#0c1119" },
+        ["panel"] = { forever = "#1f150d", modern = "#131b28" },
+        ["panel-raised"] = { forever = "#2b1d11", modern = "#1a2537" },
+        ["panel-lit"] = { forever = "#5a3410", modern = "#1d3a5e" },
+        ["line"] = { forever = "#5a3f22", modern = "#2a3a54" },
+        ["frame"] = { forever = "#c9a24a", modern = "#6f8fb8" },
+        ["gold"] = { forever = "#ffd100", modern = "#ffd100" },
+        ["ink"] = { forever = "#f2e8d5", modern = "#e8eef7" },
+        ["muted"] = { forever = "#b3a285", modern = "#93a3ba" },
+        ["accent"] = { forever = "#f0a020", modern = "#4c9bff" },
+        ["accent-ink"] = { forever = "#1a0f05", modern = "#05121f" },
+        ["glow"] = { forever = "#ffb347", modern = "#5cc8ff" },
+        ["skill-orange"] = { forever = "#ff8040", modern = "#ff8040" },
+        ["skill-yellow"] = { forever = "#ffff00", modern = "#ffff00" },
+        ["skill-green"] = { forever = "#40bf40", modern = "#40bf40" },
+        ["skill-gray"] = { forever = "#808080", modern = "#808080" },
+        ["good"] = { forever = "#5fe3a1", modern = "#5fe3a1" },
+        ["bad"] = { forever = "#ff6b6b", modern = "#ff6b6b" },
+        ["q-uncommon"] = { forever = "#1eff00", modern = "#1eff00" },
+        ["q-rare"] = { forever = "#0070dd", modern = "#3d8bff" },
+        ["q-epic"] = { forever = "#a335ee", modern = "#b46cff" },
+    },
+    size = {
+        ["space-1"] = 4, ["space-2"] = 8, ["space-3"] = 12, ["space-4"] = 16,
+        ["row-height"] = 44, ["control-height"] = 28,
+        ["radius-sm"] = 3, ["radius-md"] = 6, ["radius-lg"] = 10,
+    },
+    font = {   -- { size, line height, family } (body: the game's Friz Quadrata; numbers: its number font)
+        ["window-title"] = { 22, 26, "body" }, ["section"] = { 16, 20, "body" }, ["name"] = { 15, 18, "body" },
+        ["meta"] = { 12, 15, "body" }, ["help"] = { 12, 16, "body" },
+        ["hero"] = { 44, 44, "numbers" }, ["count"] = { 13, 16, "numbers" },
+    },
 }
+-- tokens:end
+Skin.THEMES = { forever = true, modern = true }
+-- The files built from the tokens: each window's v1 build adds itself, and from then on the
+-- ISSUE 223 V1 test fails on a hex color it writes of its own (design v1, rule 2)
+Skin.BUILT = { "Skin.lua" }
+Skin.DEFAULT_THEME = "forever"
+
+-- The theme our windows wear: the "theme" setting, Forever when it's unset or unknown
+function Skin.Theme()
+    local t = ns.db and ns.db.theme
+    if Skin.THEMES[t] then return t end
+    return Skin.DEFAULT_THEME
+end
+
+-- A "#rrggbb" hex color -> r, g, b from 0 to 1 (nil for anything else)
+local function FromHex(hex)
+    local r, g, b = tostring(hex or ""):match("^#(%x%x)(%x%x)(%x%x)$")
+    if not r then return nil end
+    return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
+end
+Skin.FromHex = FromHex
+
+-- A color token in the current theme (or the one given): r, g, b, a. An unknown name is a
+-- bug, and draws a loud magenta so a picture shows it (the test names it).
+function Skin.Color(name, alpha, theme)
+    local token = Skin.TOKENS.color[name]
+    local r, g, b = FromHex(token and token[theme or Skin.Theme()])
+    if not r then return 1, 0, 1, 1 end
+    return r, g, b, alpha or 1
+end
+-- The same as a table { r, g, b, a }, for textures and gradients
+function Skin.RGBA(name, alpha, theme)
+    local r, g, b, a = Skin.Color(name, alpha, theme)
+    return { r, g, b, a }
+end
+-- The same for text: the color code, the words, and "|r"
+function Skin.Hex(name, theme)
+    local token = Skin.TOKENS.color[name]
+    local hex = token and token[theme or Skin.Theme()]
+    return hex and hex:sub(2) or "ff00ff"
+end
+function Skin.Paint(name, words) return "|cff" .. Skin.Hex(name) .. tostring(words or "") .. "|r" end
+-- A size token in pixels
+function Skin.Size(name) return Skin.TOKENS.size[name] or 0 end
+-- A text style: size, line height, and the game font object it starts from
+function Skin.Font(name)
+    local f = Skin.TOKENS.font[name] or Skin.TOKENS.font.meta
+    return f[1], f[2], (f[3] == "numbers") and "NumberFontNormal" or "GameFontNormal"
+end
+
+-- The older palette names (the panels and glow below), read from the tokens in the current theme
+Skin.PALETTE = {}
+local PALETTE_TOKENS = {
+    bgTop = { "panel", 0.96 }, bgBottom = { "ground", 0.97 },
+    cardTop = { "panel-raised", 0.94 }, cardBottom = { "panel", 0.94 },
+    line = { "line", 1 }, accent = { "accent", 1 }, text = { "ink", 1 }, muted = { "muted", 1 },
+    good = { "good", 1 }, gold = { "gold", 1 }, frame = { "frame", 1 }, lit = { "panel-lit", 1 }, glow = { "glow", 1 },
+}
+function Skin.UseTheme(theme)
+    for key, t in pairs(PALETTE_TOKENS) do
+        local c = Skin.PALETTE[key] or {}
+        c[1], c[2], c[3], c[4] = Skin.Color(t[1], t[2], theme)
+        Skin.PALETTE[key] = c
+    end
+end
+Skin.UseTheme(Skin.DEFAULT_THEME)
 
 Skin.OPEN_SECONDS = 0.22
 Skin.CLOSE_SECONDS = 0.14   -- out faster than in
@@ -154,7 +253,7 @@ function Skin.ShowPanel(frame, on)
 end
 
 -- One of our windows in the skin: the rounded panel in the modern look, and the game's own
--- backdrop when "Forever-style frame" is on (ns.ApplyStyle decides, then calls Skin.Restyle).
+-- backdrop in the Forever theme (ns.ApplyStyle decides, then calls Skin.Restyle).
 -- frame is made with BackdropTemplate.
 function Skin.Window(frame, radius, alpha)
     Skin.Panel(frame, radius or 10)
@@ -163,6 +262,10 @@ end
 function Skin.Restyle(frame)
     if not (frame and frame.omtSkin) then return end
     local modern = frame.omtStyle ~= "forever"
+    Skin.UseTheme(Skin.Theme())
+    local skin = frame.omtSkin
+    if skin.fill then Paint(skin.fill, skin.top, skin.bottom) end   -- (the palette's tables now hold this theme)
+    if skin.edge then for _, t in ipairs(skin.edge) do Flat(t, skin.edgeColor or Skin.PALETTE.line) end end
     Skin.ShowPanel(frame, modern)
     if modern and frame.SetBackdropColor then
         -- (the backdrop stays, see-through, so the game's frame code finds what it expects)
@@ -321,4 +424,268 @@ function Skin.Close(frame, done)
             frame:SetAlpha(1)
             if done then done() end
         end })
+end
+
+---------------------------------------------------------------------------
+-- Design v1 components (docs/design-system/README.md, "Components"). Each one takes its colors
+-- and sizes from the tokens, and repaints itself when the theme changes (Skin.RestyleAll).
+-- Windows adopt them in their own builds (#214, #212, #213, #224): this is the kit.
+---------------------------------------------------------------------------
+local themed = setmetatable({}, { __mode = "k" })   -- object -> its repaint
+-- Remembers how to paint obj and paints it now; Skin.RestyleAll paints them all again
+function Skin.Themed(obj, paint)
+    themed[obj] = paint
+    ns.Guard("skin", paint, obj)
+    return obj
+end
+-- The theme changed: the palette, every panel and every component in the new colors
+function Skin.RestyleAll()
+    Skin.UseTheme(Skin.Theme())
+    for obj, paint in pairs(themed) do ns.Guard("skin", paint, obj) end
+end
+
+local function Tip(owner, title, line)
+    if not (GameTooltip and owner and title) then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(title, Skin.Color("gold"))
+    if line then GameTooltip:AddLine(line, Skin.Color("ink")) end
+    GameTooltip:Show()
+end
+local function Untip() if GameTooltip then GameTooltip:Hide() end end
+-- words on hover, and the same words as the thing's name for screen readers
+local function Name(frame, title, line)
+    frame.omtName = title
+    if frame.SetScript then
+        frame:SetScript("OnEnter", function(self) Tip(self, self.omtName, self.omtTip) end)
+        frame:SetScript("OnLeave", Untip)
+    end
+    frame.omtTip = line
+end
+Skin.Name = Name
+
+-- Words in a text style (window-title, section, name, meta, help, hero, count) and a color token
+function Skin.Text(parent, style, token, layer)
+    local _, _, object = Skin.Font(style)
+    local fs = parent:CreateFontString(nil, layer or "OVERLAY", object)
+    fs.omtStyle, fs.omtToken = style, token or "ink"
+    local size = Skin.Font(style)
+    if fs.GetFont and fs.SetFont then
+        local ok, path, _, flags = pcall(fs.GetFont, fs)
+        if ok and path then pcall(fs.SetFont, fs, path, size, flags) end
+    end
+    return Skin.Themed(fs, function(s) s:SetTextColor(Skin.Color(s.omtToken)) end)
+end
+
+-- A flat piece of color on frame, in a token (the lit tab, a stripe, a bar)
+function Skin.Fill(frame, token, alpha, layer)
+    local t = frame:CreateTexture(nil, layer or "BACKGROUND")
+    t:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t.omtToken, t.omtAlpha, t.omtTinted = token, alpha, true
+    return Skin.Themed(t, function(s) s:SetVertexColor(Skin.Color(s.omtToken, s.omtAlpha)) end)
+end
+
+-- A rounded panel in tokens: top and bottom colors, and a line (false for none)
+function Skin.Box(frame, radius, topToken, bottomToken, lineToken)
+    local skin = Skin.Panel(frame, Skin.Size(radius or "radius-md"), Skin.RGBA(topToken or "panel-raised"),
+        Skin.RGBA(bottomToken or topToken or "panel"), lineToken ~= false and Skin.RGBA(lineToken or "line") or false)
+    skin.tokens = { radius or "radius-md", topToken or "panel-raised", bottomToken or topToken or "panel", lineToken }
+    return Skin.Themed(frame, function(f)
+        local t = f.omtSkin.tokens
+        Skin.Panel(f, Skin.Size(t[1]), Skin.RGBA(t[2]), Skin.RGBA(t[3]), t[4] ~= false and Skin.RGBA(t[4] or "line") or false)
+    end)
+end
+
+-- The header of every window: the icon disc, the title in gold, the version in muted, and the
+-- close button. Returns { disc, icon, title, version, close }.
+function Skin.Header(frame, title, version, icon)
+    local pad = Skin.Size("space-4")
+    local h = {}
+    h.disc = CreateFrame("Frame", nil, frame)
+    h.disc:SetSize(Skin.Size("control-height"), Skin.Size("control-height"))
+    h.disc:SetPoint("TOPLEFT", frame, "TOPLEFT", pad, -pad)
+    Skin.Box(h.disc, "radius-lg", "panel-lit", "panel", "frame")
+    h.icon = h.disc:CreateTexture(nil, "ARTWORK")
+    h.icon:SetPoint("TOPLEFT", 4, -4); h.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    h.icon:SetTexture(icon or "Interface\\AddOns\\OneMoreThing\\Media\\Icon")
+    h.title = Skin.Text(frame, "window-title", "gold")
+    h.title:SetPoint("LEFT", h.disc, "RIGHT", Skin.Size("space-2"), 0)
+    h.title:SetText(title or "")
+    h.version = Skin.Text(frame, "meta", "muted")
+    h.version:SetPoint("BOTTOMLEFT", h.title, "BOTTOMRIGHT", Skin.Size("space-2"), 1)
+    h.version:SetText(version or "")
+    h.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    h.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -Skin.Size("space-1"), -Skin.Size("space-1"))
+    Name(h.close, CLOSE or "Close")
+    return h
+end
+
+-- An icon tab: the icon, lit (panel-lit, and the glow with Effects on) when it's the open one,
+-- its name on hover and for screen readers. tab:SetLit(on). onClick(tab) when clicked.
+function Skin.Tab(parent, icon, name, onClick)
+    local size = Skin.Size("row-height") - Skin.Size("space-2")
+    local tab = CreateFrame("Button", nil, parent)
+    tab:SetSize(size, size)
+    Skin.Box(tab, "radius-sm", "panel-raised", "panel", "line")
+    tab.glow = Skin.Glow(tab, Skin.PALETTE.glow, 8)
+    tab.icon = tab:CreateTexture(nil, "ARTWORK")
+    tab.icon:SetPoint("TOPLEFT", 5, -5); tab.icon:SetPoint("BOTTOMRIGHT", -5, 5)
+    tab.icon:SetTexture(icon)
+    Name(tab, name)
+    function tab.SetLit(self, on)
+        self.lit = on and true or false
+        local t = self.omtSkin.tokens
+        t[2], t[3], t[4] = on and "panel-lit" or "panel-raised", "panel", on and "frame" or "line"
+        themed[self](self)
+        self.icon:SetVertexColor(1, 1, 1, on and 1 or 0.75)
+        self.glow:SetShown(on)
+    end
+    if onClick then tab:SetScript("OnClick", function(self) ns.Guard("skin", onClick, self) end) end
+    tab:SetLit(false)
+    return tab
+end
+
+-- A button that says what it does. primary: the window's one primary action, in accent.
+function Skin.Button(parent, words, primary, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(Skin.Size("control-height"))
+    Skin.Box(b, "radius-sm", primary and "accent" or "panel-raised", primary and "accent" or "panel", primary and false or "line")
+    b.label = Skin.Text(b, "name", primary and "accent-ink" or "ink")
+    b.label:SetPoint("CENTER")
+    b.label:SetText(words or "")
+    local w = (b.label.GetStringWidth and b.label:GetStringWidth()) or 0
+    b:SetWidth(math.max(Skin.Size("row-height") * 2, w + Skin.Size("space-3") * 2))
+    b.primary = primary and true or false
+    Name(b, words)
+    if onClick then b:SetScript("OnClick", function(self) ns.Guard("skin", onClick, self) end) end
+    return b
+end
+
+-- A panel's section header: the name in gold, a count on the right ("0 / 16"), then the fold.
+-- section:SetCount(text), section:SetFolded(on); onFold(section, folded) when the fold is clicked.
+function Skin.Section(parent, name, count, onFold)
+    local s = CreateFrame("Button", nil, parent)
+    s:SetHeight(Skin.Size("control-height"))
+    s.name = Skin.Text(s, "section", "gold")
+    s.name:SetPoint("LEFT", 0, 0)
+    s.name:SetText(name or "")
+    s.fold = Skin.Text(s, "section", "muted")
+    s.fold:SetPoint("RIGHT", 0, 0)
+    s.count = Skin.Text(s, "count", "muted")
+    s.count:SetPoint("RIGHT", s.fold, "LEFT", -Skin.Size("space-2"), 0)
+    function s.SetCount(self, text) self.count:SetText(text or "") end
+    function s.SetFolded(self, on) self.folded = on and true or false; self.fold:SetText(on and "+" or "-") end
+    s:SetCount(count)
+    s:SetFolded(false)
+    Name(s, name)
+    s:SetScript("OnClick", function(self)
+        self:SetFolded(not self.folded)
+        if onFold then ns.Guard("skin", onFold, self, self.folded) end
+    end)
+    return s
+end
+
+-- The one help line at the bottom of a panel, in muted
+function Skin.Help(parent, words)
+    local fs = Skin.Text(parent, "help", "muted")
+    fs:SetJustifyH("LEFT")
+    fs:SetText(words or "")
+    return fs
+end
+
+-- A category medallion: a group on the card is an icon with its count beside it, the word on
+-- hover and for screen readers. medallion:SetCount(n).
+function Skin.Medallion(parent, icon, count, word)
+    local size = Skin.Size("control-height")
+    local m = CreateFrame("Frame", nil, parent)
+    m:SetSize(size, size)
+    Skin.Box(m, "radius-lg", "panel-lit", "panel", "frame")
+    m.icon = m:CreateTexture(nil, "ARTWORK")
+    m.icon:SetPoint("TOPLEFT", 4, -4); m.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    m.icon:SetTexture(icon)
+    m.count = Skin.Text(m, "count", "ink")
+    m.count:SetPoint("LEFT", m, "RIGHT", Skin.Size("space-1"), 0)
+    function m.SetCount(self, n) self.count:SetText(n and tostring(n) or "") end
+    m:SetCount(count)
+    if m.EnableMouse then m:EnableMouse(true) end
+    Name(m, word)
+    return m
+end
+
+---------------------------------------------------------------------------
+-- Danger skulls (Paula, Jan 2: "better to err on side of caution we don't want folks mad they
+-- got killed going for loot"). A mob drop's level against yours; a range counts its top; no
+-- level known, no skulls, never a guess.
+---------------------------------------------------------------------------
+-- The top of a level: 12, "12", "10-12", { 10, 12 } or { min = 10, max = 12 } (nil if unknown)
+local function TopLevel(level)
+    if type(level) == "number" then return level > 0 and level or nil end
+    if type(level) == "string" then
+        local top = nil
+        for n in level:gmatch("%d+") do top = math.max(top or 0, tonumber(n)) end
+        return (top and top > 0) and top or nil
+    end
+    if type(level) == "table" then
+        local top = nil
+        for _, v in pairs(level) do
+            local n = TopLevel(v)
+            if n then top = math.max(top or 0, n) end
+        end
+        return top
+    end
+    return nil
+end
+Skin.TopLevel = TopLevel
+
+Skin.SKULL_WORDS = {
+    "Near your level: take care",
+    "Above you: be careful",
+    "Well above you: bring a friend",
+}
+-- How many skulls, their color token, and the words: 0 (and nils) when either level is unknown
+-- or the mob is 3 or more below you; 1 gold within 2 levels; 2 gold at 3 or 4 above; 3 red
+-- at 5 or more above.
+function Skin.Skulls(mobLevel, myLevel)
+    local top, mine = TopLevel(mobLevel), TopLevel(myLevel)
+    if not (top and mine) then return 0 end
+    local diff = top - mine
+    local n = (diff <= -3 and 0) or (diff <= 2 and 1) or (diff <= 4 and 2) or 3
+    if n == 0 then return 0 end
+    return n, (n == 3) and "bad" or "gold", ns.T(Skin.SKULL_WORDS[n])
+end
+
+Skin.SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+-- Up to three skulls in a row, for a drop's row: skulls:SetLevels(mobLevel, myLevel). Shows
+-- nothing (and takes no room) when Skin.Skulls says 0.
+function Skin.SkullIcons(parent)
+    local size = Skin.Size("space-3") + Skin.Size("space-1")
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(size, size)
+    f.icons = {}
+    for i = 1, 3 do
+        local t = f:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(Skin.SKULL)
+        t.omtTinted = true   -- (the game's skull, in gold or red)
+        t:SetSize(size, size)
+        t:SetPoint("LEFT", f, "LEFT", (i - 1) * (size - 2), 0)
+        t:Hide()
+        f.icons[i] = t
+    end
+    function f.SetLevels(self, mobLevel, myLevel)
+        local n, token, words = Skin.Skulls(mobLevel, myLevel)
+        self.n, self.token = n, token
+        for i, t in ipairs(self.icons) do
+            if i <= n then t:SetVertexColor(Skin.Color(token)); t:Show() else t:Hide() end
+        end
+        self:SetWidth(n > 0 and (n * (size - 2) + 2) or 1)
+        self.omtName, self.omtTip = words, nil
+        if n > 0 then self:Show() else self:Hide() end
+        return n
+    end
+    Skin.Themed(f, function(self) if self.n and self.n > 0 then self:SetLevels(self.mob, self.mine) end end)
+    local set = f.SetLevels
+    function f.SetLevels(self, mobLevel, myLevel) self.mob, self.mine = mobLevel, myLevel; return set(self, mobLevel, myLevel) end
+    if f.EnableMouse then f:EnableMouse(true) end
+    Name(f, nil)
+    f:SetLevels(nil, nil)
+    return f
 end

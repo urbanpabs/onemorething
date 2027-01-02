@@ -622,8 +622,8 @@ local function BuildPanel()
         function() return db.compactCard end, function(v) db.compactCard = v; if ns.RefreshCard then ns.RefreshCard() end end), "compactCard")
     controls.style = Saves(Checkbox(panel, "Forever-style frame (the game's gold border)",
         "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
-        function() return db.cardStyle == "forever" end,
-        function(v) db.cardStyle = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end), "cardStyle")
+        function() return ns.Theme() == "forever" end,
+        function(v) db.theme = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end), "theme")
     -- (issue #223) the skin's motion and glow: off, our windows show and hide at once
     controls.effects = Saves(Checkbox(panel, "Motion and glow on our windows",
         "Our windows rise and fade in, fade out a little faster, and glow softly where you point. Never in a fight. Untick for windows that show and hide at once.",

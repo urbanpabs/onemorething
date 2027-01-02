@@ -297,4 +297,7 @@ ns.Locale.Register("frFR", {
     ["Motion and glow on our windows"] = "Mouvement et lueur sur nos fenêtres",
     ["Our windows rise and fade in, fade out a little faster, and glow softly where you point. Never in a fight. Untick for windows that show and hide at once."] = "Nos fenêtres montent et apparaissent en fondu, disparaissent un peu plus vite et brillent doucement là où vous pointez. Jamais en combat. Décochez pour des fenêtres qui s'ouvrent et se ferment aussitôt.",
     ["Effects"] = "Effets",
+    ["Near your level: take care"] = "Proche de votre niveau : prudence",
+    ["Above you: be careful"] = "Au-dessus de vous : soyez prudent",
+    ["Well above you: bring a friend"] = "Bien au-dessus de vous : venez accompagné",
 })
