@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Tidier settings** [icon: Interface\Icons\INV_Misc_Gear_01]: Every switch and number sits in one column, and options that depend on another dim when it's off. (thanks, Paula)
+- **Missing switches back** [icon: Interface\Icons\INV_Misc_Note_02]: Eight switches, like Row menu and Buy ahead, were missing from the settings and now show. (thanks, Paula)
 
 ## v0.10.37
 

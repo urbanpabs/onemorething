@@ -3433,7 +3433,7 @@ do
     local wasShown = ns.panel._shown
     ns.panel._shown = true
     ns.panel._w, ns.panel._h = 620, 560
-    local saved = { db.autoShow, db.sound, db.includeDrops, db.showSoon, db.lowWindow, db.altRecipes, db.forSale, db.showMargin, db.trainerMakes }
+    local saved = { db.autoShow, db.sound, db.includeDrops, db.showSoon, db.lowWindow, db.altRecipes, db.forSale, db.showMargin, db.trainerMakes, db.chatNotes }
     Auctionator = { API = { v1 = {} } }
     -- each sub-option, its parent, and how to turn the parent on or off
     local SUBS = {
@@ -3446,6 +3446,8 @@ do
       { "resaleCheck", "forSale", function(on) db.forSale, db.showMargin = on, on end },
       { "resaleProven", "forSale", function(on) db.forSale, db.showMargin = on, on end },
       { "compare", "makes", function(on) db.trainerMakes = on end },
+      { "buyAhead", "alts", function(on) db.altRecipes = on end },
+      { "lookSell", "chatNotes", function(on) db.chatNotes = on end },
     }
     local function X(region) local r = FontMeasure.Rect(region, ns.panel) return r and r.l end
     local function Dim(ctl) return ctl.label:GetAlpha() < 0.5 end   -- (an off switch is 0.6; dimmed is 0.35)
@@ -3507,10 +3509,18 @@ do
       compact = "compactCard", style = "cardStyle", collection = "showCollection", makes = "trainerMakes", compare = "recipeCompare",
       uncollected = "showUncollected", lookVendor = "lookVendor", english = "english", calmCount = "calmCount", foodFor = "foodFor",
       liveFace = "liveFace", rowMenu = "rowMenu", openAll = "openAll", whatsNew = "whatsNew" }
+    -- and a player can reach each one: open its section and it's there (with Auctionator's
+    -- prices for the selling ones). Eight switches were listed in a section but never drawn.
+    db.forSale = true
+    local savedEnglish = db.english
+    db.english = true   -- ("Show it in English" shows on a translated client, or once it's on)
     for name, keys in pairs(SAVES) do
       assert(C[name] and L.SectionOf(C[name]), name .. " is still on the page, in a section")
+      L.Open(L.SectionOf(C[name]))
+      assert(C[name]:IsShown(), string.format("%s: open %s and it's there (a setting nobody can reach can't be turned off)", name, L.SectionOf(C[name])))
       assert(table.concat(C[name].settings or {}, " ") == keys, string.format("%s still saves %s, not %s", name, keys, table.concat(C[name].settings or {}, " ")))
     end
+    db.english = savedEnglish
     -- a stepper's buttons still change the same saved value, by the same step
     local STEPS = { collapse = { "collapseAfter", 5 }, soon = { "soonWindow", 5 }, laterAhead = { "laterAhead", 25 }, saleMin = { "saleMin", 1000 },
       low = { "lastLowWindow", 5 } }
@@ -3524,7 +3534,7 @@ do
       ctl.minus:GetScript("OnClick")(ctl.minus)
       assert(db[s[1]] == before, name .. "'s - takes it back")
     end
-    db.autoShow, db.sound, db.includeDrops, db.showSoon, db.lowWindow, db.altRecipes, db.forSale, db.showMargin, db.trainerMakes = unpack(saved)
+    db.autoShow, db.sound, db.includeDrops, db.showSoon, db.lowWindow, db.altRecipes, db.forSale, db.showMargin, db.trainerMakes, db.chatNotes = unpack(saved)
     Auctionator = nil
     ns.panel._w, ns.panel._h, ns.panel._shown = nil, nil, wasShown
     L.Open("popups")

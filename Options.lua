@@ -540,6 +540,7 @@ local function BuildPanel()
     controls.lookSell = Saves(Checkbox(panel, "Keep looks before I sell",
         "At a vendor, a mailbox or with Disenchant ready: one chat line naming gear in your bags with a look you haven't collected, that this character can wear. Equip it once to keep the look. Needs Chat notes.",
         function() return db.lookSell end, function(v) db.lookSell = v end), "lookSell")
+    controls.lookSell.indent = 24
 
     ---------------------------------------------------------------------------
     -- Recipes: what counts as something for you
@@ -615,6 +616,7 @@ local function BuildPanel()
     controls.buyAhead = Saves(Checkbox(panel, "Buy ahead for my other characters",
         "Recipes sold here that one of your other characters can learn within 100 more skill points show on their tab with the skill they need, so you can buy them now and save the trip. Limited stock and soulbound recipes stay under Later.",
         function() return db.buyAhead end, function(v) db.buyAhead = v; if ns.RefreshCard then ns.RefreshCard() end end), "buyAhead")
+    controls.buyAhead.indent = 24
     controls.forNew = Saves(Checkbox(panel, "A character I haven't made yet",
         "Every recipe of the professions you pick, including ones your characters know, since a new character won't.",
         function() return db.forNew end, function(v) db.forNew = v; if v then watchOpen = true end end), "forNew")
@@ -826,6 +828,8 @@ local function BuildPanel()
             Add(controls.key)
             controls.keyClear:SetShown(ns.Gamepad and ns.Gamepad.CurrentKey() ~= nil)
             Add(controls.minimap); Add(controls.chatNotes)
+            -- (issue #213: these two were listed here but never drawn)
+            Add(controls.lookSell); Add(controls.lookNew)
         elseif key == "recipes" then
             Add(controls.vendors); Add(controls.trainers); Add(controls.drops); Add(controls.zoneDrops); Add(controls.ranks); Add(controls.only)
             Add(controls.showSoon); Add(controls.soon)   -- (issue #213: dimmed when off, never hidden)
@@ -851,7 +855,7 @@ local function BuildPanel()
                 box:SetChecked(not db.profOff[name])
                 Add(box)
             end
-            Add(controls.alts); Add(controls.laterAhead)
+            Add(controls.alts); Add(controls.laterAhead); Add(controls.buyAhead)   -- (issue #213: Buy ahead was never drawn)
             controls.alts.gap = #names > 0 and 8 or 1
             Add(controls.forNew)
             if db.forNew then
@@ -895,7 +899,8 @@ local function BuildPanel()
             controls.resaleProven:SetEnabled(hasPrices and selling)   -- (needs its prices)
         elseif key == "look" then
             Add(controls.cardTabs); Add(controls.compact); Add(controls.openAll); Add(controls.style); Add(controls.collection)
-            Add(controls.makes); Add(controls.compare); Add(controls.uncollected)
+            Add(controls.makes); Add(controls.compare); Add(controls.foodFor); Add(controls.liveFace); Add(controls.rowMenu)
+            Add(controls.uncollected); Add(controls.lookVendor); Add(controls.calmCount)   -- (issue #213: five of these were never drawn)
             if ns.Locale.Translated() or db.english == true then Add(controls.english) end
         elseif key == "sound" then
             Add(controls.sound); Add(controls.soundPinned)
@@ -929,6 +934,8 @@ local function BuildPanel()
         controls.compare:SetEnabled(db.trainerMakes)
         controls.zoneDrops:SetEnabled(db.includeDrops)   -- (issue #213: it needs Mob drops)
         controls.laterAhead:SetEnabledState(db.altRecipes and true or false)
+        controls.buyAhead:SetEnabled(db.altRecipes)      -- (issue #213: both are about your other characters)
+        controls.lookSell:SetEnabled(db.chatNotes ~= false)   -- (it says so in the chat)
         -- with Uncollected installed, it handles the journal: say so instead of offering ours
         local aside = ns.Collections and ns.Collections.SteppedAside()
         controls.uncollected.label:SetText(aside and T("Uncollected: %s", aside) or T("Unlearned"))
