@@ -8783,9 +8783,8 @@ else
   end
   -- Known and tracked: where the addon's answer differs from the data's and an issue is open for
   -- it. Only that difference is let through for these, it's counted, and the sweep fails once it's
-  -- gone, so the line comes out with the fix. #225: ns.OnlySeller skips neutral vendors (Norvin
-  -- Alderman also sells both silk cloaks; Meilosh is the only one with Transmute Earth to Water).
-  local TRACKED = { [7087] = "#225", [7089] = "#225", [13484] = "#225" }
+  -- gone, so the line comes out with the fix. (#225, neutral vendors, came out with its fix.)
+  local TRACKED = {}
   local trackedSeen = {}
   -- what the card must say for this recipe at this skill, in this world: nil (shown), or why
   -- it's hidden (a short kind, for the count, and the words)
@@ -9966,6 +9965,50 @@ do
   db.keepPill = keepPill
   ns.HideAll()
   print("ISSUE 204 FADE OUT PASSED")
+end
+
+-- ISSUE 225: "only this vendor sells it" skipped neutral vendors (no faction in the data), though
+-- both sides shop there. Norvin Alderman also sells both silk cloaks; Meilosh alone sells Transmute
+-- Earth to Water. The class: every recipe a vendor sells, on each side, is checked against what the
+-- data says (a neutral or "AH" vendor serves both), never against the addon's own answer.
+do
+  local S = ns.SEED
+  local savedSide = UnitFactionGroup
+  local ok, err = pcall(function()
+    local function Serves(f, side) return f == nil or f == "" or f == "AH" or f == side end
+    local SIDE = { A = "Alliance", H = "Horde" }
+    for side, name in pairs(SIDE) do
+      local want = {}
+      for _, v in pairs(S.vendors) do
+        if not v[5] and Serves(v[2], side) then
+          for _, r in ipairs(v[4]) do
+            local seen = want[r[1]]
+            if seen == nil then want[r[1]] = r[5] == 1 and v[1] or false
+            elseif seen ~= v[1] then want[r[1]] = false end
+          end
+        end
+      end
+      UnitFactionGroup = function() return name end
+      ns._ResetOnlySeller()
+      local wrong = {}
+      for item, who in pairs(want) do
+        local got = ns.OnlySeller(item)
+        if (got or false) ~= who then
+          wrong[#wrong + 1] = string.format("%s: item %d, data says %s, card says %s", name, item, tostring(who or "more than one"), tostring(got or "more than one"))
+        end
+      end
+      table.sort(wrong)
+      assert(#wrong == 0, "ISSUE 225: the 'only here' mark disagrees with the data:\n" .. table.concat(wrong, "\n", 1, math.min(#wrong, 10))
+        .. "\nTo pass: count a vendor with no faction (or AH) as selling to both sides in ns.OnlySeller (Core.lua)")
+      -- the two cases the issue names
+      assert(ns.OnlySeller(13484) == "Meilosh", name .. ": Meilosh is the only seller of Transmute Earth to Water")
+      assert(ns.OnlySeller(7087) == nil and ns.OnlySeller(7089) == nil, name .. ": Norvin Alderman sells the silk cloaks too")
+    end
+  end)
+  UnitFactionGroup = savedSide
+  ns._ResetOnlySeller()
+  if not ok then error(err, 0) end
+  print("ISSUE 225 ONLY SELLER PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)
