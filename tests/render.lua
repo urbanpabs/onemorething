@@ -709,7 +709,7 @@ local function PostingShots(ns, write)
       local d = R.Dump(f)
       d.name, d.key, d.whatsNew = "skin-" .. th, "skin-" .. th, true
       d.caption = "The " .. (th == "forever" and "Forever" or "Modern") .. " theme: the kit every window builds from."
-      d.match = { "Effects", "rounded" }
+      d.match = { "Forever", "Modern" }
       for _, p in ipairs(FontMeasure.CardProblems(f)) do problems[#problems + 1] = "skin-" .. th .. ": " .. p end
       for _, p in ipairs(R.Check(d)) do problems[#problems + 1] = "skin-" .. th .. ": " .. p end
       shots[#shots + 1] = d

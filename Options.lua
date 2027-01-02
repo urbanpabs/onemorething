@@ -620,8 +620,8 @@ local function BuildPanel()
     controls.compact = Saves(Checkbox(panel, "Compact card: a slim bar, lists on a click",
         "The card arrives as one slim line with a button per category (recipes, mail). Click one to open just that list.",
         function() return db.compactCard end, function(v) db.compactCard = v; if ns.RefreshCard then ns.RefreshCard() end end), "compactCard")
-    controls.style = Saves(Checkbox(panel, "Forever-style frame (the game's gold border)",
-        "Our windows in the game's own look: its dark dialog background and gold border. Untick for the slim modern panel.",
+    controls.style = Saves(Checkbox(panel, "Forever theme (untick for Modern)",
+        "Forever: the game's own gold dialog edge on warm dark brown. Untick for Modern, flatter and cooler.",
         function() return ns.Theme() == "forever" end,
         function(v) db.theme = v and "forever" or "modern"; if ns.RestyleAll then ns.RestyleAll() end end), "theme")
     -- (issue #223) the skin's motion and glow: off, our windows show and hide at once

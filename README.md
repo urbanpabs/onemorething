@@ -88,7 +88,7 @@ pops the card up once; it can again after you've gone well away from it.
   journal and settings. Click a tab for just its list; right-click one for its settings. Untick
   "Card: tabs, one list at a time" under Look in the settings for one long list.
 - **Compact card** (a setting): one slim line saying what's here, with a button per category.
-- **Forever-style frame** (a setting): the game's own dark dialog look with a gold border.
+- **Two themes** (a setting): Forever, the game's own gold dialog edge on warm dark brown (the default), or Modern, flatter and cooler.
 
 ## Settings
 ![Settings page](docs/screenshots/settings.jpg)

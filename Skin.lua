@@ -432,6 +432,7 @@ end
 -- Windows adopt them in their own builds (#214, #212, #213, #224): this is the kit.
 ---------------------------------------------------------------------------
 local themed = setmetatable({}, { __mode = "k" })   -- object -> its repaint
+if ns.MemCache then ns.MemCache("skin's themed parts", function() return themed end) end   -- (issue #175, /omt mem)
 -- Remembers how to paint obj and paints it now; Skin.RestyleAll paints them all again
 function Skin.Themed(obj, paint)
     themed[obj] = paint
@@ -447,8 +448,9 @@ end
 local function Tip(owner, title, line)
     if not (GameTooltip and owner and title) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:SetText(title, Skin.Color("gold"))
-    if line then GameTooltip:AddLine(line, Skin.Color("ink")) end
+    local r, g, b = Skin.Color("gold")
+    GameTooltip:SetText(title, r, g, b)
+    if line then local ir, ig, ib = Skin.Color("ink"); GameTooltip:AddLine(line, ir, ig, ib, true) end
     GameTooltip:Show()
 end
 local function Untip() if GameTooltip then GameTooltip:Hide() end end
@@ -467,7 +469,7 @@ Skin.Name = Name
 function Skin.Text(parent, style, token, layer)
     local _, _, object = Skin.Font(style)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY", object)
-    fs.omtStyle, fs.omtToken = style, token or "ink"
+    fs.omtTextStyle, fs.omtToken = style, token or "ink"
     local size = Skin.Font(style)
     if fs.GetFont and fs.SetFont then
         local ok, path, _, flags = pcall(fs.GetFont, fs)
@@ -551,9 +553,15 @@ function Skin.Button(parent, words, primary, onClick)
     Skin.Box(b, "radius-sm", primary and "accent" or "panel-raised", primary and "accent" or "panel", primary and false or "line")
     b.label = Skin.Text(b, "name", primary and "accent-ink" or "ink")
     b.label:SetPoint("CENTER")
-    b.label:SetText(words or "")
-    local w = (b.label.GetStringWidth and b.label:GetStringWidth()) or 0
-    b:SetWidth(math.max(Skin.Size("row-height") * 2, w + Skin.Size("space-3") * 2))
+    -- b:SetLabel(words): new words, and the button widens to fit them (a long translation too)
+    function b.SetLabel(self, text)
+        self.label:SetText(text or "")
+        local w = (self.label.GetStringWidth and self.label:GetStringWidth()) or 0
+        self:SetWidth(math.max(Skin.Size("row-height") * 2, w + Skin.Size("space-3") * 2))
+        self.omtName = text
+    end
+    b:SetLabel(words)
+    b:SetScript("OnShow", function(self) self:SetLabel(self.label:GetText()) end)   -- (measured again once drawn)
     b.primary = primary and true or false
     Name(b, words)
     if onClick then b:SetScript("OnClick", function(self) ns.Guard("skin", onClick, self) end) end

@@ -3301,6 +3301,7 @@ local function OnEvent(self, event, arg1)
             if db[key] == nil then db[key] = (type(value) == "table") and {} or value end
         end
         ns.db = db
+        if ns.RestyleAll then ns.RestyleAll() end   -- (anything styled before the saved theme was read)
         ns.charKey = CharKey()
         me = db.chars[ns.charKey] or {}
         db.chars[ns.charKey] = me

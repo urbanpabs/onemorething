@@ -10374,6 +10374,10 @@ do
   assert(go.primary and go.omtSkin.tokens[2] == "accent" and go.label.omtToken == "accent-ink", "ISSUE 223 V1: the primary button is in accent")
   assert(not rest.primary and rest.omtSkin.tokens[2] == "panel-raised", "ISSUE 223 V1: other buttons are not")
   assert(go.label:GetText() == "Let's go", "ISSUE 223 V1: a button says what it does")
+  go:SetLabel("Wegpunkte zu allen, bitte sehr")
+  local lw = go.label:GetStringWidth() or 0
+  assert(go.label:GetText() == "Wegpunkte zu allen, bitte sehr" and go:GetWidth() >= lw + 2 * S.Size("space-3"),
+    "ISSUE 223 V1: new words on a button: it widens to fit them (" .. tostring(go:GetWidth()) .. " for " .. tostring(lw) .. ")")
   local folds = {}
   local sec = S.Section(win, "Here now", "0 / 16", function(_, f) folds[#folds + 1] = f end)
   assert(sec.name:GetText() == "Here now" and sec.count:GetText() == "0 / 16" and sec.name.omtToken == "gold", "ISSUE 223 V1: a section: gold name, count")
