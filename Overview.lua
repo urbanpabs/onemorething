@@ -24,12 +24,7 @@ local SOURCE_RANK = { trainer = 1, vendor = 2, quest = 3, drop = 4 }
 ---------------------------------------------------------------------------
 -- Data: only what the addon already knows
 ---------------------------------------------------------------------------
-local function FactionOK(faction, charFaction)
-    if not faction or faction == "" or faction == "AH" then return true end
-    if charFaction == "Alliance" then return faction == "A" end
-    if charFaction == "Horde" then return faction == "H" end
-    return true
-end
+local function FactionOK(faction, charFaction) return ns.ServesSide(faction, charFaction) end
 
 local function Spot(spots)
     local s = type(spots) == "table" and spots[1]
