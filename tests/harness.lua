@@ -7820,7 +7820,6 @@ do
   got.Restore()
   print("ISSUE 214 ROW ICONS PASSED: " .. checked .. " rows, words and icons")
 end
-if os.getenv("OMT_STOP214") then print("STOPPED AFTER 214 (local only)") os.exit(0) end -- TEMP
 
 -- ISSUE 205 (CookieCurse on CurseForge, Dec 31: "put a space or two of padding for the items in
 -- the right-click drop-down. They're right up against the left border"). Every item in the row
