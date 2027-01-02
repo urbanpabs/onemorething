@@ -588,13 +588,13 @@ local function Tip(self)
 end
 local function Untip() if GameTooltip then GameTooltip:Hide() end end
 
--- Can you learn it now: you have the skill, and its skill-up isn't waiting on your next rank
-function O.Ready(r, rank) return r.skill <= (rank or 0) and not r.afterRank end
+-- Can you learn it now: you have the skill it needs (at the cap it may give no skill-up yet)
+function O.Ready(r, rank) return r.skill <= (rank or 0) end
 
 -- A row's words for its tooltip: what it is, what it needs, its skill color, who has it and where
 local function RowTip(r, rank)
     local tip = { r.name, string.format(T("needs %d"), r.skill) }
-    local c = O.Ready(r, rank) and O.Color(r, rank) or nil
+    local c = O.Ready(r, rank) and not r.afterRank and O.Color(r, rank) or nil
     if c then tip[#tip + 1] = T(COLOR_WORDS[c]) end
     if r.afterRank then tip[#tip + 1] = T("skill-up after your next rank") end
     if O.Ready(r, rank) then tip[#tip + 1] = T("You can learn it now.") end
@@ -1096,7 +1096,7 @@ local function ProfLines(secs, rank)
 end
 
 local function DrawCell(c, row, rank)
-    local col = O.Ready(row, rank) and O.Color(row, rank) or nil   -- (the color once you can learn it)
+    local col = O.Ready(row, rank) and not row.afterRank and O.Color(row, rank) or nil   -- (the color once it gives skill)
     local m = col and MARK[col]
     if m then c.mark:SetColorTexture(m[1], m[2], m[3], 1); c.mark:Show() else c.mark:Hide() end
     c.iconPath = O.RowIcon(row)

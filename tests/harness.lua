@@ -9798,8 +9798,9 @@ do
     assert(not hd:find(ns.T("Gives skill now"), 1, true), "ISSUE 212: at the cap, nothing is under Gives skill now: " .. hd)
   end
   assert(omelet, "ISSUE 212: at the cap, the recipes that will give skill are still on the list (Curiously Tasty Omelet)")
-  assert(omelet.words:find(ns.T("skill-up after your next rank"), 1, true) and not omelet.words:find(": skill-up", 1, true) and not omelet.mark
-    and not omelet.ready, "ISSUE 212: at the cap, a recipe says it gives skill after the next rank, not now:\n" .. omelet.words)
+  assert(omelet.words:find(ns.T("skill-up after your next rank"), 1, true) and not omelet.words:find(": skill-up", 1, true) and not omelet.mark,
+    "ISSUE 212: at the cap, a recipe says it gives skill after the next rank, not now:\n" .. omelet.words)
+  assert(omelet.ready and omelet.words:find("You can learn it now.", 1, true), "ISSUE 212: but you can learn it now, and its mark says so")
   local om
   for _, r in ipairs(O.Recipes(me, "Cooking")) do if r.name == "Curiously Tasty Omelet" then om = r end end
   assert(om and om.yellowAt == 170 and O.Color(om, 150) == "orange" and O.Color(om, 170) == "yellow",
