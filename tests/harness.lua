@@ -56,7 +56,18 @@ local function Obj(kind)
       Hide = function(s) s._shown = false; s._toggled = true end,
       IsShown = function(s) return s._shown end,
       SetShown = function(s, v) s._shown = v and true or false; s._toggled = true end,
-      SetScript = function(s, e, f) s._scripts[e] = f end,
+      -- an OnUpdate runs a frame at a time (a sixtieth of a second) until it's taken away, like
+      -- an animation ends at once: what a player sees a moment later. A test holds it
+      -- (HOLD_ANIMATIONS) to look at the middle, and calls the script itself (issue #223).
+      SetScript = function(s, e, f)
+        s._scripts[e] = f
+        if e == "OnUpdate" and f and not HOLD_ANIMATIONS and not rawget(s, "_updating") then
+          rawset(s, "_updating", true)
+          local n = 0
+          while s._scripts.OnUpdate and n < 600 do s._scripts.OnUpdate(s, 1 / 60); n = n + 1 end
+          rawset(s, "_updating", nil)
+        end
+      end,
       GetScript = function(s, e) return s._scripts[e] end,
       SetText = function(s, v) s._text = v end,
       GetText = function(s) return s._text end,
@@ -9788,6 +9799,7 @@ do
   assert(Skin and Skin.Panel and Skin.Glow and Skin.Tween and Skin.Open and Skin.Close, "ISSUE 223: the skin is loaded")
   local combat, effects = InCombatLockdown, db.effects
   InCombatLockdown = function() return false end
+  HOLD_ANIMATIONS = true   -- (to look at the middle of a motion; Step lets time pass)
   assert(db.effects == true, "ISSUE 223: effects start on")
   local function Driver() return ns._SkinDriver() end
   local function Running() local d = Driver(); return d ~= nil and d:GetScript("OnUpdate") ~= nil end
@@ -9998,8 +10010,202 @@ do
   assert(counted == "others", "ISSUE 223: /omt mem counts the driver")
 
   InCombatLockdown, db.effects = combat, effects
+  HOLD_ANIMATIONS = nil
   NothingRuns("at the end")
   print("ISSUE 223 SKIN PASSED")
+end
+
+-- ISSUE 224 (Paula, Jan 2: "the welcome screen is also fantastic"): a first-run tour. Once per
+-- account (a new install, and existing players once after this update unless they turned Update
+-- notes off), never in a fight, /omt welcome again; eight feature cards in two columns, the
+-- commands, "Let's go" and a quiet "Settings"; our skin and its open tween; fits in all four
+-- languages. "Getting set up", the window it grew from, is one click away, every part of it there.
+do
+  local db, Skin, Locale = ns.db, ns.Skin, ns.Locale
+  local saved = { seen = db.tourSeen, onboarded = db.onboarded, whatsNew = db.whatsNew, combat = InCombatLockdown,
+    open = ns.OpenSettings, style = db.cardStyle, effects = db.effects, padNudged = db.padNudged }
+  InCombatLockdown = function() return false end
+  local function Driver() return ns._SkinDriver() end
+  local function Step() local d = Driver(); while d and d:GetScript("OnUpdate") do d:GetScript("OnUpdate")(d, 1 / 60) end end
+  local function Win() return ns._WelcomeFrame() end
+  local function Up() return ns.WelcomeShown() end
+  local function Close() if Win() then Win():Hide() end; Step() end
+  local function Login() Close(); OnEvent(eventFrame, "PLAYER_ENTERING_WORLD"); RunTimers(); Step() end
+  db.padNudged = true   -- (the controller nudge has its own check below)
+  -- every word the window shows, as a player reads it (font strings and the buttons' words)
+  local function Words()
+    local f, out = Win(), {}
+    local function Seen(x)
+      while x and x ~= f do
+        if not (rawget(x, "_shown") or not rawget(x, "_toggled")) then return false end
+        x = rawget(x, "_parent")
+      end
+      return true
+    end
+    local function Walk(x)
+      for _, k in ipairs(rawget(x, "_kids") or {}) do
+        if Seen(k) then
+          local t = rawget(k, "_text")
+          if type(t) == "string" and t:find("%S") then out[#out + 1] = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+          if rawget(k, "_kind") ~= "fs" then Walk(k) end
+        end
+      end
+    end
+    Walk(f)
+    return table.concat(out, " | ")
+  end
+  local function Has(words, w) return words:find(w, 1, true) ~= nil end
+  local function Button(words)   -- the button (or quiet button) a player would click by its words
+    local found
+    local function Walk(x)
+      for _, k in ipairs(rawget(x, "_kids") or {}) do
+        if rawget(k, "_kind") == "Button" and (rawget(k, "_shown") or not rawget(k, "_toggled")) then
+          local t = rawget(k, "_text") or (k.text and rawget(k.text, "_text"))
+          if t == words then found = k end
+        end
+        if rawget(k, "_kind") ~= "fs" then Walk(k) end
+      end
+    end
+    Walk(Win())
+    return assert(found, "ISSUE 224: a button that says " .. words)
+  end
+  local function Click(words) local b = Button(words); b:GetScript("OnClick")(b) end
+
+  -- 1. a new install: the tour, once, on the first login
+  db.tourSeen, db.onboarded, db.whatsNew = nil, nil, true
+  Login()
+  assert(Up() and ns._WelcomeView() == "tour", "ISSUE 224: a new install sees the tour at its first login")
+  assert(db.tourSeen == true, "ISSUE 224: saved as seen for the whole account")
+  local words = Words()
+  for _, w in ipairs({ "Welcome to One More Thing", "v" .. ns.VERSION, "Commands", "/omt   the card for where you are",
+      "/omt overview", "/omt welcome   this page again", "Let's go", "Settings", "Getting set up" }) do
+    assert(Has(words, w), "ISSUE 224: the tour says " .. w .. ": " .. words)
+  end
+  assert(#ns.WELCOME_FEATURES == 8, "ISSUE 224: eight feature cards")
+  for _, f in ipairs(ns.WELCOME_FEATURES) do
+    assert(Has(words, f[2]) and Has(words, f[3]), "ISSUE 224: the card " .. f[2] .. " with its line: " .. words)
+  end
+  -- two columns: the cards sit side by side, row by row, inside the window
+  local rects = {}
+  for i = 1, 8 do rects[i] = FontMeasure.Rect(ns._WelcomeCards()[i], Win()) end
+  for row = 0, 3 do
+    local a, b = rects[row * 2 + 1], rects[row * 2 + 2]
+    assert(math.abs(a.t - b.t) < 0.5 and a.r < b.l, "ISSUE 224: row " .. (row + 1) .. " has two cards side by side")
+    if row > 0 then assert(a.t < rects[row * 2 - 1].b, "ISSUE 224: each row below the last") end
+  end
+  Click("Let's go"); Step()
+  assert(not Up() and db.onboarded == true, "ISSUE 224: Let's go closes it, and getting started counts as done")
+  Login()
+  assert(not Up(), "ISSUE 224: never again at login")
+  -- /omt welcome shows it again, any time
+  SlashCmdList.ONEMORETHING("welcome"); Step()
+  assert(Up() and ns._WelcomeView() == "tour", "ISSUE 224: /omt welcome shows it again")
+  Close()
+  local C = ns.SettingsLayout.controls
+  C.welcome:GetScript("OnClick")(C.welcome); Step()
+  assert(Up() and ns._WelcomeView() == "tour", "ISSUE 224: Help's Getting started shows it too")
+  -- the quiet Settings: closes it and opens the settings
+  local opened
+  ns.OpenSettings = function() opened = true end
+  Click("Settings"); Step()
+  assert(opened and not Up(), "ISSUE 224: Settings closes it and opens the settings")
+  ns.OpenSettings = saved.open
+
+  -- 2. existing players: once after the update that adds it; not if they turned Update notes off
+  db.tourSeen, db.onboarded = nil, true
+  Login()
+  assert(Up() and ns._WelcomeView() == "tour", "ISSUE 224: an existing player sees it once after the update")
+  Login()
+  assert(not Up(), "ISSUE 224: and then never again")
+  db.tourSeen, db.whatsNew = nil, false
+  Login()
+  assert(not Up() and db.tourSeen == true, "ISSUE 224: Update notes off: no tour, and it counts as seen")
+  db.whatsNew = true
+
+  -- 3. never in a fight: it waits, and shows once the fight is over
+  db.tourSeen = nil
+  InCombatLockdown = function() return true end
+  Login()
+  assert(not Up() and not db.tourSeen, "ISSUE 224: not in a fight")
+  InCombatLockdown = function() return false end
+  local waiter = assert(ns._WelcomeWaiter(), "ISSUE 224: something waits for the fight to end")
+  waiter:GetScript("OnEvent")(waiter, "PLAYER_REGEN_ENABLED"); Step()
+  assert(Up() and db.tourSeen == true, "ISSUE 224: after the fight, the tour")
+  Close()
+
+  -- 4. Getting set up: one click away, every part of it still there
+  ns.ShowWelcome(); Step()
+  Click("Getting set up")
+  assert(Up() and ns._WelcomeView() == "setup", "ISSUE 224: Getting set up opens the checklist")
+  words = Words()
+  for _, w in ipairs({ "Getting set up", "Got it", "Settings", "Preview the card", "Try it: walk, fly or teleport into a town" }) do
+    assert(Has(words, w), "ISSUE 224: Getting set up still has " .. w .. ": " .. words)
+  end
+  assert(not Has(words, "Let's go"), "ISSUE 224: one view at a time")
+  Click("Got it"); Step()
+  assert(not Up(), "ISSUE 224: Got it closes it")
+  -- a controller player with no reopen button yet still gets Getting set up, where that button is
+  local core = assert(io.open(ROOT .. "Core.lua")):read("*a")
+  assert(core:find('ns.ShowWelcome("setup")', 1, true) and core:find("ns.WelcomeAtLogin", 1, true),
+    "ISSUE 224: the controller nudge opens Getting set up; the login asks for the tour")
+
+  -- 5. the skin: a rounded panel, rounded cards, a glow where you point, and the open tween
+  db.effects = true
+  HOLD_ANIMATIONS = true
+  ns.ShowWelcome()
+  assert(Up() and Driver():GetScript("OnUpdate") ~= nil, "ISSUE 224: it opens with the skin's tween")
+  Step()
+  assert(Driver():GetScript("OnUpdate") == nil, "ISSUE 224: and the tween stops")
+  HOLD_ANIMATIONS = nil
+  local skinned, cardFills = 0, 0
+  for _, r in ipairs(Render.Dump(Win()).regions) do
+    if r.kind == "texture" and r.tex == Skin.MEDIA.fill then
+      if r.rect.w >= 500 or r.rect.x == 0 then skinned = skinned + 1 else cardFills = cardFills + 1 end
+    end
+  end
+  assert(skinned > 0 and cardFills >= 8 * 3, "ISSUE 224: the window and its cards wear the skin: " .. skinned .. ", " .. cardFills)
+  local card = ns._WelcomeCards()[1]
+  card:GetScript("OnEnter")(card)
+  assert(card.glow:IsShown(), "ISSUE 224: pointing at a card lights it")
+  card:GetScript("OnLeave")(card)
+  assert(not card.glow:IsShown(), "ISSUE 224: and it goes dark after")
+  db.effects = false
+  Close(); ns.ShowWelcome()
+  assert(Up() and (Driver() == nil or Driver():GetScript("OnUpdate") == nil), "ISSUE 224: Effects off: it shows at once")
+  card:GetScript("OnEnter")(card)
+  assert(not card.glow:IsShown(), "ISSUE 224: Effects off: no glow")
+  Click("Let's go")
+  assert(not Up(), "ISSUE 224: Effects off: gone at once")
+  db.effects = true
+  for _, f in ipairs(frames) do assert(f:GetScript("OnUpdate") == nil, "ISSUE 224: nothing runs while it's closed") end
+
+  -- 6. it fits, in all four languages and both looks, measured with the game's fonts
+  for _, style in ipairs({ "modern", "forever" }) do
+    db.cardStyle = style; ns.RestyleAll()
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+      Locale.Set(code)
+      Close(); ns.ShowWelcome(); Step()
+      local w = Win()
+      local problems = FontMeasure.CardProblems(w)
+      assert(#problems == 0, "ISSUE 224: the tour fits in " .. code .. " (" .. style .. "):\n" .. table.concat(problems, "\n"))
+      local go = Button(ns.T("Let's go"))
+      assert(FontMeasure.Width(go, rawget(go, "_text")) <= go:GetWidth() - 8, "ISSUE 224: Let's go fits its button in " .. code)
+      for _, q in ipairs({ w.tourSettings, w.setupLink }) do
+        assert(q.text:GetStringWidth() <= q:GetWidth(), "ISSUE 224: " .. q.text:GetText() .. " fits in " .. code)
+      end
+      if code ~= "enUS" then assert(not Has(Words(), "Let's go"), "ISSUE 224: " .. code .. " reads its own words: " .. Words()) end
+      Click(ns.T("Getting set up"))
+      problems = FontMeasure.CardProblems(w)
+      assert(#problems == 0, "ISSUE 224: Getting set up fits in " .. code .. " (" .. style .. "):\n" .. table.concat(problems, "\n"))
+    end
+  end
+  Locale.Set(nil)
+  db.cardStyle = saved.style; ns.RestyleAll()
+  Close()
+
+  db.tourSeen, db.onboarded, db.whatsNew, db.effects, db.padNudged = saved.seen, saved.onboarded, saved.whatsNew, saved.effects, saved.padNudged
+  InCombatLockdown = saved.combat
+  print("ISSUE 224 WELCOME TOUR PASSED")
 end
 
 -- Nothing the addon caught by itself along the way (its error guard keeps them quiet in game)

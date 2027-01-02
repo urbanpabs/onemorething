@@ -3382,15 +3382,15 @@ local function OnEvent(self, event, arg1)
             C_Timer.After(8, function() ns.Guard("skill caps", ns.CapNudge) end)
             -- ask the game to load its calendar, for the Darkmoon Faire's dates
             if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
-            if not db.onboarded and ns.ShowWelcome then
-                C_Timer.After(3, ns.ShowWelcome)
+            if not db.tourSeen and ns.WelcomeAtLogin then
+                C_Timer.After(3, function() ns.Guard("welcome", ns.WelcomeAtLogin) end)   -- (the tour, once per account, #224)
             elseif not db.padNudged and ns.Gamepad and ns.ShowWelcome then
                 -- Playing with a controller and no button to reopen the card yet: say so, once
                 C_Timer.After(5, function()
                     if db.padNudged or not ns.Gamepad.InUse() or ns.Gamepad.CurrentKey() then return end
                     if InCombatLockdown and InCombatLockdown() then return end
                     db.padNudged = true
-                    ns.ShowWelcome()
+                    ns.ShowWelcome("setup")   -- (Getting set up, where the reopen button is)
                 end)
             end
         end
@@ -3706,7 +3706,7 @@ local function Command(msg)
         ns.Print("  /omt list - what I remember")
         ns.Print("  /omt unhide - bring back recipes you hid")
         ns.Print("  /omt demo - preview the card")
-        ns.Print("  /omt welcome - the getting-started window")
+        ns.Print("  /omt welcome - the welcome page again")
         ns.Print("  /omt reset - forget all vendors and trainers")
         ns.Print("  /omt bug - report a bug: a ready-to-paste report, no player names in it")
         ns.Print("  /omt check - where the built-in data differs from what vendors and trainers showed you")
