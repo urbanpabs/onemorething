@@ -10001,10 +10001,8 @@ do
       assert(#wrong == 0, "ISSUE 225: the 'only here' mark disagrees with the data:\n" .. table.concat(wrong, "\n", 1, math.min(#wrong, 10))
         .. "\nTo pass: count a vendor with no faction (or AH) as selling to both sides in ns.OnlySeller (Core.lua)")
       -- the two cases the issue names
-      if side == "A" or side == "H" then
-        assert(ns.OnlySeller(13484) == "Meilosh", name .. ": Meilosh is the only seller of Transmute Earth to Water")
-        assert(ns.OnlySeller(7087) == nil and ns.OnlySeller(7089) == nil, name .. ": Norvin Alderman sells the silk cloaks too")
-      end
+      assert(ns.OnlySeller(13484) == "Meilosh", name .. ": Meilosh is the only seller of Transmute Earth to Water")
+      assert(ns.OnlySeller(7087) == nil and ns.OnlySeller(7089) == nil, name .. ": Norvin Alderman sells the silk cloaks too")
     end
   end)
   UnitFactionGroup = savedSide
