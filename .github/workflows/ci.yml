@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 8 * * *"   # nightly: the full recipe sweep (ISSUE 203), minutes long, so not on every change
+  workflow_dispatch:
 
 jobs:
   test:
@@ -17,4 +20,6 @@ jobs:
       - name: Lint (luacheck, .luacheckrc)
         run: luacheck *.lua
       - name: Test suite
+        env:
+          OMT_FULL_SWEEP: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '' }}
         run: lua5.1 tests/harness.lua
