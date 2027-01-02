@@ -2267,13 +2267,13 @@ function Layout()  -- (the local declared at the top)
                 end
                 -- (the first part and who has it stay: the card's point is where to go)
                 local who = SourceCue(e)
-                local i = #parts
-                while cut and i > 1 do
-                    if parts[i] ~= who then
-                        table.remove(parts, i)
+                local at = #parts
+                while cut and at > 1 do
+                    if parts[at] ~= who then
+                        table.remove(parts, at)
                         cut = ns.FitText(row.sub, table.concat(parts, "  ·  "), subRoom)
                     end
-                    i = i - 1
+                    at = at - 1
                 end
             end
             -- (icons on: the tooltip always has the words, issue #214; off: only when it's cut short)
