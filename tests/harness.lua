@@ -9418,7 +9418,7 @@ do
   -- 3. every icon the addon's code names is known (the class: a guessed path anywhere)
   local missing = {}
   for _, file in ipairs({ "Card.lua", "Core.lua", "Options.lua", "Welcome.lua", "WhatsNew.lua", "Looks.lua", "Collections.lua",
-      "Calm.lua", "Gamepad.lua", "Report.lua" }) do
+      "Calm.lua", "Gamepad.lua", "Report.lua", "Overview.lua" }) do   -- (Overview.lua joined in the review of #216)
     local f = io.open(ROOT .. file)
     if f then
       local text = f:read("*a"); f:close()
@@ -9794,6 +9794,8 @@ do
   me.faction = "Alliance"
   saved.name = me.name
   me.name = me.name or "Aeriis"
+  -- (this test is about #197's list; #212's next steps have their own test below)
+  saved.steps, ns.db.overviewSteps = ns.db.overviewSteps, false
   ns._ResetCollection()
   -- 1. the summary: each profession with its bar numbers
   local sum = O.Summary(me)
@@ -9860,8 +9862,533 @@ do
   end
   me.profs, me.known, me.knownIDs, me.knownProf, me.faction, InCombatLockdown = saved.profs, saved.known, saved.knownIDs, saved.kp, saved.faction, saved.combat
   me.name = saved.name
+  ns.db.overviewSteps = saved.steps
   ns._ResetCollection()
   print("ISSUE 197 OVERVIEW PASSED")
+end
+
+-- ISSUE 212 (Paula, Jan 1, on the Overview, Aeriis, Cooking at 150: "we need to make this better for
+-- sure", then "let's make the visual context ui/ux to drive the user's behavior not walls of text.
+-- think icons, button clicks."; reworked Jan 2 on #222's patterns: "she couldn't tell the overview
+-- from the card"). Its own window: a left rail (Professions, Collections, Characters, Settings),
+-- a hero strip (a ring of skill of cap, the next step in words, the milestones at 75, 150, 225 and
+-- 300, one accent button: Waypoint), a chip per profession, search plus two filters that only
+-- hide, the recipes as tiles in two columns under folding sections with counts, a footer with one
+-- button and one hint line, and no empty space. Read the way a player sees it.
+do
+  local O = ns.Overview
+  local me, db = ns.me, ns.db
+  local saved = { profs = me.profs, known = me.known, knownIDs = me.knownIDs, kp = me.knownProf, faction = me.faction,
+                  level = me.level, name = me.name, combat = InCombatLockdown, way = ns.Waypoint, steps = db.overviewSteps,
+                  settings = ns.OpenSettings, copy = ns.ShowCopyLink, chars = db.chars, check = ns.Check }
+  me.profs = { Cooking = { rank = 150, max = 150 }, Leatherworking = { rank = 125, max = 150 }, Skinning = { rank = 120, max = 150 } }
+  me.known, me.knownIDs, me.knownProf = {}, {}, { Leatherworking = true }     -- the Cooking window never read
+  me.faction, me.level, me.name = "Alliance", 21, "Aeriis"
+  db.overviewSteps = true
+  O.filters.hideGray, O.filters.learnNow = false, false
+  ns._ResetCollection()
+  InCombatLockdown = function() return false end
+  local tip = FakeTooltip()
+  local function Hover(b) b._scripts.OnEnter(b) local t = tip.Text() b._scripts.OnLeave(b) return t end
+  local function TileFor(name)
+    for _, b in ipairs(O._StepTiles()) do if b:IsShown() and b.prof == name then return b end end
+    error("ISSUE 212: no chip for " .. name)
+  end
+  local function RailFor(key)
+    for _, b in ipairs(O._Rail()) do if b:IsShown() and b.section == key then return b end end
+    error("ISSUE 212: no rail entry for " .. key)
+  end
+  local function Fits(f, what)
+    local problems = FontMeasure.CardProblems(f)
+    assert(#problems == 0, "ISSUE 212: the overview fits (" .. what .. "):\n" .. table.concat(problems, "\n"))
+  end
+  -- every visible line of the grid, as the player reads it, top to bottom and left to right
+  local function Visible(f)
+    local out = {}
+    for _, h in ipairs(O._StepHeads()) do
+      if h:IsShown() then out[#out + 1] = { kind = "head", text = h.text:GetText(), key = h.key, y = h.top, col = 0, head = h } end
+    end
+    for _, r in ipairs(O._StepRows()) do
+      if r:IsShown() then out[#out + 1] = { kind = "row", text = r.row.name, row = r, y = r.top, col = r.col } end
+    end
+    table.sort(out, function(a, b) if a.y ~= b.y then return a.y > b.y end return a.col < b.col end)
+    return out
+  end
+  local function Wheel(f, d) f.grid._scripts.OnMouseWheel(f.grid, d) end
+  local function Click(b, button) b._scripts.OnClick(b, button or "LeftButton") end
+  -- every name the grid shows, scrolled top to bottom
+  local function AllNames(f)
+    for _ = 1, 400 do Wheel(f, 1) end
+    local names, last = {}, nil
+    for _ = 1, 400 do
+      for _, l in ipairs(Visible(f)) do if l.kind == "row" then names[l.text] = true end end
+      local top = (Visible(f)[1] or {}).text
+      Wheel(f, -1)
+      local now = (Visible(f)[1] or {}).text
+      if now == top and last == top then break end
+      last = top
+    end
+    return names
+  end
+  local function OpenFolds(f)
+    for _ = 1, 3 do    -- (heads below the first screen, opened as the list scrolls to them)
+      for _ = 1, 400 do
+        for _, h in ipairs(O._StepHeads()) do if h:IsShown() and h.isFolded then Click(h) end end
+        Wheel(f, -1)
+      end
+      for _ = 1, 400 do Wheel(f, 1) end
+    end
+  end
+
+  -- 0. the click budget (#219: "plan a profession: 2, the minimap, then the tile"), counted from
+  -- the minimap button, as a player starts
+  local clicks = 0
+  local function Counted(b, button) clicks = clicks + 1; Click(b, button) end
+  clicks = clicks + 1; ns.MinimapClick("LeftButton")
+  local f = O._Frame()
+  assert(f and f:IsShown(), "ISSUE 212: the minimap button opens the overview")
+  Counted(TileFor("Leatherworking"))
+  assert(clicks == 2 and f.hero:IsShown() and f.hero.prof:GetText() == "Leatherworking" and f.hero.next:GetText():find("Leatherworking", 1, true)
+    and f.hero.go:IsShown(), "ISSUE 212: planning a profession takes 2 clicks from the minimap button, and shows its next step: " .. clicks)
+  local sent
+  ns.Waypoint = function(e) sent = e return true end
+  Counted(f.hero.go)
+  assert(clicks == 3 and sent and sent.mapID, "ISSUE 212: and one more sets the waypoint to it")
+  sent = nil
+  ns.MinimapClick("LeftButton")
+  assert(not f:IsShown(), "ISSUE 212: the minimap button closes it again")
+
+  assert(O.Open() == true, "ISSUE 212: opens")
+  -- 1. the header: who, and how many professions are capped, with its bar; and the rail
+  assert(f.title:GetText() == "Aeriis · 1 of 3 professions capped", "ISSUE 212: the header counts capped professions: " .. f.title:GetText())
+  assert(f.stepBack:IsShown() and f.stepFill:IsShown(), "ISSUE 212: the header keeps its progress bar")
+  assert((f.sub:GetText() or "") == "", "ISSUE 212: the header is its labeled line only: " .. tostring(f.sub:GetText()))
+  local words = {}
+  for _, b in ipairs(O._Rail()) do if b:IsShown() then words[#words + 1] = b.word:GetText() end end
+  assert(table.concat(words, ",") == "Professions,Collections,Characters,Settings", "ISSUE 212: the rail, in order: " .. table.concat(words, ","))
+  assert(RailFor("profs").on and not RailFor("chars").on and not RailFor("collections").on, "ISSUE 212: Professions is lit, the others not")
+  -- 2. the chips: skill of cap, a bar, a next-step icon; the words on hover
+  local cooking, leather, skinning = TileFor("Cooking"), TileFor("Leatherworking"), TileFor("Skinning")
+  assert(cooking.name:GetText() == "Cooking" and leather.name:GetText() == "Leatherworking", "ISSUE 212: each chip names its profession in full")
+  assert(cooking.skill:GetText() == "150 / 150" and cooking.barBack:IsShown() and cooking.barFill:IsShown(), "ISSUE 212: Cooking shows 150 / 150 with its bar")
+  assert(skinning.skill:GetText() == "120 / 150" and skinning.barBack:IsShown(), "ISSUE 212: a gathering profession shows its skill and cap")
+  assert(cooking.step:IsShown(), "ISSUE 212: Cooking's chip shows its next step's icon")
+  local ct = Hover(cooking)
+  assert(ct:find("Next: Expert Cookbook", 1, true), "ISSUE 212: Cooking's next step is the Expert Cookbook:\n" .. ct)
+  assert(ct:find("Open your Cooking window once to count its recipes.", 1, true) and not ct:find("(open it once)", 1, true),
+    "ISSUE 212: the chip says which window to open:\n" .. ct)
+  local st = Hover(skinning)
+  assert(st:find("skill 120 of 150", 1, true) and not st:find("recipes known", 1, true) and not st:find("window once", 1, true),
+    "ISSUE 212: a gathering profession's chip is about its skill, not a recipe count:\n" .. st)
+  assert(Hover(leather):find("recipes known", 1, true), "ISSUE 212: a read profession says how many recipes you know, on hover")
+  for _, b in ipairs(O._StepTiles()) do
+    if b:IsShown() then assert(not (b.skill:GetText() or ""):find(" of ", 1, true), "ISSUE 212: chips show numbers, not 'x of y' words") end
+  end
+  assert(leather.stepIcon == O.SOURCE_ICON.trainer and skinning.stepIcon == O.SOURCE_ICON.trainer,
+    "ISSUE 212: Leatherworking's and Skinning's next steps are trainers, and say so")
+  assert(cooking.stepIcon and cooking.stepIcon ~= O.SOURCE_ICON.trainer, "ISSUE 212: Cooking's next step is a book, not a trainer")
+  Fits(f, "first open")
+  -- 3. Cooking at 150: the hero answers "what's next?", and one click sets the waypoint
+  Click(cooking)
+  assert(cooking.on and not leather.on, "ISSUE 212: the picked chip is lit")
+  local h = f.hero
+  assert(h.prof:GetText() == "Cooking" and h.skill:GetText() == "150 / 150", "ISSUE 212: the hero: Cooking, 150 / 150 in its ring")
+  assert(h.next:GetText() == "Next: Expert Cookbook", "ISSUE 212: Next: Expert Cookbook: " .. tostring(h.next:GetText()))
+  assert(h.where:GetText():find("Shandrina", 1, true), "ISSUE 212: it says who sells it: " .. h.where:GetText())
+  assert(h.go:IsShown() and h.go.text:GetText() == "Waypoint", "ISSUE 212: one primary button: Waypoint")
+  Click(h.go)
+  assert(sent and sent.who == "Shandrina" and sent.mapID and sent.x and sent.y, "ISSUE 212: one click sets the waypoint")
+  assert(Hover(h.go):find("raises your cap to 225", 1, true), "ISSUE 212: the button's tooltip says what the step does")
+  sent = nil
+  -- the milestones: 75 and 150 reached and lit, 225 and 300 not
+  local reached = {}
+  for _, k in ipairs(h.marks) do
+    local words = Hover(k)
+    reached[#reached + 1] = k.at .. "=" .. (words:find("reached", 1, true) and "lit" or "dim")
+    assert(k.num:GetText() == tostring(k.at), "ISSUE 212: each milestone shows its number")
+  end
+  assert(table.concat(reached, " ") == "75=lit 150=lit 225=dim 300=dim", "ISSUE 212: the milestones: " .. table.concat(reached, " "))
+  assert(Hover(h.marks[3]):find("Expert 225", 1, true) and Hover(h.marks[3]):find("75 to go", 1, true), "ISSUE 212: a milestone names its rank and how far")
+  -- nothing else in the accent color: the Waypoint button is the one (Render.Dump: what the window draws)
+  local accent = 0
+  for _, r in ipairs(Render.Dump(f).regions) do
+    local c = r.color
+    if c and math.abs(c[1] - 0.85) < 0.01 and math.abs(c[2] - 0.68) < 0.01 and math.abs(c[3] - 0.25) < 0.01 then accent = accent + 1 end
+  end
+  assert(accent == 1, "ISSUE 212: one thing in the accent color, the Waypoint button: " .. accent)
+  -- at the cap nothing gives skill until the next rank (review of #216): no "Gives skill now";
+  -- those recipes wait under Coming soon, saying so, with no color mark
+  local secs = O.Sections(me, "Cooking")
+  assert(#secs[4].rows > 0, "ISSUE 212: Cooking at 150 has gray recipes to collect")
+  for _, r in ipairs(secs[4].rows) do assert(O.Color(r, 150) == "gray", "ISSUE 212: Collect is the gray ones: " .. r.name) end
+  local headsSeen, omelet = {}, nil
+  for _ = 1, 400 do
+    for _, l in ipairs(Visible(f)) do
+      if l.kind == "head" then headsSeen[#headsSeen + 1] = l.text end
+      if l.kind == "row" and l.text == "Curiously Tasty Omelet" and not omelet then
+        omelet = { words = Hover(l.row), mark = l.row.mark:IsShown(), ready = l.row.ready }      -- (tiles are reused as the grid scrolls)
+      end
+    end
+    Wheel(f, -1)
+  end
+  for _, hd in ipairs(headsSeen) do
+    assert(not hd:find(ns.T("Gives skill now"), 1, true), "ISSUE 212: at the cap, nothing is under Gives skill now: " .. hd)
+  end
+  assert(omelet, "ISSUE 212: at the cap, the recipes that will give skill are still on the list (Curiously Tasty Omelet)")
+  assert(omelet.words:find(ns.T("skill-up after your next rank"), 1, true) and not omelet.words:find(": skill-up", 1, true) and not omelet.mark,
+    "ISSUE 212: at the cap, a recipe says it gives skill after the next rank, not now:\n" .. omelet.words)
+  assert(omelet.ready and omelet.words:find("You can learn it now.", 1, true), "ISSUE 212: but you can learn it now, and its mark says so")
+  local om
+  for _, r in ipairs(O.Recipes(me, "Cooking")) do if r.name == "Curiously Tasty Omelet" then om = r end end
+  assert(om and om.yellowAt == 170 and O.Color(om, 150) == "orange" and O.Color(om, 170) == "yellow",
+    "ISSUE 212: the omelet's colors come from the data: orange until 170")
+  for _ = 1, 400 do Wheel(f, 1) end
+  -- 4. the grid says there's more, and stops saying it at the bottom; it fills the width
+  assert(f.gmore:IsShown() and f.gmore:GetText():match("^%d+ more$"), "ISSUE 212: the grid shows there's more below")
+  local cols = {}
+  for _, l in ipairs(Visible(f)) do
+    if l.kind == "row" then
+      local rc = FontMeasure.Rect(l.row, f)
+      cols[l.col] = cols[l.col] or rc
+      assert(rc.l == cols[l.col].l and rc.r == cols[l.col].r, "ISSUE 212: the tiles of a column line up")
+    end
+  end
+  assert(cols[1] and cols[2] and cols[1].l >= RailFor("profs"):GetWidth() and math.abs(cols[2].r - (f:GetWidth() - 12)) < 1,
+    "ISSUE 212: two columns of tiles, filling the width beside the rail")
+  -- every waypoint pin lines up in its column, one size (Paula, Jan 1: "the map icon is not aligned")
+  local pin
+  for _, r in ipairs(O._StepRows()) do
+    if r:IsShown() and r.way:IsShown() then
+      local rp = r.way._points[#r.way._points]   -- { point, relativeTo, relativePoint, x, y }
+      pin = pin or { rp = rp, w = r.way:GetWidth(), rw = r:GetWidth() }
+      local ok = rp[1] == pin.rp[1] and rp[3] == pin.rp[3] and rp[4] == pin.rp[4] and r:GetWidth() == pin.rw and r.way:GetWidth() == pin.w
+      if not ok then
+        error(string.format("ISSUE 212: a tile's pin (%s %s, %d wide, tile %d) doesn't line up with the others' (%s %s, %d wide, tile %d)",
+          tostring(rp[1]), tostring(rp[4]), r.way:GetWidth(), r:GetWidth(), tostring(pin.rp[1]), tostring(pin.rp[4]), pin.w, pin.rw))
+      end
+    end
+  end
+  assert(pin, "ISSUE 212: the tiles have pins")
+  for _ = 1, 400 do Wheel(f, -1) end
+  assert(not f.gmore:IsShown(), "ISSUE 212: at the bottom, no 'more'")
+  assert(f:GetHeight() == 600, "ISSUE 212: a long list fills the window to its most and scrolls: " .. f:GetHeight())
+  -- Collect is folded, with its count; a click opens it
+  local collectHead
+  for _, l in ipairs(Visible(f)) do if l.kind == "head" and l.key == "collect" then collectHead = l end end
+  assert(collectHead and collectHead.text == string.format("Collect  %d / %d", #secs[4].rows, #secs[4].rows),
+    "ISSUE 212: Collect, folded, with its count: " .. tostring(collectHead and collectHead.text))
+  local rowsAfter = false
+  for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.y < collectHead.y then rowsAfter = true end end
+  assert(not rowsAfter, "ISSUE 212: Collect starts folded")
+  assert(collectHead.head.foldIcon == "Interface\\Buttons\\UI-PlusButton-Up" and Hover(collectHead.head):find(ns.T("Click to open"), 1, true),
+    "ISSUE 212: a folded section shows the game's plus button, and says what a click does")
+  Click(collectHead.head)
+  local grayName = secs[4].rows[#secs[4].rows].name
+  local found = false
+  for _ = 1, 400 do
+    for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.text == grayName then found = true end end
+    if found then break end
+    Wheel(f, -1)
+  end
+  assert(found, "ISSUE 212: opened, Collect shows its gray recipes: " .. grayName)
+  Fits(f, "Cooking, Collect open")
+  -- scrolling and folding reuse what was built, they don't walk the data again (#175)
+  local calls, real = 0, O.Recipes
+  O.Recipes = function(...) calls = calls + 1 return real(...) end
+  for _ = 1, 20 do Wheel(f, 1) end
+  for _, hd in ipairs(O._StepHeads()) do if hd:IsShown() then Click(hd) Click(hd) break end end
+  O.Recipes = real
+  assert(calls == 0, "ISSUE 212: scrolling and folding don't rebuild the list: " .. calls)
+  -- 5. the filters only hide, and the counts say what's hidden
+  for _ = 1, 400 do Wheel(f, 1) end
+  local gray, learn = O._Toggles()[1], O._Toggles()[2]
+  assert(gray:IsShown() and gray.label:GetText() == "Hide gray recipes" and learn.label:GetText() == "Only what I can learn now"
+    and f.search:IsShown() and f.search.hint:GetText() == "Search a recipe or a place", "ISSUE 212: search plus two filters, no more")
+  Click(gray)
+  assert(gray.check:IsShown(), "ISSUE 212: the filter shows it's on")
+  local sawCollect
+  for _ = 1, 400 do
+    for _, l in ipairs(Visible(f)) do
+      if l.kind == "row" then assert(O.Color(l.row.row, 150) ~= "gray", "ISSUE 212: Hide gray recipes hides " .. l.text) end
+      if l.kind == "head" and l.key == "collect" then
+        sawCollect = l.text
+        assert(Hover(l.head):find(string.format("%d hidden by your filters", #secs[4].rows), 1, true), "ISSUE 212: the heading's tooltip counts what's hidden")
+      end
+    end
+    Wheel(f, -1)
+  end
+  assert(sawCollect == string.format("Collect  0 / %d", #secs[4].rows), "ISSUE 212: Collect still shows, counting what's hidden: " .. tostring(sawCollect))
+  Fits(f, "Cooking, gray hidden")
+  Click(gray)
+  Click(learn)
+  for _ = 1, 400 do Wheel(f, 1) end
+  local anyShown = 0
+  for _ = 1, 400 do
+    for _, l in ipairs(Visible(f)) do
+      if l.kind == "row" then anyShown = anyShown + 1; assert(O.Ready(l.row.row, 150), "ISSUE 212: Only what I can learn now hides " .. l.text) end
+    end
+    Wheel(f, -1)
+  end
+  assert(anyShown > 0, "ISSUE 212: at Cooking 150 there are recipes you can learn now")
+  Click(learn)
+  -- search: a place finds what's there; a word nothing has hides it all, and the counts say so
+  local who
+  for _, r in ipairs(secs[2].rows) do who = who or r.who end
+  local function Search(text) f.search:SetText(text); f.search._scripts.OnTextChanged(f.search, true) end
+  Search(who:lower())
+  for _ = 1, 400 do Wheel(f, 1) end
+  local hits = 0
+  for _, l in ipairs(Visible(f)) do
+    if l.kind == "row" then
+      hits = hits + 1
+      local hay = (l.row.row.name .. " " .. (l.row.row.who or "") .. " " .. (l.row.where:GetText() or "")):lower()
+      assert(hay:find(who:lower(), 1, true), "ISSUE 212: the search finds " .. who .. ", not " .. l.text)
+    end
+  end
+  assert(hits > 0 and f.search.hint:GetText() == "", "ISSUE 212: searching a vendor's name finds what they have: " .. who)
+  Fits(f, "Cooking, searched")
+  Search("zzzz no such recipe")
+  for _, l in ipairs(Visible(f)) do
+    assert(l.kind == "head" and l.text:find("  0 / %d+$"), "ISSUE 212: nothing matches: only the headings, counting 0: " .. l.text)
+  end
+  Search("")
+  assert(f.search.hint:GetText() == "Search a recipe or a place", "ISSUE 212: cleared, the hint is back")
+  -- 6. Leatherworking 125: Expert from a trainer; a tile's pin and its click set the waypoint
+  Click(leather)
+  assert(h.next:GetText():find("Leatherworking", 1, true) and h.go:IsShown(),
+    "ISSUE 212: Leatherworking at 125: its next rank is the next step: " .. tostring(h.next:GetText()))
+  local reached125 = 0
+  for _, k in ipairs(h.marks) do if k.reached then reached125 = reached125 + 1 end end
+  assert(reached125 == 1, "ISSUE 212: at 125, the 75 milestone is reached, 150 not yet")
+  local anyRow
+  for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.row.way:IsShown() then anyRow = l.row end end
+  assert(anyRow and anyRow.icon:IsShown() and anyRow.where:GetText():find("%S"), "ISSUE 212: each tile leads with an icon, and says where")
+  assert(not anyRow.where:GetText():find("^%d"), "ISSUE 212: the where line is a place, the skill is in the tooltip: " .. anyRow.where:GetText())
+  Click(anyRow.way)
+  assert(sent and sent.name == anyRow.row.name, "ISSUE 212: a tile's pin sets its waypoint")
+  assert(Hover(anyRow.way):find("Waypoint", 1, true), "ISSUE 212: the pin says what it does")
+  sent = nil
+  Click(anyRow)
+  assert(sent and sent.name == anyRow.row.name, "ISSUE 212: clicking the tile sets its waypoint too (the footer's hint)")
+  local copied, linked
+  ns.ShowCopyLink = function(url) copied = url return true end
+  for _, l in ipairs(Visible(f)) do
+    if l.kind == "row" and not linked and ns.WowheadURL({ itemID = l.row.row.itemID, learnID = l.row.row.learnID or l.row.row.spellID }) then linked = l.row end
+  end
+  Click(linked, "RightButton")
+  assert(copied and copied:find("wowhead", 1, true), "ISSUE 212: right-click gives the recipe's Wowhead link")
+  assert(f.hint:IsShown() and f.hint:GetText() == "Click: waypoint · Right-click: Wowhead link", "ISSUE 212: the footer's one hint line")
+  -- below the cap: Gives skill now, each tile with its color mark, orange, then yellow, then green;
+  -- the color and the skill in words on hover (colorblind check), and the mark says you can learn it
+  local order = { orange = 1, yellow = 2, green = 3 }
+  local prev, checked, sawNow = 0, {}, false
+  for _ = 1, 80 do
+    local done = false
+    for _, l in ipairs(Visible(f)) do
+      if l.kind == "head" then
+        if l.key == "now" then sawNow = true elseif sawNow then done = true break end
+      elseif l.kind == "row" and sawNow and not checked[l.text] then
+        checked[l.text] = true
+        local c = O.Color(l.row.row, 125)
+        assert(c ~= "gray", "ISSUE 212: a gray recipe is not drawn as giving skill: " .. l.text)
+        assert((order[c] or 4) >= prev, "ISSUE 212: orange, then yellow, then green: " .. l.text)
+        prev = order[c] or 4
+        local words = Hover(l.row)
+        assert(words:find("needs " .. l.row.row.skill, 1, true) and words:find("You can learn it now.", 1, true) and l.row.ready,
+          "ISSUE 212: the skill it needs is in the tooltip, and the mark says you can learn it: " .. words)
+        if c then     -- (a recipe whose colors the data doesn't have shows no mark, and no color words)
+          assert(l.row.mark:IsShown(), "ISSUE 212: a tile that gives skill shows its color: " .. l.text)
+          assert(words:find(c .. ": skill-up", 1, true), "ISSUE 212: the color is in the tooltip too (colorblind check): " .. words)
+        end
+      end
+    end
+    if done then break end
+    Wheel(f, -1)
+  end
+  assert(sawNow and next(checked), "ISSUE 212: Leatherworking 125 has recipes under Gives skill now")
+  for _ = 1, 400 do Wheel(f, 1) end
+  -- each tile shows what it makes when the game knows its icon, else the recipe's (review of #216)
+  local realIcon = ns.ItemIcon
+  ns.ItemIcon = function() return 777 end
+  Wheel(f, -1); Wheel(f, 1)
+  local made = 0
+  for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.row.iconPath == 777 then made = made + 1 end end
+  ns.ItemIcon = realIcon
+  assert(made > 0, "ISSUE 212: a tile shows the icon of what it makes, once the game has it")
+  Fits(f, "Leatherworking")
+  -- 7. Skinning, a gathering profession: its next rank, with the skill it asks; few rows, so the
+  -- window shrinks to what it shows (no empty space)
+  Click(skinning)
+  assert(h.next:GetText():find("Skinning", 1, true) and h.where:GetText():find("needs 125", 1, true),
+    "ISSUE 212: Skinning 120: next is its next rank, needs 125: " .. tostring(h.next:GetText()) .. " / " .. tostring(h.where:GetText()))
+  local folds = 0
+  for _, hd in ipairs(O._StepHeads()) do
+    if hd:IsShown() then
+      assert(hd.isFolded, "ISSUE 212: Skinning's recipe sections start folded: " .. hd.text:GetText())
+      folds = folds + 1
+    end
+  end
+  assert(folds >= 1, "ISSUE 212: Skinning's recipes are still there, folded")
+  assert(f:GetHeight() < 600, "ISSUE 212: with few lines the window is shorter: " .. f:GetHeight())
+  local lastBottom = 0
+  for _, x in ipairs(O._StepHeads()) do if x:IsShown() then lastBottom = math.min(lastBottom, FontMeasure.Rect(x, f).b) end end
+  assert(f:GetHeight() + lastBottom < 60, "ISSUE 212: no empty space under the last section: " .. (f:GetHeight() + lastBottom))
+  local h1 = O._StepHeads()[1]
+  Click(h1)
+  assert(not h1.isFolded and h1.foldIcon == "Interface\\Buttons\\UI-MinusButton-Up" and Hover(h1):find(ns.T("Click to fold"), 1, true),
+    "ISSUE 212: open, the minus button, and it says it folds")
+  Fits(f, "Skinning")
+  -- 8. Collections: a placeholder for #45, "coming soon", nothing else yet
+  Click(RailFor("collections"))
+  assert(RailFor("collections").on and not RailFor("profs").on, "ISSUE 212: Collections is lit")
+  assert(f.ctitle:GetText() == "Collections" and f.note:IsShown() and f.note:GetText() == "Coming soon" and not f.hero:IsShown()
+    and not f.search:IsShown(), "ISSUE 212: Collections says coming soon, nothing else")
+  assert(f:GetHeight() < 400, "ISSUE 212: and the window is short: " .. f:GetHeight())
+  Fits(f, "Collections")
+  -- 9. Characters: today's tabs, one entry each, this character first; a profession is one click away
+  db.chars = db.chars or {}
+  local altKey = "Rime-Elsewhere"
+  db.chars[altKey] = { name = "Rime", faction = "Alliance", level = 30, profs = { Tailoring = { rank = 80, max = 150 } } }
+  Click(RailFor("chars"))
+  assert(RailFor("chars").on and f.ctitle:GetText() == "Characters", "ISSUE 212: Characters is lit, and titled")
+  local names = {}
+  for _, b in ipairs(O._CharRows()) do if b:IsShown() then names[#names + 1] = b.name:GetText() end end
+  local want = {}
+  for _, c in ipairs(O.Characters()) do want[#want + 1] = c.char.name end
+  assert(names[1] == "Aeriis" and table.concat(names, ",") == table.concat(want, ","), "ISSUE 212: every character, this one first: " .. table.concat(names, ","))
+  local rime
+  for _, b in ipairs(O._CharRows()) do if b:IsShown() and b.name:GetText() == "Rime" then rime = b end end
+  assert(rime.sub:GetText():find("Tailoring 80 / 150", 1, true), "ISSUE 212: each says its professions: " .. rime.sub:GetText())
+  db.chars["Nobody-Elsewhere"] = { name = "Nobody", faction = "Alliance" }
+  Click(RailFor("chars"))
+  for _, b in ipairs(O._CharRows()) do
+    if b:IsShown() and b.name:GetText() == "Nobody" then
+      assert(b.sub:GetText():find("profession windows", 1, true), "ISSUE 212: a character with no professions seen says how to fill it: " .. tostring(b.sub:GetText()))
+    end
+  end
+  db.chars["Nobody-Elsewhere"] = nil
+  Click(RailFor("chars"))
+  Fits(f, "Characters")
+  -- an alt's profession: minimap, Characters, the profession (3, as today's tab then tile)
+  clicks = 0
+  ns.MinimapClick("LeftButton"); ns.MinimapClick("LeftButton")   -- (closed, then opened again)
+  clicks = 1
+  Counted(RailFor("chars"))
+  for _, b in ipairs(O._CharRows()) do if b:IsShown() and b.name:GetText() == "Rime" then rime = b end end
+  Counted(rime.profs[1])
+  assert(clicks == 3 and f.hero:IsShown() and h.prof:GetText() == "Tailoring" and f.title:GetText():find("Rime", 1, true) and RailFor("profs").on,
+    "ISSUE 212: an alt's profession is 3 clicks from the minimap button, as with today's tabs: " .. clicks)
+  assert(not f.here:IsShown(), "ISSUE 212: What's here is for the character you're on")
+  Fits(f, "an alt")
+  db.chars[altKey] = nil
+  -- 10. Settings: one click opens them
+  local opened
+  ns.OpenSettings = function() opened = true end
+  O.Open()
+  Click(RailFor("settings"))
+  assert(opened and not f:IsShown(), "ISSUE 212: Settings opens the settings")
+  ns.OpenSettings = saved.settings
+  -- 11. add, never take away: every recipe today's list shows is still reachable, for each
+  -- profession; What's here still opens the card; every character today's tabs show is listed
+  me.knownProf = { Leatherworking = true, Cooking = true }
+  for _, prof in ipairs({ "Cooking", "Leatherworking", "Skinning" }) do
+    O.Open()
+    Click(TileFor(prof))
+    local nextName = h.step and h.step.name
+    OpenFolds(f)
+    local seen = AllNames(f)
+    local total = 0
+    for _, g in ipairs(O.Groups(me, prof)) do
+      for _, r in ipairs(g.rows) do
+        total = total + 1
+        assert(seen[r.name] or r.name == nextName, "ISSUE 212: " .. prof .. ": today's row " .. r.name .. " is still reachable")
+      end
+    end
+    assert(total > 0 or prof == "Skinning", "ISSUE 212: " .. prof .. " has rows to check")
+  end
+  local checked
+  ns.Check = function(force) checked = force end
+  O.Open()
+  assert(f.here:IsShown() and f.here:GetText() == "What's here", "ISSUE 212: What's here is in the footer")
+  Click(f.here)
+  assert(checked == true and not f:IsShown(), "ISSUE 212: What's here opens the card, as its tile did")
+  ns.Check = saved.check
+  -- 12. guards: no professions, an alt, a profession at the top cap, no data
+  local alt = { name = "Nobody", faction = "Horde", profs = { Tailoring = { rank = 300, max = 300 } } }
+  assert(O.RankUp(alt, "Tailoring") == nil, "ISSUE 212: at 300 there's no next rank")
+  local bare = O.Sections({}, "Cooking").step
+  assert(O.RankUp({ profs = {} }, "Cooking") == nil and not (bare and bare.kind ~= "recipe"),
+    "ISSUE 212: a character without the profession gets no rank step, and no error")
+  local seed = ns.SEED; ns.SEED = nil
+  local ok = pcall(O.Sections, me, "Cooking")
+  ns.SEED = seed
+  assert(ok, "ISSUE 212: no data, no error")
+  local norank = { name = "Aeriis", faction = "Alliance", profs = { Cooking = { max = 150 } } }
+  local okRank, up = pcall(O.RankUp, norank, "Cooking")
+  assert(okRank and up and not up.ready, "ISSUE 212: a profession saved without its skill: no error, not ready: " .. tostring(up))
+  assert(pcall(O.Sections, norank, "Cooking"), "ISSUE 212: its sections build")
+  me.profs.Fishing = { max = 150 }
+  assert(O.Open() == true and TileFor("Fishing").skill:GetText() == "0 / 150", "ISSUE 212: it shows 0 of its cap")
+  Fits(f, "five professions, two lines of chips")
+  me.profs.Fishing = nil
+  local capped, n = O.Capped({})
+  assert(capped == 0 and n == 0, "ISSUE 212: no professions, nothing capped")
+  local profs = me.profs
+  me.profs = {}
+  assert(O.Open() == true and f.note:IsShown() and f.note:GetText():find("profession windows", 1, true) and not f.hero:IsShown(),
+    "ISSUE 212: no professions: it says how to fill it")
+  Fits(f, "no professions")
+  me.profs = profs
+  -- 13. every state fits, in all four languages
+  local realLocale = GetLocale
+  for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do
+    GetLocale = function() return code end
+    ns.Locale.Set(nil)
+    O.Open()
+    for _, prof in ipairs({ "Cooking", "Leatherworking", "Skinning" }) do
+      Click(TileFor(prof))
+      Fits(f, code .. " " .. prof)
+      Click(O._Toggles()[1]); Click(O._Toggles()[2])
+      Fits(f, code .. " " .. prof .. ", both filters")
+      Click(O._Toggles()[1]); Click(O._Toggles()[2])
+      OpenFolds(f)
+      Fits(f, code .. " " .. prof .. ", open")
+    end
+    for _, key in ipairs({ "collections", "chars" }) do Click(RailFor(key)); Fits(f, code .. " " .. key) end
+  end
+  GetLocale = realLocale
+  ns.Locale.Set(nil)
+  -- 14. off: the overview is #197's, exactly
+  db.overviewSteps = false
+  O.Open()
+  assert(f.title:GetText() == "Aeriis: overview" and f:GetHeight() == 520, "ISSUE 212: off, the old title and size: " .. f.title:GetText())
+  for _, b in ipairs(O._StepTiles()) do assert(not b:IsShown(), "ISSUE 212: off, no chips") end
+  for _, b in ipairs(O._Rail()) do assert(not b:IsShown(), "ISSUE 212: off, no rail") end
+  assert(not f.hero:IsShown() and not f.gmore:IsShown() and not f.stepBack:IsShown() and not f.search:IsShown() and not f.here:IsShown(),
+    "ISSUE 212: off, no hero, search, footer or new bar")
+  assert(O._Tabs()[1]:IsShown() and O._Tiles()[1].here, "ISSUE 212: off, #197's tabs and tiles")
+  assert(O._Heads()[1]:IsShown() and O._Heads()[1]:GetText():find(ns.T("Good for your skill"), 1, true), "ISSUE 212: off, #197's groups")
+  Fits(f, "off")
+  -- and the setting redraws an open overview at once
+  db.overviewSteps = true
+  O.Refresh()
+  assert(f.title:GetText():find("professions capped", 1, true) and f.hero:IsShown(), "ISSUE 212: turned back on, the open overview redraws")
+  f.close._scripts.OnClick(f.close)
+  -- 15. every word, in every language
+  local fh = assert(io.open(ROOT .. "Overview.lua")); local src = fh:read("*a"); fh:close()
+  for text in src:gmatch('T%("([^"]+)"%)') do
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do assert(ns.Locale.strings[code][text], "ISSUE 212: " .. code .. " has \"" .. text .. "\"") end
+  end
+  for _, w in ipairs({ "orange: skill-up", "yellow: skill-up", "green: skill-up", "gray: no skill-up", "Professions", "Collections", "Characters",
+                       "Settings", "Apprentice", "Journeyman", "Expert", "Artisan", "Hide gray recipes", "Only what I can learn now" }) do
+    for _, code in ipairs({ "enUS", "deDE", "esES", "frFR" }) do assert(ns.Locale.strings[code][w], "ISSUE 212: " .. code .. " has " .. w) end
+  end
+  tip.Restore()
+  ns.Waypoint, InCombatLockdown, db.overviewSteps, ns.ShowCopyLink = saved.way, saved.combat, saved.steps, saved.copy
+  me.profs, me.known, me.knownIDs, me.knownProf, me.faction, me.level, me.name = saved.profs, saved.known, saved.knownIDs, saved.kp, saved.faction, saved.level, saved.name
+  O.filters.search, O.filters.hideGray, O.filters.learnNow = "", false, false
+  ns._ResetCollection()
+  print("ISSUE 212 OVERVIEW NEXT STEPS PASSED")
 end
 
 -- ISSUE 203 (Paula, Jan 1: "filet of frenzy doesn't show", at Laird in Darkshore, Aeriis at Cooking

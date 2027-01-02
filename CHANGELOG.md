@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Next steps** [icon: Interface\Icons\INV_Misc_Map02]: Your overview is its own window: each profession's next step on top, a Waypoint button, and recipes to search. (thanks, Paula)
 - **One vendor gem:** The gem for recipes only one vendor sells now counts vendors who serve both sides. (thanks, the recipe sweep)
 
 ## v0.10.37
