@@ -8693,9 +8693,11 @@ if not os.getenv("OMT_FULL_SWEEP") then
 else
   local db, S = ns.db, ns.SEED
   -- everything the sweep changes, put back on every path (issue #221)
-  local KEEP = { { ns, "Professions" }, { ns.me, "knownProf" }, { ns.me, "known" }, { ns.me, "knownIDs" } }
+  local KEEP = { { ns, "Professions" }, { ns.me, "knownProf" }, { ns.me, "known" }, { ns.me, "knownIDs" },
+    { ns, "lastScan" } }   -- (the fake merchant and trainer scans write the last scan: #230)
   for _, k in ipairs({ "soonWindow", "lowWindow", "vendors", "trainers", "ignored", "pins", "profOff", "includeVendors",
-    "includeTrainers", "includeDrops", "showSoon", "forNew", "forSale", "altRecipes", "trainRanks", "markOnly", "zoneDrops" }) do
+    "includeTrainers", "includeDrops", "showSoon", "forNew", "forSale", "altRecipes", "trainRanks", "markOnly", "zoneDrops",
+    "lastScan" }) do
     KEEP[#KEEP + 1] = { db, k }
   end
   for _, g in ipairs({ "UnitLevel", "UnitFactionGroup", "UnitClass", "MERCHANT", "C_Item", "C_TooltipInfo", "TRAINER",
@@ -8705,11 +8707,25 @@ else
   end
   local kept = {}
   for i, k in ipairs(KEEP) do kept[i] = k[1][k[2]] end
+  -- and a look at every field of the tables it works in, to say by name anything KEEP missed (#230).
+  -- (Shallow: it sees a field replaced, not a kept table changed inside; KEEP's tables are replaced.)
+  local WATCH = { { "ns", ns }, { "ns.me", ns.me }, { "db", db }, { "_G", _G } }
+  local before = {}
+  for i, t in ipairs(WATCH) do before[i] = {}; for k, v in pairs(t[2]) do before[i][k] = v end end
   local function Restore()
     for i, k in ipairs(KEEP) do k[1][k[2]] = kept[i] end
     ns._ForgetSpotZones()
+    local left = {}
+    for i, t in ipairs(WATCH) do
+      for k, v in pairs(t[2]) do if before[i][k] ~= v then left[#left + 1] = t[1] .. "." .. tostring(k) end end
+      for k in pairs(before[i]) do if t[2][k] == nil then left[#left + 1] = t[1] .. "." .. tostring(k) .. " (gone)" end end
+    end
+    table.sort(left)
+    assert(#left == 0, "ISSUE 230: the sweep left these changed: " .. table.concat(left, ", ")
+      .. ". To pass: add each to the sweep's KEEP, so it is put back on every path")
   end
-  local ok, err = pcall(function()
+  -- (xpcall with a traceback: a failure deep in the sweep says where it happened)
+  local ok, err = xpcall(function()
   local t0 = os.clock()
   db.vendors, db.trainers, db.ignored, db.pins, db.profOff = {}, {}, {}, {}, {}
   db.includeVendors, db.includeTrainers, db.includeDrops, db.showSoon = true, true, true, true
@@ -8801,6 +8817,15 @@ else
   -- gone, so the line comes out with the fix. (#225, neutral vendors, came out with its fix.)
   local TRACKED = {}
   local trackedSeen = {}
+  -- the hidden cases tried, by family, and what each hid for its own reason (#230)
+  local tried, hidBy, caseNow = {}, {}, nil
+  local CASE_KIND = { ["known by name"] = "known", ["known by the game"] = "known", ["no holiday on"] = "holiday",
+    ["quest done"] = "quest done", ["hide below my skill"] = "low window", level = "level", ["other faction"] = "other faction",
+    ["window open"] = "level" }
+  -- (a level the data isn't sure of is said, not hidden, until the window is read: #144. Only rank
+  -- spells have sure levels today, and this sweep leaves ranks to their own tests, so the "level"
+  -- cases hide only once the data has a sure level on a recipe; the window open shows the filter works)
+  local sureLevels = 0
   -- what the card must say for this recipe at this skill, in this world: nil (shown), or why
   -- it's hidden (a short kind, for the count, and the words)
   local function Expect(w, rank, ctx)
@@ -8883,6 +8908,7 @@ else
         else
           Count(prof, src.kind, "hidden")
           reasons[kind] = (reasons[kind] or 0) + 1
+          if caseNow and CASE_KIND[caseNow] == kind then hidBy[caseNow] = (hidBy[caseNow] or 0) + 1 end
         end
       end
     end
@@ -9001,13 +9027,19 @@ else
   local tClass = os.clock() - t0
   -- The hidden cases, each tried on purpose (issue #221), at each source with the skill for all
   -- its recipes and the window read, so without the case every recipe there shows
-  local tried = {}
+  -- Each case names the reason it must hide something for, and counts what it hid for that reason
+  -- alone (#230: "known by the game" could hide nothing while "known by name" kept the count up)
+  local function Family(name) return name:match("^level %d+$") and "level" or name end
   local function Case(name, src, side, prof, wants, ctx)
-    tried[name] = (tried[name] or 0) + 1
+    local family = Family(name)
+    assert(CASE_KIND[family], "ISSUE 230: the sweep's case \"" .. name .. "\" names no reason. To pass: add it to CASE_KIND with the reason it hides for")
+    tried[family] = (tried[family] or 0) + 1
     local at = 1
     for _, w in ipairs(wants) do at = math.max(at, w.req, w.gate or 0) end
     ns.me.knownProf = { [prof] = true }
+    caseNow = family
     Check(src, side, prof, wants, at, name, ctx)
+    caseNow = nil
   end
   for _, src in ipairs(sources) do
     for _, side in ipairs(src.sides) do
@@ -9026,7 +9058,7 @@ else
         Case("level 1", src, side, prof, wants, Base(side, 1))
         -- a level the data is sure of: at the edge of "said" and one level more
         local lv = {}
-        for _, w in ipairs(wants) do if w.levelSure and w.level then lv[w.level] = true end end
+        for _, w in ipairs(wants) do if w.levelSure and w.level then lv[w.level] = true; sureLevels = sureLevels + 1 end end
         for _, l in ipairs(Sorted(lv)) do
           for _, at in ipairs({ l - LEVEL_AHEAD, l - LEVEL_AHEAD - 1 }) do
             if at >= 1 then Case("level " .. at, src, side, prof, wants, Base(side, at)) end
@@ -9090,7 +9122,10 @@ else
               ns.ScanTrainer()
             end
             local ctx = Base(side, level); ctx.open = true
+            tried["window open"] = (tried["window open"] or 0) + 1
+            caseNow = "window open"
             Check(src, side, prof, wants, rank, level == 60 and "window open" or "window open, level " .. level, ctx)
+            caseNow = nil
           end
         end
       end
@@ -9125,14 +9160,23 @@ else
   for _, k in ipairs({ "other faction", "rank book", "known", "holiday", "quest done", "master trainer", "soon window", "low window", "level" }) do
     assert((reasons[k] or 0) > 0, "ISSUE 221: no recipe was hidden as \"" .. k .. "\". To pass: the sweep must try that case (see its Case calls) on a source the data gives one")
   end
+  if sureLevels == 0 then print("ISSUE 230: the \"level\" cases are excused from hiding: no recipe in the sweep has a level the data is sure of (the window open proves the level filter)") end
+  for _, family in ipairs(Sorted(CASE_KIND)) do
+    assert((tried[family] or 0) > 0, "ISSUE 230: the sweep never tried the case \"" .. family .. "\". To pass: call Case for it, or take it out of CASE_KIND")
+    assert((hidBy[family] or 0) > 0 or (family == "level" and sureLevels == 0), string.format("ISSUE 230: the case \"%s\" ran %d times and hid nothing as \"%s\". To pass: find why its setup no longer reaches that reason (a case that hides nothing can't catch a filter that stopped working)",
+      family, tried[family], CASE_KIND[family]))
+  end
   for _, item in ipairs(Sorted(TRACKED)) do
     assert(trackedSeen[item], string.format("ISSUE 221: %s looks fixed for %s (the card now says what the data says). To pass: take it out of this sweep's TRACKED",
       TRACKED[item], S.items[item] and S.items[item][1] or item))
   end
   assert(secs < 600, string.format("ISSUE 203: the sweep took %.0fs (budget 600s, nightly). To pass: find what made ns.Errands slower (profile one state); never drop recipes, states or classes from the sweep", secs))
-  end)
-  Restore()
+  end, debug.traceback)
+  -- put everything back even if that fails too, and keep the first error as well as the second
+  local rok, rerr = pcall(Restore)
+  if not ok and not rok then error(tostring(err) .. "\n(and putting the sweep's changes back failed too: " .. tostring(rerr) .. ")", 0) end
   if not ok then error(err, 0) end
+  if not rok then error(rerr, 0) end
 end
 
 -- ISSUE 183: TEST THE IDEA BEFORE WE BUILD IT (Dec 31). Every feature or fix issue states a
