@@ -441,6 +441,7 @@ local function GetRow(index)
     row.icon:SetSize(22, 22)
     row.icon:SetPoint("LEFT", 2, 0)
     row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.ring = ns.SkillRing(row, row.icon)   -- (issue #214: the skill color, with icons on)
 
     row.hide = IconButton(row, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", 16, "Don't remind me about this one")
     row.hide:SetPoint("RIGHT", -2, 0)
@@ -473,6 +474,7 @@ local function GetRow(index)
         hoveredRow = self
         local e = self.errand
         if not e then return end
+        if self.ShowButtons then self:ShowButtons() end
         local menuLine = ns.db.rowMenu and ns.T("Right-click for more.") or nil
         if self.variants then
             local g = self.variants
@@ -503,6 +505,11 @@ local function GetRow(index)
         -- The row's own lines, below the game's tooltip for the recipe
         local function RowLines(tt)
             if self.subFull then tt:AddLine(self.subFull, 0.8, 0.8, 0.8, true) end
+            -- icons on (issue #214): the skill color in words too, for every reader
+            if self.ringKey then
+                local _, hex, label = ns.SkillColor(e)
+                tt:AddLine(string.format("|cff%s%s|r (%s)", hex or "ffffff", label or "", self.ringKey), 0.8, 0.8, 0.8)
+            end
             if e.pinned then tt:AddLine("Starred", 1, 0.82, 0) end
             if e.newChar then
                 tt:AddLine("For a character you haven't made yet (" .. (e.prof or "") .. ").", 0.5, 0.75, 1, true)
@@ -621,7 +628,22 @@ local function GetRow(index)
     row:SetScript("OnLeave", function(self)
         if hoveredRow == self then hoveredRow = nil end
         self.omtLines = nil; HideMakes(); GameTooltip_Hide()
+        if self.HideButtons then self:HideButtons() end
     end)
+    -- icons on (issue #214): hide and an unstarred star show while the row is pointed at (or in
+    -- the controller's focus); the row menu has both too. Off, they always show, as before.
+    function row.ShowButtons(self)
+        self.hide:Show()
+        self.pin:Show()
+    end
+    function row.HideButtons(self)
+        if not ns.RowIcons() or hoveredRow == self or (self.IsMouseOver and self:IsMouseOver()) then return end
+        self.hide:Hide()
+        self.pin:SetShown(self.starred and true or false)
+    end
+    for _, b in ipairs({ row.hide, row.pin }) do
+        b:SetScript("OnLeave", function() GameTooltip_Hide(); row:HideButtons() end)
+    end
     row:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
             if ns.RowMenu then ns.RowMenu.Toggle(self) end
@@ -711,9 +733,12 @@ local function GetGroup(index)
     text.barFill:SetHeight(4)
     text.barFill:SetColorTexture(0.5, 0.75, 1, 0.9)
     text.barFill:SetPoint("LEFT", text.barBg, "LEFT", 0, 0)
+    -- with icons on (issue #214), the same bar restyled to sit with the icon rows (shared, #212)
+    text.pbar = ns.ProgressBar(card, BAR_WIDTH, 5)
+    text.pbar:SetShown(false)
     text.ShowCount = function(self, known, total, y)
         if not (known and total and total > 0) then
-            self.count:Hide(); self.barBg:Hide(); self.barFill:Hide(); self.button.collection = nil
+            self.count:Hide(); self.barBg:Hide(); self.barFill:Hide(); self.pbar:SetShown(false); self.button.collection = nil
             return
         end
         self.count:ClearAllPoints()
@@ -727,11 +752,16 @@ local function GetGroup(index)
         -- (the name starts 54 in: toggle, icon, gap)
         local room = W() - 57 - (self.count:GetStringWidth() or 0) - 54 - (self:GetStringWidth() or 0)
         local barFits = room >= BAR_WIDTH + 16
-        self.barBg:SetShown(barFits); self.barFill:SetShown(barFits)
+        local icons = ns.RowIcons()
+        self.barBg:SetShown(barFits and not icons); self.barFill:SetShown(barFits and not icons)
+        self.pbar.frame:ClearAllPoints()
+        self.pbar.frame:SetPoint("RIGHT", self.count, "LEFT", -6, 0)
+        self.pbar:Set(known, total)
+        self.pbar:SetShown(barFits and icons)
         self.button.collection = { known = known, total = total }
     end
     text.HideAll = function(self) self:Hide(); self.frame:Hide(); self.icon:Hide(); self.toggle:Hide(); self.button:Hide()
-        self.count:Hide(); self.barBg:Hide(); self.barFill:Hide() end
+        self.count:Hide(); self.barBg:Hide(); self.barFill:Hide(); self.pbar:SetShown(false) end
     groups[index] = text
     return text
 end
@@ -813,6 +843,92 @@ end
 local NEW_LOOK = "|cffff80ffnew look|r"
 ns.NEW_LOOK = NEW_LOOK
 
+-- Row icons (issue #214, Paula: "possibly with only visual cues"): where a row's recipe comes
+-- from, a dungeon and a new look show as small icons in place of their words. The words are
+-- never lost: with icons on, the row's tooltip always carries the words line as it reads with
+-- icons off. Off (setting rowIcons, Interface), the row reads exactly as before.
+local function InlineIcon(path, crop)
+    if crop then return "|T" .. path .. ":14:14:0:0:64:64:5:59:5:59|t" end
+    return "|T" .. path .. ":14:14|t"
+end
+ns.ROW_ICON = {
+    vendor = InlineIcon("Interface\\GossipFrame\\VendorGossipIcon"),
+    trainer = InlineIcon("Interface\\GossipFrame\\TrainerGossipIcon"),
+    quest = InlineIcon("Interface\\GossipFrame\\AvailableQuestIcon"),
+    drop = InlineIcon("Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", true),
+    dungeon = InlineIcon("Interface\\Icons\\Achievement_Dungeon_GloryoftheHERO", true),
+    look = InlineIcon("Interface\\Icons\\INV_Misc_Eye_01", true),
+}
+function ns.RowIcons() return (ns.db and ns.db.rowIcons) and true or false end
+-- the source icon for a row's kind: trainer, drop, quest, else vendor
+local function SourceIcon(e)
+    return ns.ROW_ICON[e.kind == "trainer" and "trainer" or e.kind == "drop" and "drop" or e.kind == "quest" and "quest" or "vendor"]
+end
+-- a drop's chance as a number ("5%"), or nil when the game's data doesn't know it yet
+local function DropPercent(e)
+    return e.kind == "drop" and type(e.cost) == "string" and e.cost:match("^([%d%.]+%%) drop$") or nil
+end
+
+-- The skill color as a ring around a row's icon (issue #214): the game's orange, yellow, green or
+-- gray, gray dashed so it reads without color. Shared, so other frames (the Overview) can wear it.
+local RING_COLORS = { orange = { 1, 0.5, 0.25 }, yellow = { 1, 1, 0 }, green = { 0.25, 0.75, 0.25 }, gray = { 0.5, 0.5, 0.5 } }
+local RING_SEGMENTS = 4   -- per side
+function ns.SkillRing(parent, around)
+    local ring = { parent = parent, around = around, segs = {} }
+    for i = 1, 4 * RING_SEGMENTS do
+        local t = parent:CreateTexture(nil, "OVERLAY")
+        t:Hide()
+        ring.segs[i] = t
+    end
+    function ring.Set(_, key)
+        ring.key, ring.dashed = key, key == "gray"
+        local c = key and RING_COLORS[key]
+        local size = (around:GetWidth() or 22) + 2
+        local step = size / RING_SEGMENTS
+        local len = ring.dashed and (step / 2) or step
+        for i, t in ipairs(ring.segs) do
+            local side, n = math.floor((i - 1) / RING_SEGMENTS), (i - 1) % RING_SEGMENTS
+            t:ClearAllPoints()
+            if c then
+                t:SetColorTexture(c[1], c[2], c[3], 1)
+                if side == 0 then t:SetSize(len, 1.5); t:SetPoint("TOPLEFT", around, "TOPLEFT", -1 + n * step, 1)
+                elseif side == 1 then t:SetSize(len, 1.5); t:SetPoint("BOTTOMLEFT", around, "BOTTOMLEFT", -1 + n * step, -1)
+                elseif side == 2 then t:SetSize(1.5, len); t:SetPoint("TOPLEFT", around, "TOPLEFT", -1, 1 - n * step)
+                else t:SetSize(1.5, len); t:SetPoint("TOPRIGHT", around, "TOPRIGHT", 1, 1 - n * step) end
+                t:Show()
+            else
+                t:Hide()
+            end
+        end
+    end
+    return ring
+end
+
+-- A progress bar (issue #214, restyled to sit with the icon rows): a dark track in a thin frame,
+-- filled by how far along it is. Shared with the Overview (#212). bar:Set(done, total) fills it.
+function ns.ProgressBar(parent, width, height)
+    local bar = {}
+    bar.frame = parent:CreateTexture(nil, "ARTWORK")
+    bar.frame:SetSize(width + 2, height + 2)
+    bar.frame:SetColorTexture(0.85, 0.68, 0.25, 0.45)
+    bar.bg = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+    bar.bg:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", 1, -1)
+    bar.bg:SetSize(width, height)
+    bar.bg:SetColorTexture(0.05, 0.05, 0.05, 0.9)
+    bar.fill = parent:CreateTexture(nil, "OVERLAY")
+    bar.fill:SetHeight(height)
+    bar.fill:SetPoint("LEFT", bar.bg, "LEFT", 0, 0)
+    bar.fill:SetColorTexture(0.5, 0.75, 1, 0.95)
+    bar.width = width
+    function bar.Set(_, done, total)
+        bar.done, bar.total = done, total
+        bar.fill:SetWidth(math.max(1, width * math.min(1, (total and total > 0) and (done or 0) / total or 0)))
+    end
+    function bar.SetShown(_, on) bar.frame:SetShown(on); bar.bg:SetShown(on); bar.fill:SetShown(on) end
+    function bar.IsShown() return bar.frame:IsShown() end
+    return bar
+end
+
 -- The level what a row makes asks to wear, when it's above the level of whoever the row is for
 -- (issue #160: Gray Leather Boots at level 14, they ask 15); nil when it's no obstacle, the game
 -- doesn't say yet, or the row is for a character you haven't made
@@ -833,7 +949,7 @@ function ns.WearLevel(e)
     if theirs and need > theirs then return need end
 end
 
-local function SubLine(e)
+local function SubLine(e, icons)
     -- in the mail, away from any vendor: just that
     if e.kind == "mail" then return ns.MailedLine(e) end
     -- To resell: say what to do, so it can't read as "sell it to this vendor"
@@ -852,12 +968,14 @@ local function SubLine(e)
             return table.concat(parts, "  ·  ")
         end
         -- the data isn't sure it sells: say so, and don't promise (issue #33)
-        local parts = { why and ("|cffffb347" .. why .. "|r") or ("|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r") }
+        local parts = { why and ("|cffffb347" .. why .. "|r")
+            or (icons and (ns.ROW_ICON.vendor .. " |cff80c0ff" .. (e.who or "a vendor") .. "|r"))
+            or ("|cff80c0ffbuy from " .. (e.who or "a vendor") .. "|r") }
         -- nobody of yours has sold one yet: one, never more (issue #73)
         if e.tryOne and not why then parts[#parts + 1] = "|cffffb347try one first|r" end
         if e.margin and ns.Money and not why then parts[#parts + 1] = "|cff80ff80make " .. ns.MarginText(e) .. " on the AH|r" end
-        if e.cost then parts[#parts + 1] = "costs " .. (e.exactPrice and "" or "~") .. e.cost end
-        if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = NEW_LOOK end
+        if e.cost then parts[#parts + 1] = (icons and "" or "costs ") .. (e.exactPrice and "" or "~") .. e.cost end
+        if ns.Looks and ns.Looks.RowIsNew(e) then parts[#parts + 1] = icons and ns.ROW_ICON.look or NEW_LOOK end
         if e.limited then parts[#parts + 1] = "limited" end
         return table.concat(parts, "  ·  ")
     end
@@ -869,8 +987,12 @@ local function SubLine(e)
             or string.format("|cff80ff80%s is capped: %d of %d|r", prof, e.rank or e.capMax, e.capMax) }
         if e.needsLevel then parts[#parts + 1] = string.format("|cffffb347needs level %d|r", e.needsLevel) end
         if e.needSkill then parts[#parts + 1] = string.format("|cffffb347needs %s %d|r", prof, e.needSkill) end
-        parts[#parts + 1] = e.who or "?"
-        parts[#parts + 1] = e.kind == "trainer" and "trainer" or "vendor"
+        if icons then
+            parts[#parts + 1] = SourceIcon(e) .. " " .. (e.who or "?")
+        else
+            parts[#parts + 1] = e.who or "?"
+            parts[#parts + 1] = e.kind == "trainer" and "trainer" or "vendor"
+        end
         if e.zone then parts[#parts + 1] = e.zone end
         if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
         if e.ahToo then parts[#parts + 1] = "or on the auction house" end
@@ -883,14 +1005,28 @@ local function SubLine(e)
     if e.zoneDrop then parts[2] = "|cff80c0ff" .. (e.yards and ("mob, about " .. e.yards .. " yards away") or "mob in this zone") .. "|r" end
     -- taught by a quest: say which (and its level)
     if e.quest then parts[2] = "|cff80c0ffquest: " .. e.quest .. ((e.questLevel or 0) > 0 and (" (level " .. e.questLevel .. ")") or "") .. "|r" end
+    -- icons (issue #214): the source's icon before who has it, the dungeon's icon before its name,
+    -- a distance in yards, a quest by its name; the words are in the row's tooltip
+    if icons then
+        parts = { SourceIcon(e) .. " " .. (e.who or "?") }
+        if e.dungeon then parts[#parts + 1] = ns.ROW_ICON.dungeon .. " |cff80c0ff" .. e.dungeon .. "|r" end
+        if e.zoneDrop and e.yards then parts[#parts + 1] = "|cff80c0ff" .. e.yards .. " yd|r" end
+        if e.quest then parts[#parts + 1] = "|cff80c0ff" .. e.quest .. ((e.questLevel or 0) > 0 and (" (" .. e.questLevel .. ")") or "") .. "|r" end
+    end
     -- what it costs first: it's the fact you act on here, and an auction note after it may be cut
     -- short with "…" (Paula, Dec 20: Filet of Redgill showed "listed at about 2g 40s, no sal…"
     -- and never its 1g 60s price)
-    if e.cost then parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost end
+    if icons and e.kind == "drop" then
+        -- a drop's chance: the number beside the drop icon's name, nothing when it isn't known
+        local pct = DropPercent(e)
+        if pct then parts[#parts + 1] = pct end
+    elseif e.cost then
+        parts[#parts + 1] = (e.exactPrice and "" or "~") .. e.cost
+    end
     -- what it makes has a look you haven't collected (issue #123): a note, never a new row;
     -- and when it asks a higher level to wear, the level (issue #160)
     if ns.Looks and ns.Looks.RowIsNew(e) then
-        parts[#parts + 1] = NEW_LOOK
+        parts[#parts + 1] = icons and ns.ROW_ICON.look or NEW_LOOK
         local wear = ns.WearLevel(e)
         -- learning it already waits on that level or more: said once, there (the picture review)
         if wear and e.levelAhead and wear <= e.levelAhead then wear = nil end
@@ -2075,8 +2211,12 @@ function Layout()  -- (the local declared at the top)
             row:SetWidth(W() - 20 - (item.member and 14 or 0))
             row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Scroll_03")
             local color = QUALITY_COLOR[e.quality or 1] or QUALITY_COLOR[1]
-            local _, hex, label = ns.SkillColor(e)
-            row.skill:SetText(hex and ("|cff" .. hex .. label .. "|r") or "")
+            local ringKey, hex, label = ns.SkillColor(e)
+            local icons = ns.RowIcons()
+            -- icons on (issue #214): the skill color is a ring around the recipe's icon, not words
+            row.ringKey = icons and ringKey or nil
+            row.ring:Set(row.ringKey)
+            row.skill:SetText((hex and not icons) and ("|cff" .. hex .. label .. "|r") or "")
             -- each line fits beside the buttons, or is cut with "…" (the tooltip has all of it, #42)
             local rowWidth = row:GetWidth()
             local nameRoom = rowWidth - NAME_LEFT - SUB_RIGHT - 6 - TextWidth(row.skill)
@@ -2087,8 +2227,10 @@ function Layout()  -- (the local declared at the top)
             else
                 ns.FitText(row.name, "|c" .. color .. (e.recipe or e.name or "?") .. "|r", nameRoom, e.only and ("  " .. ns.ONLY_ICON) or nil)
             end
-            local sub = SubLine(e)
-            row.subFull = ns.FitText(row.sub, sub, rowWidth - NAME_LEFT - SUB_RIGHT) and sub or nil
+            local sub = SubLine(e, icons)
+            local words = icons and SubLine(e) or sub
+            -- (icons on: the tooltip always has the words, issue #214; off: only when it's cut short)
+            row.subFull = (ns.FitText(row.sub, sub, rowWidth - NAME_LEFT - SUB_RIGHT) or icons) and words or nil
             row:SetAlpha((e.mailed or e.later) and 0.55 or ((e.ready or (e.forAlt and not e.blockedBy)) and 1 or 0.7))
             row.way:SetShown(e.mapID and e.x and e.y and true or false)
             local starred = e.pinned
@@ -2101,6 +2243,10 @@ function Layout()  -- (the local declared at the top)
                 pinTex:SetDesaturated(not starred)
                 pinTex:SetAlpha(starred and 1 or 0.35)
             end
+            -- icons on (issue #214): our map pin for the waypoint; hide (and an unstarred star) on hover
+            row.starred = starred
+            row.way:SetNormalTexture(icons and ns.BANNER_ICON or "Interface\\Icons\\INV_Misc_Map02")
+            if icons and hoveredRow ~= row then row:HideButtons() else row:ShowButtons() end
             row:Show()
             y = y - ROW_HEIGHT
         end
@@ -2409,8 +2555,9 @@ function ns._ShownHeadings()
     for _, g in ipairs(groups) do if g:IsShown() then n = n + 1 end end
     return n
 end
+function ns._RowRing(row) return row.ring.key, row.ring.dashed end   -- (tests: the skill ring, issue #214)
 function ns._RowWidth() return rows[1] and rows[1]:GetWidth() end
-function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() } end end return out end
+function ns._HeadCounts() local out = {} for _, g in ipairs(groups) do if g:IsShown() then out[#out + 1] = { name = g:GetText(), count = g.count:IsShown() and g.count:GetText() or nil, bar = g.barBg:IsShown() or g.pbar:IsShown(), styled = g.pbar:IsShown() } end end return out end
 function ns._PillFrame() return pill end
 function ns._RowTop()   -- (tests: where the first thing under the header sits; the y of its last SetPoint)
     local f = card.sections[1].line:IsShown() and card.sections[1].line or rows[1]

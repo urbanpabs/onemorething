@@ -220,6 +220,11 @@ ns.db.lowWindow = -1; ns.db.soonWindow = 15
 -- own tests and sweeps (search "ISSUE 75"), which run every state of the card sweep through it.
 assert(ns.db.cardTabs == true, "the tabbed card is on by default (issue #75)")
 ns.db.cardTabs = false
+-- Row icons (issue #214) are on by default too. The tests before theirs read a row's words, so
+-- they run with the words; the ISSUE 214 tests, the card sweeps' icon modes and the posting
+-- pictures' icon states run them with icons.
+assert(ns.db.rowIcons == true, "row icons are on by default (issue #214)")
+ns.db.rowIcons = false
 
 -- Pattern helpers
 assert(ns.RecipeFromItemName("Formula: Enchant Bracer - Lesser Strength") == "Enchant Bracer - Lesser Strength")
@@ -7545,8 +7550,10 @@ do
       ns.db.rowMenu = was
     end },
   }
-  for _, menuOn in ipairs({ true, false }) do
-    ns.db.rowMenu = menuOn
+  -- (and with row icons on, issue #214: hide waits for the pointer, but every button is there)
+  for _, mode in ipairs({ { true, false }, { false, false }, { true, true } }) do
+    local menuOn = mode[1]
+    ns.db.rowMenu, ns.db.rowIcons = menuOn, mode[2]
     for _, p in ipairs(V0_10_33) do
       ns.db.ignored, ns.db.pins = {}, {}
       local row = H.Show(H.KINDS.vendor())
@@ -7589,6 +7596,7 @@ do
     row.hide:GetScript("OnClick")({ GetParent = function() return row end })
     for _, m in ipairs(g.members) do assert(ns.db.ignored[m.ignoreKey], "the X hides every version") end
   end
+  ns.db.rowIcons = false
   -- the tabbed card's tabs: a click opens one, a right-click opens its settings (issue #85)
   ns.db.cardTabs = true
   local realOpen, openedAt = ns.OpenSettings, "none"
@@ -7664,6 +7672,152 @@ do
   got.Restore()
   print("ISSUE 167 CONTROLLER PASSED")
 end
+
+-- ISSUE 214 (Paula, Jan 1, on the card at Stormwind: "the signals are perfect -- is there a better
+-- way to do it and possibly with only visual cues. everything should be intuitive"). With row
+-- icons on, a row's words become icons: the source (vendor, trainer, drop, quest) before who has
+-- it, a dungeon's icon, a drop's chance as a number (nothing when it isn't known), an eye for a new
+-- look, the skill color as a ring around the recipe's icon (gray dashed), our map pin for the
+-- waypoint, and hide (and an unstarred star) on hover. Nothing is lost: every row's tooltip has
+-- the words line exactly as the row reads with icons off, and the skill color in words. Off, the
+-- row reads as before. Setting rowIcons (Interface), on to start.
+do
+  local H = ROW167
+  local got = H.Fake()
+  local savedIcons, savedLook, savedW = ns.db.rowIcons, ns.db.lookNew, ns._CardFrame() and ns._CardFrame()._w
+  ns.db.lookNew = true
+  local c = ns._CardFrame()
+  local function Plain(s) return ((s or ""):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local function Tip(row)
+    local tt = FakeTooltip({})
+    row:GetScript("OnEnter")(row)
+    local text = tt.Text()
+    row:GetScript("OnLeave")(row)
+    tt.Restore()
+    return text
+  end
+  local function Colored(rank) return { rank = rank, req = 50, yellowAt = 100, grayAt = 140 } end
+  -- every kind of row ROW167 knows, and one for each word the issue names
+  local KINDS, ORDER = {}, {}
+  for _, k in ipairs(H.ORDER) do KINDS[k] = H.KINDS[k]; ORDER[#ORDER + 1] = k end
+  local function Add(key, f) KINDS[key] = f; ORDER[#ORDER + 1] = key end
+  Add("chance", function() return { H.R({ kind = "drop", itemID = 6391, who = "A Mob", cost = "5% drop", exactPrice = true }) } end)
+  Add("no chance", function() return { H.R({ kind = "drop", itemID = 6391, who = "A Mob", cost = "drop chance not known yet", exactPrice = true }) } end)
+  Add("dungeon", function() return { H.R({ kind = "drop", itemID = 6391, who = "Bazil Thredd", dungeon = "The Stockade", cost = "12% drop", exactPrice = true }) } end)
+  Add("zone drop", function() return { H.R({ kind = "drop", itemID = 6391, who = "A Far Mob", zoneDrop = true, yards = 550, cost = "3% drop", exactPrice = true }) } end)
+  Add("priced", function() return { H.R({ itemID = 2697, cost = "1g 20s", exactPrice = true }) } end)
+  Add("new look", function() return { H.R({ itemID = 2697, demoNewLook = true }) } end)
+  for _, color in ipairs({ { "orange", 80 }, { "yellow", 105 }, { "green", 125 }, { "gray", 150 } }) do
+    Add(color[1], function() return { H.R(Colored(color[2])) } end)
+  end
+  -- the words a row says with icons off that icons stand for
+  local WORDS = { " · vendor", " · trainer", " · mob", "quest: ", "in The Stockade", "drop chance not known yet", "% drop", "new look",
+    "buy from ", "costs ", "yards away", "skill-up" }
+  local ICON_OF = { vendor = "VendorGossipIcon", trainer = "TrainerGossipIcon", drop = "INV_Misc_Bone_HumanSkull_01", quest = "AvailableQuestIcon" }
+  local checked, nowFits = 0, 0
+  for _, width in ipairs({ 380, 720 }) do
+    c:SetWidth(width)
+    for _, key in ipairs(ORDER) do
+      ns.db.ignored, ns.db.pins = {}, {}
+      local where = key .. ", width " .. width
+      -- icons off: the row as before, words and all
+      ns.db.rowIcons = false
+      ns.db.opened = ns.db.opened or {}
+      ns.db.opened["zone:Cooking"] = true   -- ("Drops in this zone" starts folded, #68)
+      local row = H.Show(KINDS[key]())
+      assert(row, where .. ": a row on the card")
+      local e = row.errand
+      local wordsSub, wordsSkill, wordsCut = row.sub:GetText(), row.skill:GetText(), (row.sub:GetText() or ""):find("…", 1, true)
+      local words = ns._SubLine(e)
+      assert(wordsCut or wordsSub == words, where .. ", off: the row reads as before: " .. tostring(wordsSub))
+      assert(ns._RowRing(row) == nil, where .. ", off: no ring")
+      assert(row.hide:IsShown(), where .. ", off: hide shows without pointing at the row")
+      local key0, _, label = ns.SkillColor(e)
+      assert(not key0 or Plain(wordsSkill) == label, where .. ", off: the skill words show: " .. tostring(wordsSkill))
+      -- icons on
+      ns.db.rowIcons = true
+      ns.RefreshCardList()
+      row = ns._Rows()[1]
+      local sub = row.sub:GetText() or ""
+      for _, w in ipairs(WORDS) do
+        assert(not Plain(sub):find(w, 1, true) or Plain(words):find(w, 1, true) == nil,
+          where .. ": \"" .. w .. "\" is an icon now: " .. Plain(sub))
+      end
+      if e.kind ~= "mail" and not e.noBuy then
+        local src = e.sale and "vendor" or (e.kind == "trainer" and "trainer" or e.kind == "drop" and "drop" or e.kind == "quest" and "quest" or "vendor")
+        assert(sub:find(ICON_OF[src], 1, true), where .. ": the " .. src .. " icon before who has it: " .. sub)
+        if not e.sale and not sub:find("…", 1, true) then assert(Plain(sub):find(e.who, 1, true), where .. ": who has it: " .. Plain(sub)) end
+      end
+      if e.dungeon then assert(sub:find("Achievement_Dungeon", 1, true) and Plain(sub):find(e.dungeon, 1, true), where .. ": the dungeon's icon and name") end
+      if key == "chance" or key == "dungeon" then assert(Plain(sub):find("%d+%%"), where .. ": the chance as a number: " .. Plain(sub)) end
+      if key == "no chance" then assert(not Plain(sub):find("%", 1, true), where .. ": no chance known: nothing said: " .. Plain(sub)) end
+      if key == "zone drop" then assert(Plain(sub):find("550 yd", 1, true), where .. ": the distance in yards: " .. Plain(sub)) end
+      if key == "priced" then assert(Plain(sub):find("1g 20s", 1, true), where .. ": the price: " .. Plain(sub)) end
+      if key == "new look" then assert(sub:find("INV_Misc_Eye_01", 1, true), where .. ": the eye for a new look: " .. sub) end
+      -- the skill color: a ring in its color, gray dashed, and no words on the row
+      local ring, dashed = ns._RowRing(row)
+      assert(ring == key0, where .. ": the ring is " .. tostring(key0) .. ": " .. tostring(ring))
+      assert((dashed and true or false) == (key0 == "gray"), where .. ": only gray is dashed")
+      assert(Plain(row.skill:GetText()) == "", where .. ": the skill words moved to the ring and the tooltip")
+      -- nothing lost: the words line and the skill color in words, in the tooltip
+      local tip = Plain(Tip(row))
+      assert(tip:find(Plain(words), 1, true), where .. ": the tooltip has the words:\n" .. Plain(words) .. "\n---\n" .. tip)
+      if key0 then assert(tip:find(label .. " (" .. key0 .. ")", 1, true), where .. ": the skill color in words: " .. tip) end
+      -- hide on hover (and in the row menu); an unstarred star too; a starred one always shows
+      row = ns._Rows()[1]
+      assert(not row.hide:IsShown() and not row.pin:IsShown(), where .. ": hide and the star wait for the pointer")
+      local tt = FakeTooltip({})
+      row:GetScript("OnEnter")(row)
+      assert(row.hide:IsShown() and row.pin:IsShown(), where .. ": pointing at the row shows hide and the star")
+      row:GetScript("OnLeave")(row)
+      tt.Restore()
+      assert(not row.hide:IsShown(), where .. ": leaving the row hides them again")
+      assert(H.Open(row), where .. ": the row menu opens")
+      local hasHide = false
+      for _, k in ipairs(H.Keys()) do if k == "Hide" then hasHide = true end end
+      assert(hasHide, where .. ": the row menu has Hide")
+      ns.RowMenu.Close()
+      row.pin:GetScript("OnClick")({ GetParent = function() return row end })
+      row = ns._Rows()[1]
+      assert(row.pin:IsShown(), where .. ": a starred row shows its star")
+      -- it fits, and icons never cut a line the words didn't
+      local fit = FontMeasure.CardProblems(c)
+      assert(#fit == 0, where .. ": every line fits:\n" .. table.concat(fit, "\n"))
+      -- (a line the words already ran past may still be cut: the tooltip has all of it)
+      local cut = (row.sub:GetText() or ""):find("…", 1, true)
+      assert(not cut or wordsCut, where .. ": icons never cut a line the words didn't: " .. tostring(row.sub:GetText()))
+      if not wordsCut then nowFits = nowFits + 1 end
+      checked = checked + 1
+    end
+  end
+  -- the heading's bar: there with icons on, restyled, saying the same count
+  ns.db.rowIcons = false
+  H.Show({ H.R({ itemID = 2697, demoCollection = { 31, 118 } }) })
+  local before = ns._HeadCounts()[1]
+  ns.db.rowIcons = true
+  ns.RefreshCardList()
+  local after = ns._HeadCounts()[1]
+  assert(before.bar and not before.styled and before.count == "31 of 118", "off: today's bar and count")
+  assert(after.bar and after.styled and after.count == before.count, "on: the bar, restyled, with the same count: " .. tostring(after.count))
+  -- the setting: one checkbox under Interface, saving rowIcons, on to start, short words Row icons
+  local where
+  for _, sec in ipairs(ns.SETTINGS_SECTIONS) do for _, k in ipairs(sec.controls) do if k == "rowIcons" then where = sec.key end end end
+  assert(where == "look", "Row icons live under Interface")
+  local cf = assert(io.open((ROOT ~= "" and ROOT or ".") .. "/Core.lua"))
+  assert(cf:read("*a"):find("\n    rowIcons = true,", 1, true), "Row icons are on to start")
+  cf:close()
+  local short
+  for _, d in ipairs(ns.SettingsLayout.SHORT) do if d[1] == "rowIcons" then short = d[2] end end
+  assert(short == "Row icons", "its switch says Row icons: " .. tostring(short))
+  -- shared with the Overview (#212): the bar and the ring are ns functions
+  assert(type(ns.ProgressBar) == "function" and type(ns.SkillRing) == "function", "the bar and the ring are shared")
+  ns.db.rowIcons, ns.db.lookNew = savedIcons, savedLook
+  ns.db.opened["zone:Cooking"] = nil
+  if savedW then c:SetWidth(savedW) end
+  got.Restore()
+  print("ISSUE 214 ROW ICONS PASSED: " .. checked .. " rows, words and icons")
+end
+if os.getenv("OMT_STOP214") then print("STOPPED AFTER 214 (local only)") os.exit(0) end -- TEMP
 
 -- ISSUE 205 (CookieCurse on CurseForge, Dec 31: "put a space or two of padding for the items in
 -- the right-click drop-down. They're right up against the left border"). Every item in the row
