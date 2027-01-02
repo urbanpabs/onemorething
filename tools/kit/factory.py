@@ -1113,7 +1113,8 @@ def night_shift(data: dict, a: dict, now: datetime | None = None) -> dict:
         "needs": needs, "markers": markers, "events": events, "count": count, "hypotheses": hyp,
         "stages": [{"key": k, "name": n, "pattern": pat, "tip": tip, "count": count[k]} for k, n, pat, tip in STAGES],
         "not_used": [{"name": n, "why": w} for n, w in NOT_USED],
-        "repo": repo, "needs_labels": sorted(need),
+        "repo": repo, "needs_labels": sorted(need), "ignore_labels": sorted(ignore | {"hold", "idea"}),
+        "claim_text": s.get("claim_text", "Building this now"),
     }
 
 
@@ -1176,7 +1177,9 @@ def flow_stats(data: dict, a: dict, now: datetime | None = None) -> dict:
     review = [float(o["minutes"]) / 60 for o in log
               if o.get("kind") == "step" and o.get("step") == "review" and isinstance(o.get("minutes"), (int, float))]
     open_issues = [i for i in issues.values() if i["state"] == "open"]
-    waiting_you = [i for i in open_issues if labels(i) & need]
+    # waiting on you: issues and pull requests alike (OMT PR #211 carried needs-paula and the box said "none")
+    open_pulls = [p for p in data["pulls"] if p.get("state", "open") == "open" and not p.get("merged_at") and not p.get("closed_at")]
+    waiting_you = [i for i in open_issues if labels(i) & need] + [p for p in open_pulls if labels(p) & need]
     you_age = [_hours(_t(i["created_at"]), now) for i in waiting_you]
     last = releases[-1] if releases else None
     at_gate = [p for p in pulls if p.get("merged_at") and (not last or _t(p["merged_at"]) > last)]
@@ -1186,10 +1189,10 @@ def flow_stats(data: dict, a: dict, now: datetime | None = None) -> dict:
         return _med(xs)
 
     steps = {
-        "route": {"wait": med(pickup), "wip": len(open_issues) - len(waiting_you), "what": "waiting to be picked up"},
+        "route": {"wait": med(pickup), "wip": len([i for i in open_issues if not labels(i) & need]), "what": "waiting to be picked up"},
         "build": {"wait": med(build), "wip": len(building), "what": "building and testing"},
         "review": {"wait": med(review), "wip": 0, "what": "checked before merge"},
-        "gate": {"wait": med(gate), "wip": len(at_gate), "what": "waiting for ship it"},
+        "gate": {"wait": med(gate), "wip": len(at_gate), "what": "merged, unreleased"},
         "release": {"wait": med(release), "wip": 0, "what": "publishing"},
         "you": {"wait": med(you_age), "wip": len(waiting_you), "what": "waiting on you"},
     }
@@ -1430,6 +1433,7 @@ def _flow_section(n: dict, f: dict | None = None, catalog: dict | None = None, d
         out.append(f'<p style="margin:0;background:#3a2220;border:2px solid #e07a6a;padding:10px 14px;color:#f4d6cf">'
                    f'<strong>Bottleneck: {e(name)}.</strong> Work waits there longest, median {e(f["bottleneck_wait"])}. '
                    f'The whole loop can only go as fast as this step.{e(why)}</p>')
+    out.append(_now_strip(n))
     out.append(f'<div class="scroll"><svg viewBox="0 0 {W} {H}" role="img" aria-label="The factory as a closed loop, from idea to players and back" style="width:100%;min-width:900px;height:auto;display:block">'
                '<defs><marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse">'
                '<path d="M0 0L10 5L0 10z" fill="#8a857c"/></marker></defs>')
@@ -1542,6 +1546,8 @@ def _flow_section(n: dict, f: dict | None = None, catalog: dict | None = None, d
             out.append(f'<text x="{xx + 12}" y="{y + 70}" fill="#b9b3a8" font-size="12">{e(line)}</text>')
         if k == worst:
             out.append(f'<text x="{xx + w - 10}" y="{y + 24}" fill="#f4a291" font-size="10" font-weight="700" text-anchor="end">BOTTLENECK</text>')
+        if k in LIVE_BOXES:   # "3 now", filled in by the live script; empty without it
+            out.append(f'<text class="now-n" data-now="{k}" x="{xx + w - 10}" y="{y + 24}" fill="#7fb7ff" font-size="12" font-weight="700" text-anchor="end"></text>')
         out.append("</g>")
     order = ["idea", "route", "build", "test", "review", "gate", "release", "stores", "players", "you", "memory"]
     cat = json.dumps({"order": order, "nodes": catalog or {}, "governance": gov or []}).replace("</", "<\\/")
@@ -1556,6 +1562,119 @@ def _flow_section(n: dict, f: dict | None = None, catalog: dict | None = None, d
                '<script>if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)'
                '{document.querySelectorAll(".flow-dot").forEach(function(d){d.remove();});}</script></section>')
     return "".join(out)
+
+
+LIVE_BOXES = ("route", "build", "test", "review", "you")
+LIVE_STAGES = [("build", "Building"), ("test", "Testing"), ("review", "In review"), ("you", "Waiting on you"), ("route", "Queue")]
+
+
+def _now_strip(n: dict) -> str:
+    """The live layer (kit #21): what is being worked on now, what is queued, what waits on you.
+
+    Filled in by LIVE_JS from the repo's public GitHub API, every minute while the page is open.
+    Without the script it says so, and the boxes below keep the numbers from when the page was built."""
+    e = html.escape
+    cols = "".join(f'<div class="now-col" data-col="{k}"><span class="k">{e(name)} <b class="now-c">0</b></span>'
+                   f'<div class="now-items"></div></div>' for k, name in LIVE_STAGES)
+    cfg = json.dumps({"repo": n.get("repo", ""), "need": n.get("needs_labels", []), "ignore": n.get("ignore_labels", []),
+                      "claim": n.get("claim_text", "Building this now"), "stale_h": 2}).replace("</", "<\\/")
+    return ('<div class="now" id="now" aria-labelledby="now-h"><div class="now-top"><h3 id="now-h">Now</h3>'
+            '<span class="muted" id="now-as" aria-live="polite">Live view needs the page script; the numbers below are from when the page was built.</span></div>'
+            f'<div class="now-grid">{cols}</div><div class="now-jobs" id="now-jobs"></div>'
+            f'<script type="application/json" id="now-cfg">{cfg}</script></div>')
+
+
+LIVE_CSS = """
+.now{background:#202124;border:2px solid #3a3b3f;padding:10px 14px;margin:0 0 10px}
+.now-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.now-top h3{margin:0;font-size:20px}
+.now-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:8px}
+.now-col .k{font-size:13px;font-weight:700;color:#b9b3a8;text-transform:uppercase;letter-spacing:.5px}.now-col .k b{color:#7fb7ff}
+.now-col[data-col=you] .k b{color:#f5a742}
+.now-items{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.now-chip{display:flex;gap:6px;align-items:center;background:#2b2c30;border:1px solid #44464b;padding:4px 8px;text-decoration:none;color:#e8e4dc;font-size:13px}
+.now-chip .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.now-chip .age{color:#b9b3a8;flex:none}
+.now-chip.stale{border-color:#f5c27a}.now-chip.stale .age{color:#f5c27a}
+.now-dot{width:8px;height:8px;border-radius:50%;background:#7fb7ff;flex:none}.now-chip.run .now-dot{animation:nowp 1.2s ease-in-out infinite}
+.now-col[data-col=you] .now-dot{background:#f5a742}.now-col[data-col=route] .now-dot{background:#5e5e5e}
+.now-jobs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:#b9b3a8}
+@keyframes nowp{50%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){.now-chip.run .now-dot{animation:none}}
+"""
+
+# One function decides every item's live state, so the page and the test agree (tests run it with node).
+LIVE_STATE_JS = r"""function liveState(issues, pulls, comments, runs, cfg, now){
+  var need=cfg.need.map(function(x){return x.toLowerCase();}), ignore=cfg.ignore.map(function(x){return x.toLowerCase();});
+  function ls(i){return (i.labels||[]).map(function(l){return (l.name||'').toLowerCase();});}
+  function has(i,set){return ls(i).some(function(l){return set.indexOf(l)>=0;});}
+  function hours(t){return (now-Date.parse(t))/3600000;}
+  function refs(p){var out=[], t=(p.title||'').match(/#(\d+)/g)||[];
+    t.forEach(function(x){out.push(+x.slice(1));});
+    if(!out.length){((p.body||'').match(/(?:fix(?:es)?|closes?|feature)\s+#(\d+)/ig)||[]).forEach(function(x){out.push(+x.replace(/\D+/g,''));});}
+    return out;}
+  var open={}, claimed={}, inPr={}, items=[], jobs=[];
+  issues.forEach(function(i){if(!i.pull_request) open[i.number]=i;});
+  comments.forEach(function(c){if((c.body||'').indexOf(cfg.claim)<0) return;
+    var m=(c.issue_url||'').match(/\/issues\/(\d+)$/); if(!m) return; var k=+m[1];
+    if(!claimed[k]||claimed[k]<c.created_at) claimed[k]=c.created_at;});
+  var busy={};
+  runs.forEach(function(r){if(r.status!=='in_progress'&&r.status!=='queued') return;
+    if(r.head_branch) busy[r.head_branch]=r; });
+  pulls.forEach(function(p){if(p.state&&p.state!=='open') return;
+    var rs=refs(p); rs.forEach(function(x){inPr[x]=1;});
+    var br=(p.head||{}).ref, run=br&&busy[br], stage=has(p,need)?'you':(run?'test':'review');
+    if(run) run.__pr=1;
+    items.push({stage:stage,n:p.number,ref:rs[0]||null,title:p.title,url:p.html_url,since:stage==='test'?run.created_at:(p.updated_at||p.created_at),run:!!run});});
+  Object.keys(open).forEach(function(k){var i=open[k];
+    if(has(i,ignore)||inPr[i.number]) return;
+    if(has(i,need)){items.push({stage:'you',n:i.number,title:i.title,url:i.html_url,since:i.updated_at||i.created_at}); return;}
+    var c=claimed[i.number];
+    if(c&&hours(c)<24){items.push({stage:'build',n:i.number,title:i.title,url:i.html_url,since:c,run:true,stale:hours(c)>cfg.stale_h}); return;}
+    items.push({stage:'route',n:i.number,title:i.title,url:i.html_url,since:i.created_at});});
+  runs.forEach(function(r){if((r.status==='in_progress'||r.status==='queued')&&!r.__pr) jobs.push({name:r.name,status:r.status,since:r.run_started_at||r.created_at,url:r.html_url});});
+  items.forEach(function(x){x.age_h=hours(x.since);});
+  items.sort(function(a,b){return a.stage==='route'&&b.stage==='route'?Date.parse(a.since)-Date.parse(b.since):b.age_h-a.age_h;});
+  return {items:items, jobs:jobs};
+}"""
+
+LIVE_JS = "<script>" + LIVE_STATE_JS + r"""
+(function(){
+  var el=document.getElementById('now-cfg'); if(!el||!window.fetch) return;
+  var cfg=JSON.parse(el.textContent); if(!cfg.repo) return;
+  var api='https://api.github.com/repos/'+cfg.repo, as=document.getElementById('now-as'), wait=60000, timer=null;
+  function age(h){return h<1?Math.max(1,Math.round(h*60))+' min':(h<48?(Math.round(h*10)/10)+' h':Math.round(h/24)+' d');}
+  function txt(t){var s=document.createElement('span'); s.textContent=t; return s;}
+  function chip(x){var a=document.createElement('a'); a.className='now-chip'+(x.run?' run':'')+(x.stale?' stale':''); a.href=x.url;
+    a.title=(x.stale?'Claimed '+age(x.age_h)+' ago, longer than usual. ':'')+x.title;
+    var d=document.createElement('span'); d.className='now-dot'; a.appendChild(d);
+    var t=txt('#'+x.n+(x.ref&&x.ref!==x.n?' (#'+x.ref+')':'')+' '+x.title); t.className='t'; a.appendChild(t);
+    var g=txt(age(x.age_h)); g.className='age'; a.appendChild(g); return a;}
+  function draw(st){
+    document.querySelectorAll('.now-col').forEach(function(col){var k=col.getAttribute('data-col'), box=col.querySelector('.now-items');
+      var mine=st.items.filter(function(x){return x.stage===k;}); col.querySelector('.now-c').textContent=String(mine.length);
+      box.textContent=''; mine.slice(0,k==='route'?5:8).forEach(function(x){box.appendChild(chip(x));});
+      if(mine.length>(k==='route'?5:8)) box.appendChild(txt('and '+(mine.length-(k==='route'?5:8))+' more'));
+      if(!mine.length) box.appendChild(txt(k==='you'?'nothing waits on you':'none'));});
+    document.querySelectorAll('.now-n').forEach(function(t){var k=t.getAttribute('data-now'), c=st.items.filter(function(x){return x.stage===k;}).length;
+      t.textContent=c?(c+(k==='route'?' queued':k==='you'?' waiting':' now')):'';});
+    var j=document.getElementById('now-jobs'); j.textContent='';
+    st.jobs.forEach(function(x){var a=document.createElement('a'); a.href=x.url; a.className='now-chip run';
+      var d=document.createElement('span'); d.className='now-dot'; a.appendChild(d); a.appendChild(txt(x.name+' '+(x.status==='queued'?'queued':'running')+' · '+age((Date.now()-Date.parse(x.since))/3600000))); j.appendChild(a);});
+  }
+  function get(u){return fetch(api+u,{cache:'no-cache',headers:{'Accept':'application/vnd.github+json'}}).then(function(r){if(!r.ok) throw r.status; return r.json();});}
+  function tick(){
+    if(document.hidden){timer=setTimeout(tick,wait); return;}
+    var since=new Date(Date.now()-2*86400000).toISOString();
+    Promise.all([get('/issues?state=open&per_page=100'),get('/pulls?state=open&per_page=50'),
+                 get('/issues/comments?sort=created&direction=desc&per_page=100&since='+since),get('/actions/runs?per_page=30')]).then(function(j){
+      draw(liveState(j[0],j[1],j[2],j[3].workflow_runs||[],cfg,Date.now()));
+      as.textContent='Live: as of '+new Date().toLocaleTimeString()+', every minute'; wait=60000;
+    }).catch(function(code){
+      wait=300000; as.textContent=(code===403||code===429?'GitHub asked us to slow down. ':'Could not reach GitHub. ')+'Showing the last view; trying again in 5 min.';
+    }).then(function(){timer=setTimeout(tick,wait);});
+  }
+  tick();
+})();
+</script>"""
 
 
 KIOSK_CSS = """
@@ -1762,7 +1881,7 @@ def build(folder: str | Path, out_dir: str | Path, repo_dir: str | Path | None =
     gov = governance(data)
     d = dict(d, governance=gov)
     index = (index[:nav_end + 6] + _flow_section(n, fl, cat, data.get("downloads"), gov) + _night_section(n) + index[nav_end + 6:]).replace(
-        "</style>", NIGHT_CSS + KIOSK_CSS + "</style>", 1).replace("</body>", NIGHT_JS + KIOSK_JS + "</body>", 1)
+        "</style>", NIGHT_CSS + KIOSK_CSS + LIVE_CSS + "</style>", 1).replace("</body>", NIGHT_JS + KIOSK_JS + LIVE_JS + "</body>", 1)
     (out / "index.html").write_text(index, encoding="utf-8")
     d = dict(d, night=n)
     (out / "engine.html").write_text(render_engine(a, d), encoding="utf-8")
