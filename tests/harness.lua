@@ -9678,6 +9678,22 @@ do
   end
 
   assert(O.Open() == true, "ISSUE 212: opens")
+  do   -- every waypoint pin on the right lines up: the next step's and each row's (Paula, Jan 1: "the map icon is not aligned")
+    local f = O._Frame()
+    if f.next and f.next:IsShown() then
+      local np, nw = f.next.pin._points[1], f.next:GetWidth()
+      for _, r in ipairs(O._StepRows()) do
+        if r:IsShown() then
+          local rp = r.way._points[1]   -- { point, x, y }: both hang off their own frame's right edge
+          local ok = rp[1] == np[1] and rp[2] == np[2] and r:GetWidth() == nw and r.way:GetWidth() == f.next.pin:GetWidth()
+          if not ok then
+            error(string.format("ISSUE 212: a row's pin (%s %s, %d wide, row %d) doesn't line up with the next step's (%s %s, %d wide, button %d)",
+              tostring(rp[1]), tostring(rp[2]), r.way:GetWidth(), r:GetWidth(), tostring(np[1]), tostring(np[2]), f.next.pin:GetWidth(), nw))
+          end
+        end
+      end
+    end
+  end
   local f = O._Frame()
   -- 1. the header: who, and how many professions are capped, with its bar
   assert(f.title:GetText() == "Aeriis · 1 of 3 professions capped", "ISSUE 212: the header counts capped professions: " .. f.title:GetText())
