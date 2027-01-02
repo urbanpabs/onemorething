@@ -8692,7 +8692,8 @@ else
   end
   local kept = {}
   for i, k in ipairs(KEEP) do kept[i] = k[1][k[2]] end
-  -- and a look at every field of the tables it works in, to say by name anything KEEP missed (#230)
+  -- and a look at every field of the tables it works in, to say by name anything KEEP missed (#230).
+  -- (Shallow: it sees a field replaced, not a kept table changed inside; KEEP's tables are replaced.)
   local WATCH = { { "ns", ns }, { "ns.me", ns.me }, { "db", db }, { "_G", _G } }
   local before = {}
   for i, t in ipairs(WATCH) do before[i] = {}; for k, v in pairs(t[2]) do before[i][k] = v end end
@@ -9145,6 +9146,7 @@ else
   for _, k in ipairs({ "other faction", "rank book", "known", "holiday", "quest done", "master trainer", "soon window", "low window", "level" }) do
     assert((reasons[k] or 0) > 0, "ISSUE 221: no recipe was hidden as \"" .. k .. "\". To pass: the sweep must try that case (see its Case calls) on a source the data gives one")
   end
+  if sureLevels == 0 then print("ISSUE 230: the \"level\" cases are excused from hiding: no recipe in the sweep has a level the data is sure of (the window open proves the level filter)") end
   for _, family in ipairs(Sorted(CASE_KIND)) do
     assert((tried[family] or 0) > 0, "ISSUE 230: the sweep never tried the case \"" .. family .. "\". To pass: call Case for it, or take it out of CASE_KIND")
     assert((hidBy[family] or 0) > 0 or (family == "level" and sureLevels == 0), string.format("ISSUE 230: the case \"%s\" ran %d times and hid nothing as \"%s\". To pass: find why its setup no longer reaches that reason (a case that hides nothing can't catch a filter that stopped working)",
