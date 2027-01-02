@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **One vendor gem:** The gem for recipes only one vendor sells now counts vendors who serve both sides. (thanks, the recipe sweep)
+
 ## v0.10.37
 
 - **Your overview** [icon: Interface\Icons\INV_Misc_Map02]: Click the minimap button to see every profession's progress, and where to learn what's next. (thanks, Paula)
