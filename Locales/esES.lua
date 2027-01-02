@@ -314,4 +314,6 @@ ns.Locale.Register("esES", {
     ["Overview: next step first"] = "Resumen: primero el siguiente paso",
     ["Overview: next steps"] = "Resumen: pasos",
     ["The overview (click the minimap button) leads each profession with its next step, one click for a waypoint, then what gives skill now, what opens soon, and the gray ones to collect. Off, it lists the recipes you don't know by skill."] = "El resumen (haz clic en el botón del minimapa) muestra primero el siguiente paso de cada profesión, con un clic para un punto de ruta, luego lo que da habilidad ahora, lo que llega pronto y los grises para coleccionar. Apagado, lista las recetas que no conoces por habilidad.",
+    ["skill-up after your next rank"] = "sube habilidad tras tu siguiente rango",
+    ["Click to fold"] = "Haz clic para plegar",
 })

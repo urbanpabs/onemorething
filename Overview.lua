@@ -103,7 +103,8 @@ function O.Recipes(char, prof)
             or (SOURCE_RANK[cur.source] == SOURCE_RANK[source] and (cur.city or not city))) then return end
         best[key] = { name = name, skill = skill, source = source, who = who, mapID = mapID, x = x, y = y,
                       recipe = name, extra = extra, city = city, yellowAt = yellowAt, grayAt = grayAt,
-                      icon = icon, itemID = itemID }
+                      icon = icon, itemID = itemID, prof = prof,
+                      spellID = source == "trainer" and ids[1] or nil, learnID = ids[source == "trainer" and 2 or 1] }
     end
     -- trainers: the recipe spells they teach
     local teaches = {}
@@ -193,7 +194,7 @@ function O.RankUp(char, prof)
     local S = ns.SEED
     local p = char and char.profs and char.profs[prof]
     if not (S and p and p.max and p.max > 0 and p.max < 300) then return nil end
-    local want, faction = p.max + 75, char.faction
+    local want, faction, rank = p.max + 75, char.faction, tonumber(p.rank) or 0
     local best, bestScore
     local function Offer(spots, make)
         for _, spot in ipairs(type(spots) == "table" and spots or {}) do
@@ -237,7 +238,7 @@ function O.RankUp(char, prof)
         best.cap = want
         local level = tonumber(char.level)
         best.needsLevel = best.level and level and best.level > level and best.level or nil
-        best.ready = p.rank >= (best.needSkill or 0) and not best.needsLevel
+        best.ready = rank >= (best.needSkill or 0) and not best.needsLevel
     end
     return best
 end
@@ -245,7 +246,7 @@ end
 -- The sections, in Paula's order: next step, gives skill now, coming soon, later, collect (gray)
 function O.Sections(char, prof)
     local p = char and char.profs and char.profs[prof]
-    local rank = p and p.rank or 0
+    local rank = p and tonumber(p.rank) or 0
     local now, soon, later, collect = {}, {}, {}, {}
     for _, r in ipairs(O.Recipes(char, prof)) do
         -- a rank's book (the Expert Cookbook) is the next step, not a recipe to list
@@ -264,10 +265,21 @@ function O.Sections(char, prof)
         if a.skill ~= b.skill then return a.skill > b.skill end
         return a.name < b.name
     end)
+    -- at the cap nothing gives skill until the next rank (review of #216): those recipes wait at the
+    -- top of Coming soon, saying so; at the last cap (or with no rank to learn) they're to collect
+    local up = p and O.RankUp(char, prof)
+    local capped = p and (p.max or 0) > 0 and rank >= p.max
+    if capped then
+        local wait = {}
+        for _, r in ipairs(now) do
+            if up then r.afterRank = true; wait[#wait + 1] = r else collect[#collect + 1] = r end
+        end
+        for _, r in ipairs(soon) do wait[#wait + 1] = r end
+        soon, now = wait, {}
+    end
     -- the next step: raise the cap when it's time (at the cap, or once you have the skill it asks),
     -- else the recipe that gives the most skill, else the first that opens soon
     local step
-    local up = p and O.RankUp(char, prof)
     -- (a gathering profession is about its skill: its next rank is the step, with the skill it asks)
     if up and (up.ready or O.SKILL_ONLY[prof] or rank >= (p.max or 0) - ns.CAP_SOON or rank >= (up.needSkill or 0)) then
         step = up
@@ -278,10 +290,12 @@ function O.Sections(char, prof)
     elseif up then
         step = up      -- (a gathering profession: its next rank is its only step, with the skill it asks)
     end
+    -- a gathering profession is about its skill: its recipes stay reachable, folded (review of #216)
+    local gather = O.SKILL_ONLY[prof] or nil
     return {
         step = step,
-        { key = "now", title = T("Gives skill now"), rows = now },
-        { key = "soon", title = T("Coming soon"), rows = soon },
+        { key = "now", title = T("Gives skill now"), rows = now, folded = gather },
+        { key = "soon", title = T("Coming soon"), rows = soon, folded = gather },
         { key = "later", title = T("Later"), rows = later, folded = true },
         { key = "collect", title = T("Collect"), rows = collect, folded = true },
     }
@@ -494,7 +508,7 @@ local stiles, srows, sheads = {}, {}, {}
 local STILE_H, STILE_GAP = 44, 6
 local SROW_H, SHEAD_H, STEP_H = 30, 24, 46
 local PIN = ns.ICON or "Interface\\AddOns\\OneMoreThing\\Media\\Icon"
-local SOURCE_ICON = { trainer = "Interface\\Icons\\INV_Misc_Book_09", vendor = "Interface\\Icons\\INV_Misc_Coin_01",
+local SOURCE_ICON = { trainer = "Interface\\Icons\\INV_Misc_Head_Human_01", vendor = "Interface\\Icons\\INV_Misc_Coin_01",
                       quest = "Interface\\Icons\\INV_Misc_Note_01", drop = "Interface\\Icons\\INV_Misc_Bag_10",
                       book = "Interface\\Icons\\INV_Misc_Book_11" }
 O.SOURCE_ICON = SOURCE_ICON
@@ -533,8 +547,9 @@ local function Untip() if GameTooltip then GameTooltip:Hide() end end
 -- A row's words for its tooltip: what it is, what it needs, its skill color, who has it and where
 local function RowTip(r, rank)
     local tip = { r.name, string.format(T("needs %d"), r.skill) }
-    local c = r.skill <= (rank or 0) and O.Color(r, rank) or nil
+    local c = r.skill <= (rank or 0) and not r.afterRank and O.Color(r, rank) or nil
     if c then tip[#tip + 1] = T(COLOR_WORDS[c]) end
+    if r.afterRank then tip[#tip + 1] = T("skill-up after your next rank") end
     local parts = {}
     if r.who then parts[#parts + 1] = r.who end
     parts[#parts + 1] = T(SOURCE_WORDS[r.source])
@@ -543,6 +558,19 @@ local function RowTip(r, rank)
     tip[#tip + 1] = table.concat(parts, " · ")
     if r.mapID then tip[#tip + 1] = T("Click the pin for a waypoint.") end
     return tip
+end
+
+-- A row's icon: what the recipe makes, once the game has that item's icon (review of #216), else
+-- the recipe item's own, else where it comes from
+function O.RowIcon(r)
+    local S = ns.SEED
+    local product
+    for _, id in ipairs({ r.spellID or false, r.learnID or false }) do
+        local mk = id and S and ((S.makes and S.makes[id]) or (S.crafts and S.crafts[id]))
+        product = product or (type(mk) == "table" and mk[1]) or (type(mk) == "number" and mk) or nil
+    end
+    local icon = product and ns.ItemIcon and ns.ItemIcon(product)
+    return icon or r.icon or SOURCE_ICON[r.source]
 end
 
 local function PinButton(parent)
@@ -633,9 +661,11 @@ local function StepHead(i)
     h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     h.text:SetPoint("LEFT", 0, 0)
     h.text:SetJustifyH("LEFT")
-    h.fold = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    h.fold = h:CreateTexture(nil, "ARTWORK")      -- the game's plus and minus buttons
+    h.fold:SetSize(14, 14)
     h.fold:SetPoint("RIGHT", -4, 0)
-    h.fold:SetJustifyH("RIGHT")
+    h:SetScript("OnEnter", Tip)
+    h:SetScript("OnLeave", Untip)
     h:SetScript("OnClick", function(self)
         current.folded = current.folded or {}
         current.folded[self.key] = not self.isFolded
@@ -683,7 +713,7 @@ local function StepParts(step, rank)
         local r = step.row
         local tip = RowTip(r, rank)
         tip[1] = string.format(T("Next: %s"), r.name)
-        return { icon = r.icon or SOURCE_ICON[r.source], name = r.name, row = r, tip = tip,
+        return { icon = O.RowIcon(r), name = r.name, row = r, tip = tip,
                  where = table.concat({ tostring(r.skill), r.who or T(SOURCE_WORDS[r.source]), ZoneName(r.mapID) }, " · "),
                  color = O.Color(r, rank) }
     end
@@ -706,6 +736,7 @@ local function NewLayout(pick, sum)
     local char = pick.char
     local capped, n = O.Capped(char)
     frame.title:SetText(string.format(T("%s · %d of %d professions capped"), char.name or "?", capped, n))
+    frame.sub:SetText("")      -- the labeled header only (review of #216)
     frame.barBack:Hide(); frame.barFill:Hide()
     if not frame.stepBack then      -- the header's bar, in the card's style like the tiles'
         frame.stepBack, frame.stepFill = SkillBar(frame, WIDTH - 340, 6)
@@ -726,7 +757,7 @@ local function NewLayout(pick, sum)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 14, -96 - (i - 1) * (STILE_H + STILE_GAP))
         b.here, b.prof = t.here, t.name
-        b.step:Hide()
+        b.step:Hide(); b.stepIcon = nil
         if t.here then
             b.icon:SetTexture(ns.ICON)
             b.name:SetText(T("What's here"))
@@ -753,6 +784,7 @@ local function NewLayout(pick, sum)
                 end
             end
             if parts then
+                b.stepIcon = parts.icon
                 b.step:SetTexture(parts.icon)
                 b.step:Show()
                 b.tip[#b.tip + 1] = parts.tip[1]
@@ -827,7 +859,9 @@ local function NewLayout(pick, sum)
             h.text:SetText(string.format("%s  (%d)", l.head.title, #l.head.rows))
             local c = l.head.key == "collect" and MARK.gray or (l.head.key == "now" and MARK.green) or { 1, 0.82, 0 }
             h.text:SetTextColor(c[1], c[2], c[3])
-            h.fold:SetText(l.folded and "+" or "-")
+            h.foldIcon = l.folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up"
+            h.fold:SetTexture(h.foldIcon)
+            h.tip = { l.folded and T("Click to open") or T("Click to fold") }
             h:Show()
         else
             ri = ri + 1
@@ -837,10 +871,11 @@ local function NewLayout(pick, sum)
             r:SetPoint("TOPLEFT", 12, y)
             r.top = y
             -- (the color once you can learn it: a recipe that opens later has none yet)
-            local c = row.skill <= rank and O.Color(row, rank) or nil
+            local c = row.skill <= rank and not row.afterRank and O.Color(row, rank) or nil
             local m = c and MARK[c]
             if m then r.mark:SetColorTexture(m[1], m[2], m[3], 1); r.mark:Show() else r.mark:Hide() end
-            r.icon:SetTexture(row.icon or SOURCE_ICON[row.source]); r.icon:Show()
+            r.iconPath = O.RowIcon(row)
+            r.icon:SetTexture(r.iconPath); r.icon:Show()
             r.name:SetText(row.name)
             r.src:SetTexture(SOURCE_ICON[row.source]); r.src:Show()
             local where = { tostring(row.skill) }

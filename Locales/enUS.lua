@@ -314,4 +314,6 @@ ns.Locale.Register("enUS", {
     ["Overview: next step first"] = true,
     ["Overview: next steps"] = true,
     ["The overview (click the minimap button) leads each profession with its next step, one click for a waypoint, then what gives skill now, what opens soon, and the gray ones to collect. Off, it lists the recipes you don't know by skill."] = true,
+    ["skill-up after your next rank"] = true,
+    ["Click to fold"] = true,
 })

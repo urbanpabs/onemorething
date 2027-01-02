@@ -9177,7 +9177,7 @@ do
   -- 3. every icon the addon's code names is known (the class: a guessed path anywhere)
   local missing = {}
   for _, file in ipairs({ "Card.lua", "Core.lua", "Options.lua", "Welcome.lua", "WhatsNew.lua", "Looks.lua", "Collections.lua",
-      "Calm.lua", "Gamepad.lua", "Report.lua" }) do
+      "Calm.lua", "Gamepad.lua", "Report.lua", "Overview.lua" }) do   -- (Overview.lua joined in the review of #216)
     local f = io.open(ROOT .. file)
     if f then
       local text = f:read("*a"); f:close()
@@ -9712,41 +9712,35 @@ do
   sent = nil
   local vis = Visible(f)
   assert(vis[1].kind == "next", "ISSUE 212: the next step comes first")
-  -- the sections in Paula's order; gray recipes are never drawn as giving skill, Collect starts folded
-  local order, rowsUnder, section = {}, {}, nil
-  for _, l in ipairs(vis) do
-    if l.kind == "head" then order[#order + 1] = l.key; section = l.key; rowsUnder[section] = 0
-    elseif l.kind == "row" and section then rowsUnder[section] = rowsUnder[section] + 1 end
-  end
+  -- the header is the labeled line only (review of #216: "0 of 405 recipes known" stayed under it)
+  assert((f.sub:GetText() or "") == "", "ISSUE 212: the header is its labeled line only: " .. tostring(f.sub:GetText()))
+  -- at the cap nothing gives skill until the next rank (review of #216): no "Gives skill now";
+  -- those recipes wait under Coming soon, saying so, with no color mark
   local secs = O.Sections(me, "Cooking")
   assert(#secs[4].rows > 0, "ISSUE 212: Cooking at 150 has gray recipes to collect")
-  for _, r in ipairs(secs[1].rows) do
-    assert(O.Color(r, 150) ~= "gray", "ISSUE 212: a gray recipe is not under Gives skill now: " .. r.name)
-  end
   for _, r in ipairs(secs[4].rows) do assert(O.Color(r, 150) == "gray", "ISSUE 212: Collect is the gray ones: " .. r.name) end
-  -- on screen: each row under Gives skill now has its color mark, orange, then yellow, then green
-  local rank = { orange = 1, yellow = 2, green = 3 }
-  local prev, checked = 0, {}
-  for _ = 1, 50 do
-    local done = false
+  local headsSeen, omelet = {}, nil
+  for _ = 1, 400 do
     for _, l in ipairs(Visible(f)) do
-      if l.kind == "head" and l.key ~= "now" then done = true break end
-      if l.kind == "row" and not checked[l.text] then
-        checked[l.text] = true
-        local c = O.Color(l.row.way.row, 150)
-        assert(c ~= "gray", "ISSUE 212: a gray recipe is not drawn as giving skill: " .. l.text)
-        assert((rank[c] or 4) >= prev, "ISSUE 212: orange, then yellow, then green: " .. l.text)
-        prev = rank[c] or 4
-        if c then     -- (a recipe whose colors the data doesn't have shows no mark, and no color words)
-          assert(l.row.mark:IsShown(), "ISSUE 212: a row that gives skill shows its color: " .. l.text)
-          local words = Hover(l.row)
-          assert(words:find(c .. ": skill-up", 1, true), "ISSUE 212: the color is in the tooltip too (colorblind check): " .. words)
-        end
+      if l.kind == "head" then headsSeen[#headsSeen + 1] = l.text end
+      if l.kind == "row" and l.text == "Curiously Tasty Omelet" and not omelet then
+        omelet = { words = Hover(l.row), mark = l.row.mark:IsShown() }      -- (rows are reused as the list scrolls)
       end
     end
-    if done then break end
     Wheel(f, -1)
   end
+  for _, h in ipairs(headsSeen) do
+    assert(not h:find(ns.T("Gives skill now"), 1, true), "ISSUE 212: at the cap, nothing is under Gives skill now: " .. h)
+  end
+  assert(omelet, "ISSUE 212: at the cap, the recipes that will give skill are still on the list (Curiously Tasty Omelet)")
+  local ow = omelet.words
+  assert(ow:find(ns.T("skill-up after your next rank"), 1, true) and not ow:find(": skill-up", 1, true) and not omelet.mark,
+    "ISSUE 212: at the cap, a recipe says it gives skill after the next rank, not now:\n" .. ow)
+  -- (the omelet is orange at 150 in the data, as in the game: orange from 130 until 170, yellow until 190)
+  local om
+  for _, r in ipairs(O.Recipes(me, "Cooking")) do if r.name == "Curiously Tasty Omelet" then om = r end end
+  assert(om and om.yellowAt == 170 and O.Color(om, 150) == "orange" and O.Color(om, 170) == "yellow",
+    "ISSUE 212: the omelet's colors come from the data: orange until 170")
   for _ = 1, 400 do Wheel(f, 1) end
   -- 4. the list says there's more, and stops saying it at the bottom
   assert(f.more:IsShown() and f.more:GetText():match("^%d+ more$"), "ISSUE 212: the list shows there's more below")
@@ -9793,6 +9787,44 @@ do
     assert(sent and sent.name == anyRow.name:GetText(), "ISSUE 212: a row's pin sets its waypoint")
     assert(Hover(anyRow.way):find("Waypoint", 1, true), "ISSUE 212: the pin says what it does")
   end
+  -- below the cap: Gives skill now, each row with its color mark, orange, then yellow, then green
+  local rank = { orange = 1, yellow = 2, green = 3 }
+  local prev, checked, sawNow = 0, {}, false
+  for _ = 1, 80 do
+    local done = false
+    for _, l in ipairs(Visible(f)) do
+      if l.kind == "head" then
+        if l.key == "now" then sawNow = true elseif sawNow then done = true break end
+      elseif l.kind == "row" and sawNow and not checked[l.text] then
+        checked[l.text] = true
+        local c = O.Color(l.row.way.row, 125)
+        assert(c ~= "gray", "ISSUE 212: a gray recipe is not drawn as giving skill: " .. l.text)
+        assert((rank[c] or 4) >= prev, "ISSUE 212: orange, then yellow, then green: " .. l.text)
+        prev = rank[c] or 4
+        if c then     -- (a recipe whose colors the data doesn't have shows no mark, and no color words)
+          assert(l.row.mark:IsShown(), "ISSUE 212: a row that gives skill shows its color: " .. l.text)
+          local words = Hover(l.row)
+          assert(words:find(c .. ": skill-up", 1, true), "ISSUE 212: the color is in the tooltip too (colorblind check): " .. words)
+        end
+      end
+    end
+    if done then break end
+    Wheel(f, -1)
+  end
+  assert(sawNow and next(checked), "ISSUE 212: Leatherworking 125 has recipes under Gives skill now")
+  for _ = 1, 400 do Wheel(f, 1) end
+  -- each row shows what it makes when the game knows its icon, else the recipe's (review of #216)
+  local realIcon = ns.ItemIcon
+  ns.ItemIcon = function() return 777 end
+  Wheel(f, -1); Wheel(f, 1)
+  local made = 0
+  for _, l in ipairs(Visible(f)) do if l.kind == "row" and l.row.iconPath == 777 then made = made + 1 end end
+  ns.ItemIcon = realIcon
+  assert(made > 0, "ISSUE 212: a row shows the icon of what it makes, once the game has it")
+  -- the tiles: a trainer's next step shows a trainer, a book a book (review of #216)
+  assert(leather.stepIcon == O.SOURCE_ICON.trainer and skinning.stepIcon == O.SOURCE_ICON.trainer,
+    "ISSUE 212: Leatherworking's and Skinning's next steps are trainers, and say so")
+  assert(cooking.stepIcon and cooking.stepIcon ~= O.SOURCE_ICON.trainer, "ISSUE 212: Cooking's next step is a book, not a trainer")
   Fits(f, "Leatherworking")
   if Render and Render.dir then
     local d = Render.Dump(f); d.name = "overview-212-leatherworking"
@@ -9802,6 +9834,21 @@ do
   skinning._scripts.OnClick(skinning)
   assert(f.next:IsShown() and f.next.name:GetText():find("Skinning", 1, true) and f.next.where:GetText():find("needs 125", 1, true),
     "ISSUE 212: Skinning 120: next is its next rank, needs 125: " .. tostring(f.next.name:GetText()) .. " / " .. tostring(f.next.where:GetText()))
+  -- a gatherer's recipes stay reachable, folded (review of #216), and the fold control says what it does
+  local folds = 0
+  for _, h in ipairs(O._StepHeads()) do
+    if h:IsShown() then
+      assert(h.isFolded, "ISSUE 212: Skinning's recipe sections start folded: " .. h.text:GetText())
+      assert(h.foldIcon == "Interface\\Buttons\\UI-PlusButton-Up", "ISSUE 212: a folded section shows the game's plus button")
+      assert(Hover(h):find(ns.T("Click to open"), 1, true), "ISSUE 212: the fold control says what it does")
+      folds = folds + 1
+    end
+  end
+  assert(folds >= 1, "ISSUE 212: Skinning's recipes are still there, folded")
+  local h1 = O._StepHeads()[1]
+  h1._scripts.OnClick(h1)
+  assert(not h1.isFolded and h1.foldIcon == "Interface\\Buttons\\UI-MinusButton-Up" and Hover(h1):find(ns.T("Click to fold"), 1, true),
+    "ISSUE 212: open, the minus button, and it says it folds")
   Fits(f, "Skinning")
   if Render and Render.dir then
     local d = Render.Dump(f); d.name = "overview-212-skinning"
@@ -9840,6 +9887,14 @@ do
   local ok = pcall(O.Sections, me, "Cooking")
   ns.SEED = seed
   assert(ok, "ISSUE 212: no data, no error")
+  -- a saved profession with no skill yet (review of #216): no error, and it reads 0
+  local norank = { name = "Aeriis", faction = "Alliance", profs = { Cooking = { max = 150 } } }
+  local okRank, up = pcall(O.RankUp, norank, "Cooking")
+  assert(okRank and up and not up.ready, "ISSUE 212: a profession saved without its skill: no error, not ready: " .. tostring(up))
+  assert(pcall(O.Sections, norank, "Cooking"), "ISSUE 212: its sections build")
+  me.profs.Fishing = { max = 150 }
+  assert(O.Open() == true and TileFor("Fishing").skill:GetText() == "0 / 150", "ISSUE 212: it shows 0 of its cap")
+  me.profs.Fishing = nil
   local capped, n = O.Capped({})
   assert(capped == 0 and n == 0, "ISSUE 212: no professions, nothing capped")
   -- 9. off: the overview is #197's, exactly

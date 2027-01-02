@@ -314,4 +314,6 @@ ns.Locale.Register("frFR", {
     ["Overview: next step first"] = "Aperçu : la prochaine étape d'abord",
     ["Overview: next steps"] = "Aperçu : étapes",
     ["The overview (click the minimap button) leads each profession with its next step, one click for a waypoint, then what gives skill now, what opens soon, and the gray ones to collect. Off, it lists the recipes you don't know by skill."] = "L'aperçu (cliquez sur le bouton de la minicarte) montre d'abord la prochaine étape de chaque métier, un clic pour un point de passage, puis ce qui donne de la compétence maintenant, ce qui arrive bientôt et les grises à collectionner. Désactivé, il liste les recettes inconnues par compétence.",
+    ["skill-up after your next rank"] = "gain de compétence après votre prochain rang",
+    ["Click to fold"] = "Cliquez pour replier",
 })
